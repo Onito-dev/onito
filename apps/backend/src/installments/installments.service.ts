@@ -1,0 +1,487 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
+import type { VerifyReceiptBody } from "@onito/shared-types";
+import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "../audit/audit.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { AuthUser } from "../common/decorators/current-user.decorator";
+import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+
+const INSTALLMENT_LIST_INCLUDE = {
+  order: {
+    select: {
+      id: true,
+      orderNumber: true,
+      orderStatus: true,
+      paymentStatus: true,
+      customer: { select: { id: true, user: { select: { displayName: true, phone: true } } } },
+    },
+  },
+  orderItem: {
+    select: {
+      id: true,
+      titleFa: true,
+      product: { select: { id: true, titleFa: true, publisherId: true } },
+    },
+  },
+  paymentPlan: { select: { id: true, nameFa: true, installmentCount: true } },
+} satisfies Prisma.PaymentInstallmentInclude;
+
+const INSTALLMENT_DETAIL_INCLUDE = {
+  ...INSTALLMENT_LIST_INCLUDE,
+  payment: {
+    select: {
+      id: true,
+      status: true,
+      method: true,
+      receiptImageUrl: true,
+      trackingCode: true,
+      reviewedAt: true,
+      createdAt: true,
+    },
+  },
+} satisfies Prisma.PaymentInstallmentInclude;
+
+/** Order item info needed to generate installments at order creation. */
+export interface InstallmentSourceItem {
+  id: string;
+  lineTotalToman: bigint;
+  installmentPlanId?: string | null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isPublisher(user: AuthUser): boolean {
+  return Boolean(user.publisherId && user.roles.includes("publisher"));
+}
+
+function isStaff(user: AuthUser): boolean {
+  return user.roles.some((r) => ["admin", "super_admin", "finance_manager"].includes(r));
+}
+
+@Injectable()
+export class InstallmentsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationsService
+  ) {}
+
+  /**
+   * Split a total into `count` near-equal bigint parts; the last part absorbs
+   * the remainder.
+   */
+  private splitAmount(total: bigint, count: number): bigint[] {
+    const n = Math.max(1, count);
+    const base = total / BigInt(n);
+    const remainder = total % BigInt(n);
+    return Array.from({ length: n }, (_, i) =>
+      i === n - 1 ? base + remainder : base
+    );
+  }
+
+  /**
+   * Generate `payment_installments` for every order item that carries an
+   * installment plan. Called from the orders domain inside the order
+   * transaction. Per-line plans only — never a cart-wide plan.
+   */
+  async generateForOrderItems(
+    orderId: string,
+    items: InstallmentSourceItem[],
+    tx?: Prisma.TransactionClient
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+
+    for (const item of items) {
+      if (!item.installmentPlanId) continue;
+
+      const plan = await db.paymentPlan.findUnique({
+        where: { id: item.installmentPlanId },
+      });
+      if (!plan || !plan.isActive) continue;
+
+      const count = Math.max(1, plan.installmentCount);
+      // Simple interest over the whole term: principal × monthly rate × months.
+      // An optional flat fee is charged on EVERY installment and added on top.
+      const monthlyRate = Number(plan.interestRatePercent) / 100;
+      const fixedFee = plan.fixedFeeToman ?? 0n;
+      const totalInterest =
+        BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(count);
+      const totalWithFees =
+        item.lineTotalToman + totalInterest + fixedFee * BigInt(count);
+
+      const amounts = this.splitAmount(totalWithFees, count);
+      const now = Date.now();
+
+      await db.paymentInstallment.createMany({
+        data: amounts.map((amount, i) => ({
+          orderId,
+          orderItemId: item.id,
+          paymentPlanId: plan.id,
+          installmentNumber: i + 1,
+          amountToman: amount,
+          dueAt: new Date(now + i * 30 * DAY_MS),
+          dueLabelFa: i === 0 ? "پیش‌پرداخت" : `قسط ${i + 1}`,
+          status: "pending",
+        })),
+      });
+    }
+  }
+
+  /** Batch-mark pending installments whose due date has passed as overdue. */
+  async markOverdue(tx?: Prisma.TransactionClient): Promise<number> {
+    const db = tx ?? this.prisma;
+    const res = await db.paymentInstallment.updateMany({
+      where: { status: "pending", dueAt: { lt: new Date() } },
+      data: { status: "overdue" },
+    });
+    return res.count;
+  }
+
+  /** Where-clause scoping installments to the caller's own data. */
+  private scope(user: AuthUser): Prisma.PaymentInstallmentWhereInput {
+    if (isPublisher(user)) {
+      return {
+        order: {
+          items: { some: { product: { publisherId: user.publisherId } } },
+        },
+      };
+    }
+    if (!isStaff(user)) {
+      // Customer: only their own orders.
+      return { order: { customer: { userId: user.id } } };
+    }
+    return {};
+  }
+
+  /** Throw unless the caller may read this installment (own customer / own publisher / staff). */
+  private async assertReadable(installmentId: string, user: AuthUser): Promise<void> {
+    if (isStaff(user)) return;
+
+    const installment = await this.prisma.paymentInstallment.findUnique({
+      where: { id: installmentId },
+      select: {
+        order: {
+          select: { id: true, customer: { select: { userId: true } } },
+        },
+      },
+    });
+    if (!installment) throw new NotFoundException("قسط یافت نشد.");
+
+    if (isPublisher(user)) {
+      const owned = await this.prisma.orderItem.findFirst({
+        where: {
+          orderId: installment.order.id,
+          product: { publisherId: user.publisherId },
+        },
+        select: { id: true },
+      });
+      if (!owned) throw new ForbiddenException("دسترسی غیرمجاز.");
+      return;
+    }
+
+    if (installment.order.customer.userId !== user.id) {
+      throw new ForbiddenException("دسترسی غیرمجاز.");
+    }
+  }
+
+  async list(query: Record<string, unknown>, user: AuthUser) {
+    await this.markOverdue();
+    const params = parsePagination(query);
+
+    const where: Prisma.PaymentInstallmentWhereInput = {};
+    if (params.search) {
+      where.order = { orderNumber: contains(params.search) };
+    }
+    if (typeof query.status === "string" && query.status) where.status = query.status;
+    if (typeof query.orderId === "string" && query.orderId) where.orderId = query.orderId;
+    if (query.overdue === "true") where.status = "overdue";
+
+    const scope = this.scope(user);
+    where.AND = [scope].filter((s) => Object.keys(s).length > 0);
+
+    const [data, total] = await Promise.all([
+      this.prisma.paymentInstallment.findMany({
+        where,
+        orderBy: [
+          { dueAt: "asc" },
+          { installmentNumber: "asc" },
+        ] as Prisma.PaymentInstallmentOrderByWithRelationInput[],
+        skip: (params.page - 1) * params.pageSize,
+        take: params.pageSize,
+        include: INSTALLMENT_LIST_INCLUDE,
+      }),
+      this.prisma.paymentInstallment.count({ where }),
+    ]);
+
+    return buildPaginated(data, total, params);
+  }
+
+  async overdue(query: Record<string, unknown>, user: AuthUser) {
+    await this.markOverdue();
+    const params = parsePagination(query);
+
+    const where: Prisma.PaymentInstallmentWhereInput = { status: "overdue" };
+    if (typeof query.orderId === "string" && query.orderId) where.orderId = query.orderId;
+    const scope = this.scope(user);
+    where.AND = [scope].filter((s) => Object.keys(s).length > 0);
+
+    const [data, total] = await Promise.all([
+      this.prisma.paymentInstallment.findMany({
+        where,
+        orderBy: { dueAt: "asc" },
+        skip: (params.page - 1) * params.pageSize,
+        take: params.pageSize,
+        include: INSTALLMENT_LIST_INCLUDE,
+      }),
+      this.prisma.paymentInstallment.count({ where }),
+    ]);
+
+    return buildPaginated(data, total, params);
+  }
+
+  async get(id: string, user: AuthUser) {
+    await this.assertReadable(id, user);
+
+    const installment = await this.prisma.paymentInstallment.findUnique({
+      where: { id },
+      include: INSTALLMENT_DETAIL_INCLUDE,
+    });
+    if (!installment) throw new NotFoundException("قسط یافت نشد.");
+    return installment;
+  }
+
+  /**
+   * Customer pays an installment via card-to-card: uploads a receipt image,
+   * which moves the installment into under_review until finance/publisher
+   * verifies it.
+   */
+  async pay(
+    id: string,
+    body: { receiptImageUrl: string; paymentMethod?: "card_to_card" | "wallet" },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const installment = await this.prisma.paymentInstallment.findUnique({
+      where: { id },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            customerId: true,
+            paymentStatus: true,
+            customer: { select: { userId: true } },
+          },
+        },
+      },
+    });
+    if (!installment) throw new NotFoundException("قسط یافت نشد.");
+
+    // Only the order owner can pay its installments.
+    if (installment.order.customer.userId !== user.id) {
+      throw new ForbiddenException("فقط مالک سفارش می‌تواند قسط را پرداخت کند.");
+    }
+    if (installment.status !== "pending" && installment.status !== "overdue") {
+      throw new BadRequestException(
+        "فقط قسط‌های در انتظار یا معوق قابل پرداخت هستند."
+      );
+    }
+    if (body.paymentMethod === "wallet") {
+      throw new BadRequestException("پرداخت قسط با کیف پول از این مسیر پشتیبانی نمی‌شود؛ رسید کارت‌به‌کارت ارسال کنید.");
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.create({
+        data: {
+          orderId: installment.orderId,
+          customerId: installment.order.customerId,
+          amountToman: installment.amountToman,
+          method: "card_to_card",
+          status: "pending",
+          receiptImageUrl: body.receiptImageUrl,
+        },
+      });
+
+      const updated = await tx.paymentInstallment.update({
+        where: { id },
+        data: { status: "under_review", paymentId: payment.id },
+      });
+
+      await tx.order.update({
+        where: { id: installment.orderId },
+        data: { paymentStatus: "partially_paid" },
+      });
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: installment.orderId,
+          actorId: user.id,
+          fromStatus: installment.status,
+          toStatus: "under_review",
+          note: `رسید پرداخت قسط ${installment.installmentNumber} بارگذاری شد`,
+        },
+      });
+
+      return { updated, paymentId: payment.id };
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "PAY_INSTALLMENT",
+      entityKind: "PaymentInstallment",
+      entityId: id,
+      previousValue: { status: installment.status },
+      newValue: { status: result.updated.status, paymentId: result.paymentId },
+    });
+
+    // Notify the order's publishers that an installment receipt awaits review.
+    await this.notifications.notifyForOrder(installment.orderId, {
+      toPublishers: true,
+      type: "installment_receipt_uploaded",
+      titleFa: "قسط در انتظار بررسی",
+      bodyFa: `قسط ${installment.installmentNumber} سفارش ${installment.order.orderNumber} با رسید پرداخت شد`,
+      entityKind: "PaymentInstallment",
+      entityId: id,
+    });
+
+    return result.updated;
+  }
+
+  /**
+   * Finance / publisher verifies an installment receipt. On approval the
+   * installment and its payment become paid/succeeded and the order's
+   * paymentStatus is recomputed (paid only when every installment is paid).
+   */
+  async verify(
+    id: string,
+    dto: VerifyReceiptBody,
+    user: AuthUser,
+    ip?: string
+  ) {
+    const installment = await this.prisma.paymentInstallment.findUnique({
+      where: { id },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            orderStatus: true,
+            paymentStatus: true,
+            items: { select: { product: { select: { publisherId: true } } } },
+          },
+        },
+      },
+    });
+    if (!installment) throw new NotFoundException("قسط یافت نشد.");
+
+    // Publisher isolation: only orders containing the publisher's products.
+    if (isPublisher(user)) {
+      const hasOwnProduct = installment.order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException(
+          "دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست."
+        );
+      }
+    }
+    if (installment.status !== "under_review" && installment.status !== "pending") {
+      throw new BadRequestException("این قسط در وضعیت قابل بررسی نیست.");
+    }
+
+    const approve = dto.action === "approve";
+    const orderId = installment.orderId;
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Approve/reject the attached payment (if any).
+      if (installment.paymentId) {
+        await tx.payment.update({
+          where: { id: installment.paymentId },
+          data: {
+            status: approve ? "succeeded" : "rejected",
+            reviewedBy: user.id,
+            reviewedAt: new Date(),
+          },
+        });
+      }
+
+      const updated = await tx.paymentInstallment.update({
+        where: { id },
+        data: {
+          status: approve ? "paid" : "rejected",
+          paidAt: approve ? new Date() : null,
+        },
+      });
+
+      // Recompute the order's payment status from all of its installments.
+      const all = await tx.paymentInstallment.findMany({
+        where: { orderId },
+        select: { status: true },
+      });
+      const allPaid = all.length > 0 && all.every((i) => i.status === "paid");
+      const nextOrderStatus =
+        approve &&
+        (installment.order.orderStatus === "pending_payment" ||
+          installment.order.orderStatus === "in_review")
+          ? "processing"
+          : installment.order.orderStatus;
+
+      const order = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          paymentStatus: allPaid ? "paid" : "partially_paid",
+          orderStatus: nextOrderStatus,
+        },
+        select: { paymentStatus: true, orderStatus: true },
+      });
+
+      await tx.orderEvent.create({
+        data: {
+          orderId,
+          actorId: user.id,
+          fromStatus: installment.status,
+          toStatus: updated.status,
+          note: approve
+            ? `قسط ${installment.installmentNumber} تأیید شد`
+            : dto.reason || `قسط ${installment.installmentNumber} رد شد`,
+        },
+      });
+
+      return { updated, order };
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: approve ? "VERIFY_INSTALLMENT" : "REJECT_INSTALLMENT",
+      entityKind: "PaymentInstallment",
+      entityId: id,
+      previousValue: { status: installment.status },
+      newValue: {
+        status: result.updated.status,
+        orderPaymentStatus: result.order.paymentStatus,
+      },
+    });
+
+    // Notify the customer of the installment decision.
+    await this.notifications.notifyForOrder(orderId, {
+      toCustomer: true,
+      type: approve ? "installment_approved" : "installment_rejected",
+      titleFa: approve ? "قسط تأیید شد" : "قسط رد شد",
+      bodyFa: approve
+        ? `قسط ${installment.installmentNumber} سفارش ${installment.order.orderNumber} تأیید شد`
+        : dto.reason || `قسط ${installment.installmentNumber} سفارش ${installment.order.orderNumber} رد شد`,
+      entityKind: "PaymentInstallment",
+      entityId: id,
+    });
+
+    return result.updated;
+  }
+}

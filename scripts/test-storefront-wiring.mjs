@@ -1,0 +1,233 @@
+/**
+ * Live test for the four storefront-wiring tasks:
+ *  1. Coupon validation: POST /api/coupons/validate (backend + storefront proxy)
+ *     returns the SERVER discount and does NOT consume usage.
+ *  2. Shipping methods: GET /api/shipping/methods/public (proxy, no auth);
+ *     creating an order WITH shippingMethodId charges the method's fee and
+ *     creates a shipment (displayed fee == charged fee).
+ *  3. Installment payment: paying an installment via /api/installments/:id/pay
+ *     sets the installment to under_review (receipt lands on the installment).
+ *  4. Wallet: (verified by code review — the checkout no longer offers it).
+ */
+const BACKEND = "http://localhost:4000/api/v1";
+const STORE = process.env.STORE_URL || "http://localhost:13343";
+
+let passed = 0;
+let failed = 0;
+const createdOrderIds = [];
+
+function ok(name, cond, extra = "") {
+  if (cond) {
+    passed++;
+    console.log(`  ✅ ${name}`);
+  } else {
+    failed++;
+    console.log(`  ❌ ${name} ${extra}`);
+  }
+}
+
+async function api(path, { method = "GET", body, token, base = BACKEND } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const hasBody = body !== undefined;
+  if (hasBody) headers["Content-Type"] = "application/json";
+  const res = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    ...(hasBody ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* non-JSON */
+  }
+  return { status: res.status, json, text };
+}
+
+async function main() {
+  const { PrismaClient } = await import("@prisma/client");
+  const prisma = new PrismaClient();
+
+  // ── Auth ───────────────────────────────────────────────────────────────
+  const login = await api("/auth/login", {
+    method: "POST",
+    body: { phone: "09121111111", password: "Demo-1234" },
+  });
+  const token = login.json?.data?.accessToken;
+  ok("customer login", !!token, `status=${login.status}`);
+
+  const customer = await prisma.customer.findFirst({
+    where: { user: { phone: "09121111111" } },
+    select: { id: true },
+  });
+  const products = await prisma.product.findMany({
+    where: { status: "active" },
+    select: { id: true, titleFa: true, priceToman: true },
+  });
+  const kingdomino = products.find((p) => p.titleFa === "قلمروها") || products[0];
+  const catan = products.find((p) => p.titleFa === "کاتان") || products[1];
+  const plan = await prisma.paymentPlan.findFirst({
+    where: { isActive: true },
+    select: { id: true, installmentCount: true },
+  });
+  const methods = await prisma.shippingMethod.findMany({
+    where: { isActive: true },
+    orderBy: { baseCostToman: "asc" },
+    select: { id: true, nameFa: true, baseCostToman: true },
+  });
+  const postMethod = methods.find((m) => m.nameFa === "پست پیشتاز") || methods[0];
+  const welcome = await prisma.coupon.findUnique({
+    where: { code: "WELCOME10" },
+    select: { id: true, usageCount: true },
+  });
+
+  ok("demo data present", !!(customer && kingdomino && catan && plan && postMethod && welcome));
+
+  // ── 1) Coupon validation (backend) ─────────────────────────────────────
+  const cart = [
+    { productId: kingdomino.id, quantity: 1 },
+    { productId: catan.id, quantity: 1 },
+  ];
+  const expected10 = Math.min(Math.round((Number(kingdomino.priceToman) + Number(catan.priceToman)) * 0.1), 200000);
+
+  const val = await api("/coupons/validate", {
+    method: "POST",
+    token,
+    body: { code: "WELCOME10", items: cart },
+  });
+  ok("validate WELCOME10 valid", val.status === 201 || val.status === 200, `status=${val.status} ${val.text?.slice(0, 120)}`);
+  ok("validate returns server discount", val.json?.data?.valid === true && Number(val.json?.data?.discountToman) === expected10,
+    `discount=${val.json?.data?.discountToman} expected=${expected10}`);
+
+  const invalid = await api("/coupons/validate", {
+    method: "POST",
+    token,
+    body: { code: "BOGUS123", items: cart },
+  });
+  ok("invalid code rejected (400)", invalid.status === 400 && /نامعتبر|نامعتبر است/.test(invalid.json?.message || ""),
+    `status=${invalid.status} msg=${invalid.json?.message}`);
+
+  const welcomeAfter = await prisma.coupon.findUnique({
+    where: { code: "WELCOME10" },
+    select: { usageCount: true },
+  });
+  ok("validate does NOT consume usage", welcomeAfter.usageCount === welcome.usageCount,
+    `before=${welcome.usageCount} after=${welcomeAfter.usageCount}`);
+
+  const fixed = await api("/coupons/validate", {
+    method: "POST",
+    token,
+    body: { code: "FREE100", items: cart },
+  });
+  ok("validate FREE100 = 100000", Number(fixed.json?.data?.discountToman) === 100000,
+    `discount=${fixed.json?.data?.discountToman}`);
+
+  // ── 2) Shipping methods public (proxy, no auth) ────────────────────────
+  const pub = await api("/api/shipping/methods/public", { base: STORE });
+  const pubList = pub.json?.data ?? [];
+  ok("public methods (no auth)", pub.status === 200 && Array.isArray(pubList) && pubList.length >= 2,
+    `status=${pub.status} count=${pubList.length}`);
+  ok("methods sorted cheapest first", pubList.length > 1 && Number(pubList[0].baseCostToman) <= Number(pubList[1].baseCostToman),
+    `costs=${pubList.map((m) => m.baseCostToman)}`);
+  ok("method has id + nameFa", !!pubList[0]?.id && !!pubList[0]?.nameFa);
+
+  // ── 3) Order with shippingMethodId + coupon (via storefront proxy) ─────
+  const created = await api("/api/orders", {
+    method: "POST",
+    base: STORE,
+    token,
+    body: {
+      items: [
+        { productId: kingdomino.id, quantity: 1 },
+        { productId: catan.id, quantity: 1 },
+      ],
+      shippingMethodId: postMethod.id,
+      couponCode: "WELCOME10",
+      recipientName: "علی محمدی",
+      recipientPhone: "09121111111",
+    },
+  });
+  const orderId = created.json?.data?.id;
+  createdOrderIds.push(orderId);
+  ok("order created via proxy", !!orderId, `status=${created.status} ${created.text?.slice(0, 160)}`);
+
+  const dbOrder = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { shipments: true },
+  });
+  ok("server charged the method fee", dbOrder && Number(dbOrder.shippingFeeToman) === Number(postMethod.baseCostToman),
+    `fee=${dbOrder?.shippingFeeToman} expected=${postMethod.baseCostToman}`);
+  ok("server applied WELCOME10 (10%, capped 200k)", dbOrder && Number(dbOrder.discountToman) === expected10,
+    `discount=${dbOrder?.discountToman} expected=${expected10}`);
+  ok("shipment created", dbOrder && dbOrder.shipments.length === 1 && dbOrder.shipments[0].status === "pending",
+    `shipments=${dbOrder?.shipments?.length}`);
+
+  // ── 4) Installment pay via the storefront proxy ────────────────────────
+  const instCreated = await api("/api/orders", {
+    method: "POST",
+    base: STORE,
+    token,
+    body: {
+      items: [{ productId: kingdomino.id, quantity: 1, selectedInstallmentPlanId: plan.id }],
+      shippingMethodId: postMethod.id,
+      recipientName: "علی محمدی",
+      recipientPhone: "09121111111",
+    },
+  });
+  const instOrderId = instCreated.json?.data?.id;
+  createdOrderIds.push(instOrderId);
+  ok("installment order created", !!instOrderId, `status=${instCreated.status} ${instCreated.text?.slice(0, 160)}`);
+
+  const inst = await prisma.paymentInstallment.findFirst({
+    where: { orderId: instOrderId, installmentNumber: 1 },
+  });
+  ok("first installment exists (pending)", inst && inst.status === "pending", `status=${inst?.status}`);
+
+  if (inst) {
+    const pay = await api(`/api/installments/${inst.id}/pay`, {
+      method: "POST",
+      base: STORE,
+      token,
+      body: { receiptImageUrl: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80" },
+    });
+    ok("installment pay via proxy", pay.status === 200 || pay.status === 201, `status=${pay.status} ${pay.text?.slice(0, 160)}`);
+
+    const after = await prisma.paymentInstallment.findUnique({ where: { id: inst.id } });
+    ok("installment now under_review", after.status === "under_review", `status=${after?.status}`);
+    ok("installment has payment (receipt attached to the installment)",
+      after.paymentId && (await prisma.payment.findUnique({ where: { id: after.paymentId } }))?.receiptImageUrl,
+      `paymentId=${after?.paymentId}`);
+
+    const payAgain = await api(`/api/installments/${inst.id}/pay`, {
+      method: "POST",
+      base: STORE,
+      token,
+      body: { receiptImageUrl: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80" },
+    });
+    ok("paying a non-pending installment rejected (400)", payAgain.status === 400,
+      `status=${payAgain.status}`);
+  }
+
+  // ── Cleanup ────────────────────────────────────────────────────────────
+  for (const id of createdOrderIds) {
+    if (!id) continue;
+    await prisma.shipment.deleteMany({ where: { orderId: id } });
+    await prisma.orderItem.deleteMany({ where: { orderId: id } });
+    await prisma.orderEvent.deleteMany({ where: { orderId: id } });
+    await prisma.payment.deleteMany({ where: { orderId: id } });
+    await prisma.paymentInstallment.deleteMany({ where: { orderId: id } });
+    await prisma.order.delete({ where: { id } });
+  }
+  await prisma.$disconnect();
+  console.log(`🧹 cleaned up ${createdOrderIds.filter(Boolean).length} test orders`);
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error("FATAL", e);
+  process.exit(1);
+});

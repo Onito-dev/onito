@@ -1,0 +1,42 @@
+import { Controller, Get, Param } from "@nestjs/common";
+import { CatalogService } from "./catalog.service";
+
+/**
+ * Public storefront catalog — no auth guard. Serves the store's rich shapes
+ * merged from the `payload` column so the Next.js storefront can render
+ * directly from the backend.
+ */
+@Controller("v1/catalog")
+export class CatalogController {
+  constructor(private readonly catalog: CatalogService) {}
+
+  @Get("products")
+  async products() {
+    return { success: true, data: await this.catalog.listProducts() };
+  }
+
+  @Get("products/:slug")
+  async product(@Param("slug") slug: string) {
+    return { success: true, data: await this.catalog.getProduct(slug) };
+  }
+
+  @Get("publishers")
+  async publishers() {
+    return { success: true, data: await this.catalog.listPublishers() };
+  }
+
+  @Get("publishers/:slug")
+  async publisher(@Param("slug") slug: string) {
+    return { success: true, data: await this.catalog.getPublisher(slug) };
+  }
+
+  @Get("campaigns")
+  async campaigns() {
+    return { success: true, data: await this.catalog.listCampaigns() };
+  }
+
+  @Get("campaigns/:slug")
+  async campaign(@Param("slug") slug: string) {
+    return { success: true, data: await this.catalog.getCampaign(slug) };
+  }
+}

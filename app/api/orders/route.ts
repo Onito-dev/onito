@@ -1,0 +1,85 @@
+import { NextResponse } from "next/server";
+import { backendFetch, authHeader } from "@/src/lib/backend-proxy";
+import { mapBackendOrders, mapBackendOrder } from "@/src/lib/order-mapper";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/orders — list orders for the authenticated customer, mapped from
+ * the backend's normalized rows into the storefront's rich Order shape.
+ * Falls back to an empty array when the user is not authenticated.
+ */
+export async function GET(request: Request) {
+  const token = request.headers.get("authorization")?.replace("Bearer ", "");
+
+  try {
+    if (token) {
+      const result = (await backendFetch("/api/v1/orders/my", {
+        headers: authHeader(token),
+      })) as { data?: unknown };
+      // Backend wraps the list as data.data — unwrap and map to the store shape.
+      const orders = mapBackendOrders(result?.data);
+      return NextResponse.json({ success: true, count: orders.length, data: orders });
+    }
+  } catch {
+    // Fall through to empty list
+  }
+
+  return NextResponse.json({ success: true, count: 0, data: [] });
+}
+
+/**
+ * POST /api/orders — create a new order via the backend.
+ *
+ * The store frontend sends a full Order object (with id, orderNumber, items
+ * containing CartItem fields, etc.). We transform it into the backend's
+ * expected shape: { items: [{ productId, quantity, ... }], ... }.
+ * Prices/titles/discounts are NOT forwarded — the backend resolves them
+ * server-side from the product/campaign-tier/coupon.
+ */
+export async function POST(request: Request) {
+  const token = request.headers.get("authorization")?.replace("Bearer ", "");
+
+  if (!token) {
+    return NextResponse.json(
+      { success: false, message: "برای ثبت سفارش ابتدا وارد شوید." },
+      { status: 401 },
+    );
+  }
+
+  try {
+    const body = await request.json();
+
+    // Transform store format → backend format. Prices/titles/discounts are
+    // deliberately omitted — the backend prices the order itself.
+    const backendBody = {
+      items: (body.items || []).map((item: Record<string, unknown>) => ({
+        productId: (item.gameId || item.productId) as string,
+        quantity: item.quantity as number,
+        campaignId: item.campaignId as string | undefined,
+        campaignTierId: item.tierId as string | undefined,
+        installmentPlanId: item.selectedInstallmentPlanId as string | undefined,
+      })),
+      couponCode: body.couponCode,
+      recipientName: body.user?.name || body.recipientName,
+      recipientPhone: body.user?.phone || body.recipientPhone,
+      addressId: body.user?.address?.id || body.addressId,
+      customerNotes: body.notes || body.customerNotes,
+    };
+
+    const result = (await backendFetch("/api/v1/orders", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(backendBody),
+    })) as { success?: boolean; data?: unknown };
+    // Map the created order into the store shape too, so the post-checkout
+    // tracker never renders raw backend rows.
+    const data = result.data ? mapBackendOrder(result.data as Record<string, unknown>) : undefined;
+    return NextResponse.json({ ...result, data });
+  } catch (err: unknown) {
+    const status = (err as { status?: number }).status ?? 500;
+    const message =
+      (err as { message?: string }).message || "خطا در ثبت سفارش";
+    return NextResponse.json({ success: false, message }, { status });
+  }
+}

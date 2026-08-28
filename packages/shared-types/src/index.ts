@@ -1,0 +1,912 @@
+import { z } from "zod";
+
+// ─── Helpers ────────────────────────────────────────────────────────────
+
+/** Iranian mobile number (09xx xxx xxxx). */
+const mobileRegex = /^09\d{2}\s?\d{3}\s?\d{4}$/;
+
+/** BIGINT tomans as a non-negative integer. */
+const tomans = () => z.number().int().nonnegative();
+
+const uuid = () => z.string().uuid();
+
+const timestamptz = () => z.string().datetime();
+
+const slug = () =>
+  z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be kebab-case");
+
+// ─── Enums ──────────────────────────────────────────────────────────────
+
+export const productTypeEnum = z.enum([
+  "regular",
+  "pre_order",
+  "kickstarter",
+  "coming_soon",
+  "out_of_stock",
+]);
+export type ProductType = z.infer<typeof productTypeEnum>;
+
+export const productStatusEnum = z.enum(["draft", "active", "archived"]);
+export type ProductStatus = z.infer<typeof productStatusEnum>;
+
+export const publisherStatusEnum = z.enum(["active", "suspended", "closed"]);
+export type PublisherStatus = z.infer<typeof publisherStatusEnum>;
+
+export const campaignStatusEnum = z.enum([
+  "draft",
+  "scheduled",
+  "active",
+  "successfully_funded",
+  "ended",
+  "failed",
+  "cancelled",
+  "fulfilled",
+]);
+export type CampaignStatus = z.infer<typeof campaignStatusEnum>;
+
+export const paymentStatusEnum = z.enum([
+  "pending",
+  "under_review",
+  "succeeded",
+  "failed",
+  "refunded",
+  "rejected",
+  "partially_refunded",
+]);
+export type PaymentStatus = z.infer<typeof paymentStatusEnum>;
+
+export const orderPaymentStatusEnum = z.enum([
+  "pending",
+  "pending_receipt",
+  "receipt_uploaded",
+  "under_review",
+  "verified_paid",
+  "paid",
+  "partially_paid",
+  "rejected",
+  "refunded",
+  "partially_refunded",
+  "cancelled",
+]);
+export type OrderPaymentStatus = z.infer<typeof orderPaymentStatusEnum>;
+
+export const orderStatusEnum = z.enum([
+  "pending_payment",
+  "in_review",
+  "processing",
+  "preparing",
+  "ready_to_ship",
+  "shipped",
+  "delivered",
+  "completed",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+]);
+export type OrderStatus = z.infer<typeof orderStatusEnum>;
+
+export const paymentMethodEnum = z.enum([
+  "online_gateway",
+  "card_to_card",
+  "wallet",
+  "manual",
+]);
+export type PaymentMethod = z.infer<typeof paymentMethodEnum>;
+
+export const settlementStatusEnum = z.enum([
+  "draft",
+  "pending",
+  "approved",
+  "paid",
+  "cancelled",
+]);
+export type SettlementStatus = z.infer<typeof settlementStatusEnum>;
+
+export const approvalStatusEnum = z.enum([
+  "pending",
+  "approved",
+  "rejected",
+  "withdrawn",
+]);
+export type ApprovalStatus = z.infer<typeof approvalStatusEnum>;
+
+export const installmentStatusEnum = z.enum([
+  "pending",
+  "under_review",
+  "paid",
+  "overdue",
+  "cancelled",
+  "rejected",
+]);
+export type InstallmentStatus = z.infer<typeof installmentStatusEnum>;
+
+export const walletTxTypeEnum = z.enum([
+  "deposit",
+  "withdraw",
+  "order_pay",
+  "installment_pay",
+  "cashback",
+  "refund",
+]);
+export type WalletTxType = z.infer<typeof walletTxTypeEnum>;
+
+export const couponKindEnum = z.enum(["percentage", "fixed_amount"]);
+export type CouponKind = z.infer<typeof couponKindEnum>;
+
+export const shipmentStatusEnum = z.enum([
+  "pending",
+  "shipped",
+  "in_transit",
+  "delivered",
+  "returned",
+]);
+export type ShipmentStatus = z.infer<typeof shipmentStatusEnum>;
+
+// ─── Shipping ────────────────────────────────────────────────────────────
+
+export const shippingMethodSchema = z.object({
+  id: uuid(),
+  nameFa: z.string().min(1),
+  carrier: z.string().optional(),
+  baseCostToman: tomans(),
+  isActive: z.boolean(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type ShippingMethod = z.infer<typeof shippingMethodSchema>;
+
+export const createShippingMethodBodySchema = shippingMethodSchema
+  .partial()
+  .extend({ nameFa: z.string().min(1) });
+export type CreateShippingMethodBody = z.infer<typeof createShippingMethodBodySchema>;
+
+export const updateShippingMethodBodySchema = shippingMethodSchema.partial();
+export type UpdateShippingMethodBody = z.infer<typeof updateShippingMethodBodySchema>;
+
+export const shipmentSchema = z.object({
+  id: uuid(),
+  orderId: uuid(),
+  methodId: uuid().optional(),
+  trackingNumber: z.string().optional(),
+  status: shipmentStatusEnum,
+  shippedAt: timestamptz().optional(),
+  deliveredAt: timestamptz().optional(),
+  createdAt: timestamptz(),
+});
+export type Shipment = z.infer<typeof shipmentSchema>;
+
+export const updateShipmentBodySchema = z.object({
+  trackingNumber: z.string().max(100).optional(),
+  status: shipmentStatusEnum.optional(),
+});
+export type UpdateShipmentBody = z.infer<typeof updateShipmentBodySchema>;
+
+// ─── User / Auth ────────────────────────────────────────────────────────
+
+export const userSchema = z.object({
+  id: uuid(),
+  phone: z.string().regex(mobileRegex).optional(),
+  email: z.string().email().optional(),
+  displayName: z.string().min(1),
+  username: z.string().optional(),
+  status: z.enum(["active", "suspended", "deleted"]),
+  wpUserId: z.number().int().positive().optional(),
+  telegramId: z.string().optional(),
+  lastLoginAt: timestamptz().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type User = z.infer<typeof userSchema>;
+
+export const loginBodySchema = z.object({
+  phone: z.string().regex(mobileRegex),
+  password: z.string().min(8).optional(),
+  otp: z.string().length(6).optional(),
+});
+export type LoginBody = z.infer<typeof loginBodySchema>;
+
+export const registerBodySchema = z
+  .object({
+    phone: z.string().regex(mobileRegex),
+    password: z.string().min(8, "رمز عبور حداقل ۸ کاراکتر باشد").optional(),
+    otp: z.string().length(6).optional(),
+    displayName: z.string().min(1).optional(),
+  })
+  .refine((d) => !!d.password || !!d.otp, {
+    message: "رمز عبور یا کد تایید الزامی است.",
+    path: ["password"],
+  });
+export type RegisterBody = z.infer<typeof registerBodySchema>;
+
+export const requestOtpBodySchema = z.object({
+  phone: z.string().regex(mobileRegex),
+  purpose: z.enum(["login", "register"]).default("login"),
+});
+export type RequestOtpBody = z.infer<typeof requestOtpBodySchema>;
+
+export const refreshBodySchema = z.object({
+  refreshToken: z.string().min(1),
+});
+export type RefreshBody = z.infer<typeof refreshBodySchema>;
+
+export const authTokensSchema = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiresIn: z.number().int().positive(),
+});
+export type AuthTokens = z.infer<typeof authTokensSchema>;
+
+// ─── RBAC ───────────────────────────────────────────────────────────────
+
+export const roleSchema = z.object({
+  id: uuid(),
+  slug: z.string(),
+  nameFa: z.string(),
+  isSystem: z.boolean(),
+  createdAt: timestamptz(),
+});
+export type Role = z.infer<typeof roleSchema>;
+
+export const permissionSchema = z.object({
+  id: uuid(),
+  slug: z.string(),
+  description: z.string(),
+});
+export type Permission = z.infer<typeof permissionSchema>;
+
+// ─── Publisher ──────────────────────────────────────────────────────────
+
+export const publisherSchema = z.object({
+  id: uuid(),
+  slug: slug(),
+  nameFa: z.string().min(1),
+  nameEn: z.string().optional(),
+  logoUrl: z.string().url().optional(),
+  bannerUrl: z.string().url().optional(),
+  descriptionFa: z.string().optional(),
+  website: z.string().optional(),
+  city: z.string().optional(),
+  foundedYear: z.number().int().optional(),
+  isVerified: z.boolean(),
+  status: publisherStatusEnum,
+  sharePercent: z.number().min(0).max(100),
+  bankCardNumber: z.string().optional(),
+  bankSheba: z.string().optional(),
+  bankAccountHolder: z.string().optional(),
+  contactPerson: z.string().optional(),
+  contactEmail: z.string().email().optional(),
+  contactPhone: z.string().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Publisher = z.infer<typeof publisherSchema>;
+
+export const createPublisherBodySchema = publisherSchema
+  .partial()
+  .extend({ nameFa: z.string().min(1), slug: slug() });
+export type CreatePublisherBody = z.infer<typeof createPublisherBodySchema>;
+
+export const updatePublisherBodySchema = publisherSchema.partial();
+export type UpdatePublisherBody = z.infer<typeof updatePublisherBodySchema>;
+
+// ─── Product ────────────────────────────────────────────────────────────
+
+export const productSchema = z.object({
+  id: uuid(),
+  slug: slug(),
+  publisherId: uuid(),
+  titleFa: z.string().min(1),
+  titleEn: z.string().optional(),
+  sku: z.string().optional(),
+  isbn: z.string().optional(),
+  barcode: z.string().optional(),
+  productType: productTypeEnum,
+  status: productStatusEnum,
+  priceToman: tomans(),
+  originalPriceToman: tomans().optional(),
+  minPlayers: z.number().int().optional(),
+  maxPlayers: z.number().int().optional(),
+  bestPlayerCount: z.string().optional(),
+  minPlaytimeMin: z.number().int().optional(),
+  maxPlaytimeMin: z.number().int().optional(),
+  minAge: z.number().int().optional(),
+  complexityWeight: z.number().min(1).max(5).optional(),
+  boxLengthMm: z.number().int().optional(),
+  boxWidthMm: z.number().int().optional(),
+  boxHeightMm: z.number().int().optional(),
+  weightGrams: z.number().int().optional(),
+  designer: z.string().optional(),
+  author: z.string().optional(),
+  translator: z.string().optional(),
+  language: z.string().optional(),
+  releaseYear: z.number().int().optional(),
+  bggId: z.number().int().optional(),
+  bggRank: z.number().int().optional(),
+  rating: z.number().min(0).max(5),
+  reviewsCount: z.number().int().nonnegative(),
+  shortDescriptionFa: z.string().optional(),
+  descriptionFa: z.string().optional(),
+  featuresFa: z.array(z.string()),
+  contentsListFa: z.array(z.string()),
+  coverUrl: z.string().url().optional(),
+  galleryUrls: z.array(z.string().url()),
+  videoUrl: z.string().url().optional(),
+  installmentSupported: z.boolean(),
+  targetQuotaCount: z.number().int().optional(),
+  minAdvanceDepositPercent: z.number().int().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Product = z.infer<typeof productSchema>;
+
+export const createProductBodySchema = productSchema
+  .partial()
+  .extend({ titleFa: z.string().min(1), publisherId: uuid() });
+export type CreateProductBody = z.infer<typeof createProductBodySchema>;
+
+export const updateProductBodySchema = productSchema.partial();
+export type UpdateProductBody = z.infer<typeof updateProductBodySchema>;
+
+// ─── Campaign ───────────────────────────────────────────────────────────
+
+export const campaignSchema = z.object({
+  id: uuid(),
+  slug: slug(),
+  publisherId: uuid(),
+  productId: uuid(),
+  titleFa: z.string().min(1),
+  titleEn: z.string().optional(),
+  summaryFa: z.string().optional(),
+  storyFa: z.string().optional(),
+  heroBannerUrl: z.string().url().optional(),
+  prototypeUrls: z.array(z.string().url()),
+  videoUrl: z.string().url().optional(),
+  goalToman: tomans(),
+  raisedToman: tomans(),
+  basePriceToman: tomans(),
+  earlyBirdPriceToman: tomans().optional(),
+  earlyBirdLimit: z.number().int().optional(),
+  minimumOrder: z.number().int().positive(),
+  maximumCapacity: z.number().int().optional(),
+  targetQuotaCount: z.number().int().optional(),
+  startDate: timestamptz().optional(),
+  endDate: timestamptz().optional(),
+  estimatedDelivery: timestamptz().optional(),
+  status: campaignStatusEnum,
+  installmentSupported: z.boolean(),
+  minAdvanceDepositPercent: z.number().int().optional(),
+  risksFa: z.string().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Campaign = z.infer<typeof campaignSchema>;
+
+// ─── Campaign body schemas ──────────────────────────────────────────────
+
+export const campaignTierBodySchema = z.object({
+  id: uuid().optional(),
+  titleFa: z.string().min(1),
+  titleEn: z.string().optional(),
+  priceToman: tomans(),
+  pledgeAmountToman: tomans().optional(),
+  originalPriceToman: tomans().optional(),
+  descriptionFa: z.string().optional(),
+  includesFa: z.array(z.string()).optional(),
+  estimatedDelivery: timestamptz().optional(),
+  limitCount: z.number().int().positive().optional(),
+  isFeatured: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+export type CampaignTierBody = z.infer<typeof campaignTierBodySchema>;
+
+export const campaignStretchGoalBodySchema = z.object({
+  id: uuid().optional(),
+  amountToman: tomans(),
+  titleFa: z.string().min(1),
+  descriptionFa: z.string().optional(),
+  sortOrder: z.number().int().optional(),
+});
+export type CampaignStretchGoalBody = z.infer<typeof campaignStretchGoalBodySchema>;
+
+export const campaignUpdateBodySchema = z.object({
+  id: uuid().optional(),
+  titleFa: z.string().min(1),
+  contentFa: z.string().optional(),
+  isBackersOnly: z.boolean().optional(),
+  publishedAt: timestamptz().optional(),
+});
+export type CampaignUpdateBody = z.infer<typeof campaignUpdateBodySchema>;
+
+export const campaignFaqBodySchema = z.object({
+  id: uuid().optional(),
+  questionFa: z.string().min(1),
+  answerFa: z.string().min(1),
+  sortOrder: z.number().int().optional(),
+});
+export type CampaignFaqBody = z.infer<typeof campaignFaqBodySchema>;
+
+export const createCampaignBodySchema = campaignSchema
+  .partial()
+  .extend({
+    titleFa: z.string().min(1),
+    slug: slug(),
+    publisherId: uuid(),
+    productId: uuid(),
+    tiers: z.array(campaignTierBodySchema).optional(),
+    stretchGoals: z.array(campaignStretchGoalBodySchema).optional(),
+    updates: z.array(campaignUpdateBodySchema).optional(),
+    faqs: z.array(campaignFaqBodySchema).optional(),
+  });
+export type CreateCampaignBody = z.infer<typeof createCampaignBodySchema>;
+
+export const updateCampaignBodySchema = campaignSchema
+  .partial()
+  .omit({ id: true, createdAt: true, updatedAt: true })
+  .extend({
+    tiers: z.array(campaignTierBodySchema).optional(),
+    stretchGoals: z.array(campaignStretchGoalBodySchema).optional(),
+    updates: z.array(campaignUpdateBodySchema).optional(),
+    faqs: z.array(campaignFaqBodySchema).optional(),
+  });
+export type UpdateCampaignBody = z.infer<typeof updateCampaignBodySchema>;
+
+// ─── Order ──────────────────────────────────────────────────────────────
+
+export const orderItemAddonSchema = z.object({
+  addonId: z.string(),
+  titleFa: z.string(),
+  priceToman: tomans(),
+});
+export type OrderItemAddon = z.infer<typeof orderItemAddonSchema>;
+
+export const orderItemSchema = z.object({
+  id: uuid(),
+  productId: uuid(),
+  titleFa: z.string().min(1),
+  unitPriceToman: tomans(),
+  quantity: z.number().int().positive(),
+  addonsTotalToman: tomans(),
+  lineTotalToman: tomans(),
+  installmentPlanId: uuid().optional(),
+  addons: z.array(orderItemAddonSchema),
+});
+export type OrderItem = z.infer<typeof orderItemSchema>;
+
+export const orderSchema = z.object({
+  id: uuid(),
+  orderNumber: z.string(),
+  customerId: uuid(),
+  totalItemsToman: tomans(),
+  sleevesTotalToman: tomans(),
+  discountToman: tomans(),
+  shippingFeeToman: tomans(),
+  finalPayableToman: tomans(),
+  paymentStatus: orderPaymentStatusEnum,
+  orderStatus: orderStatusEnum,
+  addressId: uuid().optional(),
+  recipientName: z.string().optional(),
+  recipientPhone: z.string().optional(),
+  customerNotes: z.string().optional(),
+  internalNotes: z.string().optional(),
+  couponCode: z.string().optional(),
+  items: z.array(orderItemSchema),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Order = z.infer<typeof orderSchema>;
+
+// The client never sends prices, titles or discounts — the server resolves
+// unit prices from the product / campaign tier and computes any discount from
+// the coupon code. Items only identify WHAT is bought (product + optional
+// campaign tier / installment plan) and how many.
+export const createOrderBodySchema = z.object({
+  paymentMethod: z.enum(["card_to_card", "wallet"]).default("card_to_card"),
+  items: z
+    .array(
+      z.object({
+        productId: uuid(),
+        campaignId: uuid().optional(),
+        campaignTierId: uuid().optional(),
+        quantity: z.number().int().positive(),
+        installmentPlanId: uuid().optional(),
+      })
+    )
+    .min(1),
+  addressId: uuid().optional(),
+  recipientName: z.string().optional(),
+  recipientPhone: z.string().optional(),
+  couponCode: z.string().optional(),
+  customerNotes: z.string().optional(),
+});
+export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+
+// ─── Payment ────────────────────────────────────────────────────────────
+
+export const paymentSchema = z.object({
+  id: uuid(),
+  orderId: uuid(),
+  customerId: uuid(),
+  amountToman: tomans(),
+  method: paymentMethodEnum,
+  status: z.enum([
+    "pending",
+    "under_review",
+    "succeeded",
+    "failed",
+    "refunded",
+    "rejected",
+  ]),
+  receiptImageUrl: z.string().url().optional(),
+  trackingCode: z.string().optional(),
+  senderCardLast4: z.string().length(4).optional(),
+  referenceId: z.string().optional(),
+  reviewedBy: uuid().optional(),
+  reviewedAt: timestamptz().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Payment = z.infer<typeof paymentSchema>;
+
+export const uploadReceiptBodySchema = z.object({
+  // Card-to-card requires ONLY a receipt image from the customer.
+  receiptImageUrl: z.string().url().min(1, "تصویر رسید الزامی است"),
+});
+export type UploadReceiptBody = z.infer<typeof uploadReceiptBodySchema>;
+
+export const verifyReceiptBodySchema = z.object({
+  action: z.enum(["approve", "reject"]),
+  reason: z.string().max(500).optional(),
+});
+export type VerifyReceiptBody = z.infer<typeof verifyReceiptBodySchema>;
+
+// ─── Installment ────────────────────────────────────────────────────────
+
+export const paymentPlanSchema = z.object({
+  id: uuid(),
+  slug: slug(),
+  nameFa: z.string(),
+  installmentCount: z.number().int().positive(),
+  // Monthly interest rate (percent) — simple interest over the whole term:
+  // total interest = principal × monthlyRate% × installmentCount.
+  interestRatePercent: z.number().min(0).max(100),
+  // Optional flat fee charged on every installment (tomans).
+  fixedFeeToman: tomans().optional(),
+  descriptionFa: z.string().optional(),
+  isActive: z.boolean(),
+});
+export type PaymentPlan = z.infer<typeof paymentPlanSchema>;
+
+export const paymentInstallmentSchema = z.object({
+  id: uuid(),
+  paymentPlanId: uuid().optional(),
+  orderId: uuid(),
+  orderItemId: uuid().optional(),
+  installmentNumber: z.number().int().positive(),
+  amountToman: tomans(),
+  dueAt: timestamptz().optional(),
+  dueLabelFa: z.string().optional(),
+  status: installmentStatusEnum,
+  paidAt: timestamptz().optional(),
+  paymentId: uuid().optional(),
+});
+export type PaymentInstallment = z.infer<typeof paymentInstallmentSchema>;
+
+// ─── Installment body schemas ───────────────────────────────────────────
+
+/** Customer pays an installment with a card-to-card receipt image. */
+export const payInstallmentBodySchema = z.object({
+  // Card-to-card requires ONLY a receipt image from the customer.
+  receiptImageUrl: z.string().url().min(1, "تصویر رسید الزامی است"),
+});
+export type PayInstallmentBody = z.infer<typeof payInstallmentBodySchema>;
+
+// ─── Wallet ─────────────────────────────────────────────────────────────
+
+export const walletTransactionSchema = z.object({
+  id: uuid(),
+  customerId: uuid(),
+  type: walletTxTypeEnum,
+  amountToman: tomans(),
+  status: z.enum(["pending", "under_review", "succeeded", "failed", "rejected"]),
+  titleFa: z.string().optional(),
+  receiptImageUrl: z.string().url().optional(),
+  trackingCode: z.string().optional(),
+  relatedOrderId: uuid().optional(),
+  createdAt: timestamptz(),
+});
+export type WalletTransaction = z.infer<typeof walletTransactionSchema>;
+
+// ─── Customer addresses ────────────────────────────────────────────────
+
+export const customerAddressSchema = z.object({
+  id: uuid(),
+  customerId: uuid(),
+  title: z.string().optional(),
+  recipientName: z.string().min(1),
+  phone: z.string().min(1),
+  province: z.string().min(1),
+  city: z.string().min(1),
+  postalCode: z.string().min(1),
+  fullAddress: z.string().min(1),
+  isDefault: z.boolean(),
+  createdAt: timestamptz(),
+});
+export type CustomerAddress = z.infer<typeof customerAddressSchema>;
+
+export const createCustomerAddressBodySchema = z.object({
+  title: z.string().max(100).optional(),
+  recipientName: z.string().min(1).max(150),
+  phone: z.string().min(1).max(30),
+  province: z.string().min(1).max(100),
+  city: z.string().min(1).max(100),
+  postalCode: z.string().min(1).max(30),
+  fullAddress: z.string().min(1).max(1000),
+  isDefault: z.boolean().optional(),
+});
+export type CreateCustomerAddressBody = z.infer<typeof createCustomerAddressBodySchema>;
+
+export const updateCustomerAddressBodySchema = createCustomerAddressBodySchema.partial();
+export type UpdateCustomerAddressBody = z.infer<typeof updateCustomerAddressBodySchema>;
+
+// ─── CRM ────────────────────────────────────────────────────────────────
+
+export const updateCustomerBodySchema = z.object({
+  internalNotes: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+export type UpdateCustomerBody = z.infer<typeof updateCustomerBodySchema>;
+
+export const customerSchema = z.object({
+  id: uuid(),
+  userId: uuid(),
+  totalOrders: z.number().int().nonnegative(),
+  totalSpentToman: tomans(),
+  firstOrderAt: timestamptz().optional(),
+  lastOrderAt: timestamptz().optional(),
+  outstandingToman: tomans(),
+  internalNotes: z.string().optional(),
+  tags: z.array(z.string()), // tag slugs
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Customer = z.infer<typeof customerSchema>;
+
+// ─── Settlement ─────────────────────────────────────────────────────────
+
+export const settlementSchema = z.object({
+  id: uuid(),
+  publisherId: uuid(),
+  periodStart: timestamptz(),
+  periodEnd: timestamptz(),
+  grossSalesToman: tomans(),
+  discountsToman: tomans(),
+  refundsToman: tomans(),
+  netSalesToman: tomans(),
+  publisherShareToman: tomans(),
+  storeShareToman: tomans(),
+  finalAmountToman: tomans(),
+  status: settlementStatusEnum,
+  paidAt: timestamptz().optional(),
+  transactionId: z.string().optional(),
+  notes: z.string().optional(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type Settlement = z.infer<typeof settlementSchema>;
+
+// ─── Coupon ─────────────────────────────────────────────────────────────
+
+export const couponRestrictionScopeEnum = z.enum([
+  "product",
+  "category",
+  "customer",
+  "campaign",
+]);
+export type CouponRestrictionScope = z.infer<typeof couponRestrictionScopeEnum>;
+
+export const couponSchema = z.object({
+  id: uuid(),
+  code: z.string().min(1),
+  kind: couponKindEnum,
+  value: z.number().positive(),
+  minPurchaseToman: tomans().optional(),
+  maxDiscountToman: tomans().optional(),
+  usageLimit: z.number().int().positive().optional(),
+  usageCount: z.number().int().nonnegative(),
+  startsAt: timestamptz().optional(),
+  expiresAt: timestamptz().optional(),
+  isActive: z.boolean(),
+  createdAt: timestamptz(),
+  restrictions: z
+    .array(
+      z.object({
+        scope: couponRestrictionScopeEnum,
+        entityId: uuid(),
+      })
+    )
+    .optional(),
+});
+export type Coupon = z.infer<typeof couponSchema>;
+
+export const couponRestrictionBodySchema = z.object({
+  scope: couponRestrictionScopeEnum,
+  entityId: uuid(),
+});
+export type CouponRestrictionBody = z.infer<typeof couponRestrictionBodySchema>;
+
+export const createCouponBodySchema = couponSchema
+  .omit({ id: true, usageCount: true, isActive: true, createdAt: true, restrictions: true })
+  .extend({
+    isActive: z.boolean().optional(),
+    restrictions: z.array(couponRestrictionBodySchema).optional(),
+  });
+export type CreateCouponBody = z.infer<typeof createCouponBodySchema>;
+
+export const updateCouponBodySchema = couponSchema
+  .omit({ id: true, usageCount: true, createdAt: true })
+  .partial()
+  .extend({ restrictions: z.array(couponRestrictionBodySchema).optional() });
+export type UpdateCouponBody = z.infer<typeof updateCouponBodySchema>;
+
+// Customer-facing pre-check: the store validates a code against its cart and
+// shows the server-computed discount before checkout. This is the SAME
+// validation the order transaction runs (see CouponsService.applyToOrder) but
+// WITHOUT incrementing the usage counter.
+export const validateCouponBodySchema = z.object({
+  code: z.string().min(1),
+  items: z
+    .array(
+      z.object({
+        productId: uuid(),
+        campaignId: uuid().optional(),
+        quantity: z.number().int().positive(),
+      })
+    )
+    .min(1),
+});
+export type ValidateCouponBody = z.infer<typeof validateCouponBodySchema>;
+
+export const validateCouponResultSchema = z.object({
+  valid: z.literal(true),
+  code: z.string(),
+  discountToman: z.number().nonnegative(),
+});
+export type ValidateCouponResult = z.infer<typeof validateCouponResultSchema>;
+
+// ─── Inventory ──────────────────────────────────────────────────────────
+
+export const inventoryTxKindEnum = z.enum([
+  "added",
+  "removed",
+  "reserved",
+  "released",
+  "manual",
+]);
+export type InventoryTxKind = z.infer<typeof inventoryTxKindEnum>;
+
+/** Stock snapshot for a product; availableStock is computed (current − reserved). */
+export const inventorySchema = z.object({
+  productId: uuid(),
+  currentStock: z.number().int().nonnegative(),
+  reservedStock: z.number().int().nonnegative(),
+  minimumStock: z.number().int().nonnegative(),
+  availableStock: z.number().int().nonnegative(),
+  updatedAt: timestamptz().optional(),
+});
+export type Inventory = z.infer<typeof inventorySchema>;
+
+export const inventoryTransactionSchema = z.object({
+  id: uuid(),
+  productId: uuid(),
+  actorId: uuid().optional(),
+  kind: inventoryTxKindEnum,
+  quantity: z.number().int(),
+  reason: z.string().optional(),
+  orderId: uuid().optional(),
+  createdAt: timestamptz(),
+});
+export type InventoryTransaction = z.infer<typeof inventoryTransactionSchema>;
+
+export const adjustInventoryBodySchema = z.object({
+  quantity: z.number().int().refine((q) => q !== 0, "مقدار باید غیرصفر باشد"),
+  reason: z.string().max(500).optional(),
+  kind: inventoryTxKindEnum.optional(),
+  minimumStock: z.number().int().nonnegative().optional(),
+});
+export type AdjustInventoryBody = z.infer<typeof adjustInventoryBodySchema>;
+
+// ─── Reports ────────────────────────────────────────────────────────────
+
+export const dateRangeSchema = z.object({
+  from: timestamptz(),
+  to: timestamptz(),
+});
+export type DateRange = z.infer<typeof dateRangeSchema>;
+
+export const dashboardStatsSchema = z.object({
+  salesTodayToman: tomans(),
+  salesMonthToman: tomans(),
+  salesTotalToman: tomans(),
+  ordersCount: z.number().int().nonnegative(),
+  newOrdersCount: z.number().int().nonnegative(),
+  paymentsSucceeded: z.number().int().nonnegative(),
+  paymentsFailed: z.number().int().nonnegative(),
+  customersCount: z.number().int().nonnegative(),
+  activeProducts: z.number().int().nonnegative(),
+  outOfStockProducts: z.number().int().nonnegative(),
+  lowStockProducts: z.number().int().nonnegative(),
+  activeCampaigns: z.number().int().nonnegative(),
+  kickstarterSalesToman: tomans(),
+  publishersCount: z.number().int().nonnegative(),
+  unsettledAmountToman: tomans(),
+});
+export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
+
+// ─── Pagination ─────────────────────────────────────────────────────────
+
+export const paginationQuerySchema = z.object({
+  page: z.coerce.number().int().positive().default(1),
+  pageSize: z.coerce.number().int().positive().max(100).default(20),
+  sort: z.string().default("-createdAt"),
+  search: z.string().optional(),
+});
+
+export const paginatedResponseSchema = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({
+    data: z.array(item),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    totalPages: z.number().int().nonnegative(),
+  });
+
+// ─── API Envelope ───────────────────────────────────────────────────────
+
+export const successEnvelopeSchema = <T extends z.ZodTypeAny>(data: T) =>
+  z.object({
+    success: z.literal(true),
+    data,
+  });
+
+export const errorEnvelopeSchema = z.object({
+  success: z.literal(false),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.any().optional(),
+  }),
+});
+
+// ─── Notifications ──────────────────────────────────────────────────────
+
+export const notificationSchema = z.object({
+  id: uuid(),
+  userId: uuid(),
+  type: z.string(),
+  titleFa: z.string().min(1),
+  bodyFa: z.string().optional(),
+  entityKind: z.string().optional(),
+  entityId: uuid().optional(),
+  isRead: z.boolean(),
+  createdAt: timestamptz(),
+});
+export type Notification = z.infer<typeof notificationSchema>;
+
+// ─── Audit Log ──────────────────────────────────────────────────────────
+
+export const auditLogEntrySchema = z.object({
+  id: uuid(),
+  userId: uuid().optional(),
+  roleSlug: z.string().optional(),
+  action: z.string(),
+  entityKind: z.string(),
+  entityId: uuid().optional(),
+  previousValue: z.any().optional(),
+  newValue: z.any().optional(),
+  ip: z.string().optional(),
+  createdAt: timestamptz(),
+});
+export type AuditLogEntry = z.infer<typeof auditLogEntrySchema>;

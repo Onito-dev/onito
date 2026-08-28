@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@source "../../";
+
+/* Publisher panel design language: light, business-focused, data-first.
+   Intentionally simpler and more readable than the storefront. */
+
+body {
+  font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+}
+
+/* Thin scrollbars for dense data tables */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(203 213 225);
+  border-radius: 9999px;
+}

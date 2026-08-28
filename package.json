@@ -1,0 +1,42 @@
+{
+  "name": "onito",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "next dev --hostname 0.0.0.0",
+    "dev:backend": "npm run dev -w apps/backend",
+    "build": "next build",
+    "build:backend": "npm run build -w apps/backend",
+    "start": "next start --hostname 0.0.0.0",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "typecheck:backend": "npm run typecheck -w apps/backend",
+    "db:migrate": "npm run db:migrate -w apps/backend",
+    "db:seed:demo": "npm run db:seed:demo -w apps/backend",
+    "db:generate": "npm run db:generate -w apps/backend",
+    "db:studio": "npm run db:studio -w apps/backend",
+    "db:local:start": "node scripts/start-local-pg.mjs",
+    "db:local:stop": "node scripts/stop-local-pg.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "next": "^16.3.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "embedded-postgres": "^18.4.0-beta.17",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~5.8.2"
+  }
+}

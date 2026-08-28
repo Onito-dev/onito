@@ -1,0 +1,6 @@
+{
+  "name": "Onito - پلتفرم کیک‌استارتر و فروشگاه تخصصی بازی‌های رومیزی",
+  "description": "فروشگاه تخصصی و پلتفرم جذب سرمایه جمعی (Kickstarter) بازی‌های رومیزی، دارای فروشندگان متعدد، سیستم پرداخت اقساطی، کارت به کارت با ارسال رسید و مدیریت اسلیوها.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

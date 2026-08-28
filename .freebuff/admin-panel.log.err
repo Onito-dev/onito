@@ -1,0 +1,9 @@
+⚠ Slow filesystem detected. The benchmark took 3258ms. If \\?\C:\Users\diamond\Desktop\github\onito-shop-green\apps\admin-panel\.next\dev is a network drive, consider moving it to a local folder.
+See more: https://nextjs.org/docs/app/guides/local-development
+npm error Lifecycle script `dev` failed with error:
+npm error code 1
+npm error path C:\Users\diamond\Desktop\github\onito-shop-green\apps\admin-panel
+npm error workspace @onito/admin-panel@0.1.0
+npm error location C:\Users\diamond\Desktop\github\onito-shop-green\apps\admin-panel
+npm error command failed
+npm error command C:\Windows\system32\cmd.exe /d /s /c next dev --hostname 0.0.0.0 -p 3001
