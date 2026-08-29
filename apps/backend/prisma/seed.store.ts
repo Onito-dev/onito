@@ -25,6 +25,9 @@ const prisma = new PrismaClient();
 const T = (n: number) => BigInt(n);
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_STORE_SEED !== "true") {
+    throw new Error("Store seed is blocked. Set ALLOW_STORE_SEED=true in a non-production environment to run it.");
+  }
   const vendorBySlug = new Map<string, (typeof mockVendors)[number]>();
   const publisherBySlug = new Map<string, string>();
   const publisherPayload = new Map<string, Record<string, unknown>>();

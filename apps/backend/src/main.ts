@@ -23,14 +23,21 @@ async function bootstrap() {
   // boundary (runtime behaviour is unaffected).
   const raw = adapter.getInstance();
   raw.setReplySerializer(serialize);
-  await raw.register(cookie as never, { secret: configuration().cookieSecret });
+  const config = configuration();
+  if (config.nodeEnv === "production" && !config.cookieSecret) {
+    throw new Error("COOKIE_SECRET is required in production.");
+  }
+  await raw.register(cookie as never, { secret: config.cookieSecret || "development-only-cookie-secret" });
   // Generous limit: the three panels + storefront + test suites all share
   // one dev machine/IP; 100 req/min is too tight for concurrent dev usage.
   await raw.register(rateLimit as never, { max: 600, timeWindow: "1 minute" });
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter);
   app.setGlobalPrefix("api");
-  app.enableCors({ origin: configuration().corsOrigins, credentials: true });
+  if (config.nodeEnv === "production" && config.corsOrigins.length === 0) {
+    throw new Error("CORS_ORIGINS is required in production.");
+  }
+  app.enableCors({ origin: config.corsOrigins, credentials: true });
 
   const port = configuration().port;
   await app.listen(port, "0.0.0.0");

@@ -77,6 +77,9 @@ async function wipeDemoScope() {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error("Demo seed is blocked. Set ALLOW_DEMO_SEED=true in a non-production environment to run it.");
+  }
   await wipeDemoScope();
 
   // ── Publishers ────────────────────────────────────────────────────────
