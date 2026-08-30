@@ -98,7 +98,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Desktop Navigation Links: EXACTLY 5 ITEMS as requested */}
+          {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-1.5">
             {/* 1. خانه */}
             <button
@@ -129,21 +129,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping absolute -top-0.5 -right-0.5"></span>
             </button>
 
-            {/* 3. پنل کاربری */}
-            <button
-              id="nav-profile-tab"
-              onClick={() => handleTabChange('profile')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide transition-all duration-200 flex items-center gap-1.5 ${
-                activeTab === 'profile'
-                  ? 'bg-gradient-to-r from-lime-600 to-green-500 text-black shadow-md shadow-lime-950/50'
-                  : 'text-lime-400 hover:text-white hover:bg-white/5 bg-lime-500/5 border border-lime-500/20'
-              }`}
-            >
-              <UserIcon className="w-4 h-4" />
-              <span>پنل کاربری</span>
-            </button>
-
-            {/* 4. فروشگاه */}
+            {/* 3. فروشگاه */}
             <button
               id="nav-shop-tab"
               onClick={() => handleTabChange('shop')}
@@ -158,7 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded font-mono">موجود</span>
             </button>
 
-            {/* 5. ناشران */}
+            {/* 4. ناشران */}
             <button
               id="nav-vendors-tab"
               onClick={() => handleTabChange('vendors')}
@@ -199,7 +185,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* User Profile Direct Button */}
             <button
-              id="nav-profile-tab"
+              id="header-profile-btn"
               onClick={() => handleTabChange('profile')}
               className={`hidden sm:flex px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition-all duration-200 items-center gap-2 ${
                 activeTab === 'profile'

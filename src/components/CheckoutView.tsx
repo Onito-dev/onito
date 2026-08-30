@@ -23,6 +23,7 @@ import {
 import { formatNumberFa, formatToman, calculateInstallmentBreakdown } from '../lib/utils';
 
 import { ReceiptImageUploader } from './ReceiptImageUploader';
+import { useToast } from './Toast';
 import { useAuth } from '../context/AuthContext';
 
 interface CheckoutViewProps {
@@ -118,6 +119,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   couponCode,
   onOrderSuccess
 }) => {
+  const { showToast } = useToast();
   const [selectedAddressId, setSelectedAddressId] = useState<string>(user.addresses[0]?.id || 'addr_1');
   const [depositTime, setDepositTime] = useState('14:30');
   const [receiptImage, setReceiptImage] = useState<string>('');
@@ -193,10 +195,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    setAuthRequired(false);
-
-    if (walletApplied < cardPayable && !receiptImage) {
-      alert('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.');
+    setAuthRequired(false);      if (walletApplied < cardPayable && !receiptImage) {
+      showToast('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.', 'error');
       return;
     }
 
