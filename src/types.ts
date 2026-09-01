@@ -1,0 +1,451 @@
+export interface CardSleeve {
+  id: string;
+  name: string;
+  widthMm: number;
+  heightMm: number;
+  cardCount: number;
+  pricePerPackToman: number;
+  packQuantity: number; // e.g. 50 or 100 per pack
+  imageUrl?: string;
+  brand?: string;
+}
+
+export interface GameEdition {
+  id: string;
+  name: string;
+  publisher: string;
+  language: string;
+  releaseYear: number;
+  priceModifierToman: number;
+  inStock: boolean;
+  notes?: string;
+}
+
+export interface GameAddon {
+  id: string;
+  titleFa: string;
+  titleEn?: string;
+  priceToman: number;
+  descriptionFa: string;
+  imageUrl?: string;
+  category?: 'deluxe' | 'component' | 'sleeves' | 'organizer' | 'art';
+}
+
+export interface SelectedAddon {
+  addonId: string;
+  titleFa: string;
+  priceToman: number;
+}
+
+export interface StretchGoal {
+  id: string;
+  amountToman: number;
+  titleFa: string;
+  descriptionFa: string;
+  isUnlocked: boolean;
+  unlockDate?: string;
+  icon?: string;
+}
+
+export interface CampaignTier {
+  id: string;
+  titleFa: string;
+  titleEn: string;
+  priceToman: number;
+  pledgeAmountToman?: number;
+  originalPriceToman?: number;
+  descriptionFa: string;
+  includes: string[];
+  includesFa?: string[];
+  estimatedDelivery: string;
+  estimatedDeliveryFa?: string;
+  backersCount: number;
+  limitCount?: number;
+  remainingCount?: number;
+  isFeatured?: boolean;
+  isLimited?: boolean;
+  thumbnail?: string;
+  recommended?: boolean;
+  includesSleeves?: boolean;
+  bonusItems?: string[];
+}
+
+export type PledgeTier = CampaignTier;
+
+export interface CampaignUpdate {
+  id: string;
+  titleFa: string;
+  contentFa: string;
+  date: string;
+  authorName: string;
+  isBackersOnly: boolean;
+  likesCount: number;
+  commentsCount: number;
+}
+
+export interface FAQItem {
+  id: string;
+  questionFa: string;
+  answerFa: string;
+}
+
+export interface InstallmentStage {
+  // Backend payment_installments id (for the pay proxy).
+  id?: string;
+  // Identifies the product line when one order contains multiple plans.
+  cartItemId?: string;
+  stageNumber: number;
+  stageName: string;
+  percentage?: number;
+  dueDateDescription: string;
+  isCurrentStage?: boolean;
+  amountToman?: number;
+  status?: 'paid' | 'pending' | 'under_review' | 'pending_review' | 'overdue' | 'rejected';
+  paidDate?: string;
+  trackingCode?: string;
+  receiptImageUrl?: string;
+  senderCardLast4?: string;
+  notes?: string;
+}
+
+export interface InstallmentPlanConfig {
+  id: string;
+  title: string;
+  installmentCount: number; // e.g. 1 (نقدی), 2 (دو قسطه), 3 (سه قسطه), 4 (چهار قسطه), 6 (شش قسطه)
+  interestRatePercent: number; // e.g. 0% for 0 interest, 3% for 3 قسطه, etc.
+  descriptionFa: string;
+  badgeText?: string;
+  stages: InstallmentStage[];
+}
+
+export interface VendorBankInfo {
+  bankName: string;
+  cardNumber: string;
+  shebaNumber: string;
+  accountHolderName: string;
+  cardImageUrl?: string;
+}
+
+export interface Vendor {
+  id: string;
+  nameFa: string;
+  nameEn: string;
+  slug: string;
+  logo: string;
+  banner: string;
+  descriptionFa: string;
+  website?: string;
+  instagram?: string;
+  telegram?: string;
+  verified: boolean;
+  rating: number;
+  gamesCount: number;
+  campaignsCount: number;
+  bankCardInfo: VendorBankInfo;
+  city: string;
+  foundedYear: number;
+}
+
+export interface BoardGame {
+  id: string;
+  slug: string;
+  titleFa: string;
+  titleEn: string;
+  bggId: number;
+  yearPublished: number;
+  priceToman: number;
+  originalPriceToman?: number;
+  inStock: boolean;
+  stockCount: number;
+
+  // Game specs
+  minPlayers: number;
+  maxPlayers: number;
+  bestPlayerCount: string;
+  recommendedPlayerCount: string;
+  minPlaytime: number;
+  maxPlaytime: number;
+  minAge: number;
+  complexityWeight: number; // 1.0 to 5.0
+  boxDimensions: {
+    lengthMm: number;
+    widthMm: number;
+    heightMm: number;
+    weightGrams: number;
+  };
+
+  sleeves: CardSleeve[];
+  editions: GameEdition[];
+  mechanisms: string[];
+  categories: string[];
+
+  installmentSupported?: boolean;
+  installmentPlans?: InstallmentPlanConfig[];
+
+  // Production Quota / Target
+  targetQuotaCount?: number;
+  currentPreordersCount?: number;
+  minAdvanceDepositPercentage?: number;
+  availableAddons?: GameAddon[];
+  productionQuotaStatus?: 'collecting_preorders' | 'quota_reached_producing' | 'assembling' | 'shipping';
+
+  descriptionFa: string;
+  shortDescriptionFa: string;
+  featuresFa: string[];
+  contentsListFa: string[];
+
+  images: {
+    cover: string;
+    box3D?: string;
+    gallery: string[];
+    components?: string[];
+  };
+
+  vendorId: string;
+  vendor?: Vendor;
+
+  isKickstarter: boolean;
+  campaignId?: string;
+
+  rating: number;
+  reviewsCount: number;
+  bggRank?: number;
+  tags: string[];
+}
+
+export interface KickstarterCampaign {
+  id: string;
+  slug: string;
+  gameId: string;
+  game?: BoardGame;
+  vendorId: string;
+  vendor?: Vendor;
+
+  titleFa: string;
+  titleEn: string;
+  summaryFa: string;
+  storyFa: string;
+  productionTimelineFa: { month: string; title: string; desc: string; done: boolean }[];
+
+  goalToman: number;
+  raisedToman: number;
+  backersCount: number;
+  startDate: string;
+  endDate: string;
+  status: 'active' | 'funded' | 'upcoming' | 'ended';
+
+  // Base Game Price & Target Quota Workflow
+  daysRemaining?: number;
+  basePriceToman: number;
+  targetQuotaCount: number;
+  currentPreordersCount: number;
+  minAdvanceDepositPercentage?: number;
+  productionQuotaStatus?: 'collecting_preorders' | 'quota_reached_producing' | 'assembling' | 'shipping';
+  availableAddons: GameAddon[];
+
+  tiers?: CampaignTier[];
+  stretchGoals: StretchGoal[];
+  updates: CampaignUpdate[];
+  faqs: FAQItem[];
+  risksFa: string;
+
+  installmentSupported: boolean;
+  installmentPlans: InstallmentPlanConfig[];
+
+  featuredVideoUrl?: string;
+  heroBanner: string;
+  prototypeImages: string[];
+}
+
+export interface CartSleeveSelection {
+  sleeveId: string;
+  name: string;
+  packCount: number;
+  pricePerPackToman: number;
+  sizeDescription: string;
+}
+
+export interface CartItem {
+  id: string;
+  gameId: string;
+  gameTitleFa: string;
+  gameTitleEn: string;
+  // Legacy aliases retained for historic order payloads.
+  titleFa?: string;
+  campaignHero?: string;
+  image?: string;
+  coverImage: string;
+  vendorId: string;
+  vendorName: string;
+
+  isKickstarter: boolean;
+  campaignId?: string;
+
+  editionId?: string;
+  editionName?: string;
+
+  tierId?: string;
+  tierTitle?: string;
+
+  quantity: number;
+  unitPriceToman: number; // Base game unit price
+
+  // Selected Optional Add-ons
+  selectedAddons?: SelectedAddon[];
+  addonsTotalPriceToman?: number;
+
+  // Per-Item Selected Installment Plan
+  selectedInstallmentPlanId?: string;
+  selectedInstallmentPlanTitle?: string;
+  advancePayableTodayToman?: number;
+  totalPayableToman?: number;
+  installmentStages?: {
+    stageNumber: number;
+    stageName: string;
+    amountToman: number;
+    dueDateDescription: string;
+  }[];
+  // The plan belongs to this cart line, never to the cart as a whole.
+  installmentPlan?: InstallmentPlanConfig;
+
+  selectedSleeves: CartSleeveSelection[];
+}
+
+export interface UserAddress {
+  id: string;
+  title?: string;
+  recipientName?: string;
+  receiverName?: string;
+  phone?: string;
+  receiverPhone?: string;
+  province: string;
+  city: string;
+  fullAddress: string;
+  postalCode: string;
+  isDefault?: boolean;
+}
+
+export interface InstallmentScheduleItem {
+  // Backend payment_installments id (for the pay proxy).
+  id?: string;
+  // Identifies the product line when one order contains multiple plans.
+  cartItemId?: string;
+  installmentNumber: number;
+  title: string;
+  amountToman: number;
+  status: 'paid' | 'pending' | 'under_review' | 'pending_review' | 'overdue' | 'rejected';
+  dueDate: string;
+  dueDateFa: string;
+  paidDate?: string;
+  receiptUrl?: string;
+  receiptImageUrl?: string;
+  trackingCode?: string;
+  senderCardLast4?: string;
+}
+
+export interface CardToCardDetails {
+  vendorId: string;
+  vendorName: string;
+  bankName: string;
+  cardNumber: string;
+  shebaNumber: string;
+  accountHolder: string;
+  receiptImageUrl?: string;
+  trackingNumber?: string;
+  senderCardLast4?: string;
+  depositTime?: string;
+  depositDate?: string;
+  rejectedReason?: string;
+  verifiedAt?: string;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  user: {
+    name: string;
+    displayName?: string;
+    phone: string;
+    address: UserAddress;
+  };
+  items: CartItem[];
+  totalItemsPriceToman: number;
+  totalAmountToman?: number;
+  sleevesTotalPriceToman: number;
+  discountAmountToman: number;
+  couponCode?: string;
+  shippingFeeToman: number;
+  finalPayableToman: number;
+
+  paymentMethod: 'online_gateway' | 'card_to_card' | 'installments' | 'wallet';
+  shippingMethodId?: string;
+  paymentStatus: 'pending' | 'pending_receipt' | 'receipt_uploaded' | 'verified_paid' | 'paid' | 'rejected' | 'installments_active' | 'under_review' | 'refunded';
+  orderStatus: 'in_review' | 'processing' | 'production' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+  status?: string;
+
+  cardToCardDetails?: CardToCardDetails;
+  bankReceipt?: {
+    trackingCode?: string;
+    receiptImageUrl?: string;
+  };
+  installmentSchedule?: InstallmentScheduleItem[];
+  installmentStages?: InstallmentStage[];
+  selectedInstallmentPlanId?: string;
+
+  createdAt: string;
+  createdAtFa: string;
+  notes?: string;
+}
+
+export interface WalletTransaction {
+  id: string;
+  type: 'deposit' | 'withdraw' | 'installment_pay' | 'order_pay' | 'purchase' | 'cashback' | 'refund';
+  amountToman: number;
+  titleFa: string;
+  descriptionFa: string;
+  dateFa: string;
+  date: string;
+  trackingCode?: string;
+  status: 'success' | 'pending' | 'under_review' | 'pending_review' | 'failed' | 'rejected';
+  receiptImageUrl?: string;
+  senderCardLast4?: string;
+  relatedOrderId?: string;
+}
+
+export interface UserWallet {
+  balanceToman: number;
+  blockedBalanceToman: number;
+  cashbackEarnedToman: number;
+  totalSpentToman: number;
+  transactions: WalletTransaction[];
+}
+
+export interface User {
+  id: string;
+  phone: string;
+  displayName: string;
+  username: string;
+  email?: string;
+  role: 'user' | 'admin' | 'vendor';
+  telegramUsername?: string;
+  addresses: UserAddress[];
+  wallet?: UserWallet;
+  createdAt: string;
+}
+
+export interface FilterState {
+  searchQuery: string;
+  category: string;
+  mechanism: string;
+  minPrice: number;
+  maxPrice: number;
+  playerCount: number | null;
+  minAge: number | null;
+  maxPlaytime: number | null;
+  complexity: number | null; // 1-5
+  onlyKickstarter: boolean;
+  onlyInStock: boolean;
+  vendorId: string;
+  sortBy: 'popular' | 'newest' | 'price_asc' | 'price_desc' | 'funded_percent' | 'ending_soon';
+}

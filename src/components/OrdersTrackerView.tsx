@@ -1,0 +1,747 @@
+import React, { useState } from 'react';
+import {
+  ClipboardList,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Calendar,
+  CreditCard,
+  Upload,
+  Receipt,
+  ShieldCheck,
+  Package,
+  Building2,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+  TrendingUp,
+  Check,
+  Truck,
+  ExternalLink,
+  MapPin,
+  Phone,
+  User as UserIcon,
+  Filter
+} from 'lucide-react';
+import { Order, InstallmentScheduleItem, User } from '../types';
+import { formatToman, formatNumberFa } from '../lib/utils';
+import { ReceiptImageUploader } from './ReceiptImageUploader';
+
+interface OrdersTrackerViewProps {
+  orders: Order[];
+  currentUser?: User;
+  onUploadReceiptForOrder: (orderId: string, receiptData: {
+    receiptImageUrl: string;
+    installmentNumber?: number;
+    cartItemId?: string;
+  }) => void;
+  onPayInstallment: (orderId: string, installmentNumber: number) => void;
+  onNavigateToShop?: () => void;
+  onNavigateToKickstarter?: () => void;
+}
+
+export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
+  orders,
+  currentUser,
+  onUploadReceiptForOrder,
+  onPayInstallment,
+  onNavigateToShop,
+  onNavigateToKickstarter
+}) => {
+  const [activeSubTab, setActiveSubTab] = useState<'installments' | 'all_orders' | 'profile'>('installments');
+  const [orderFilter, setOrderFilter] = useState<'all' | 'kickstarter' | 'cash' | 'pending_receipt'>('all');
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(orders[0]?.id || null);
+
+  // Payment / Receipt Upload Modal State
+  const [selectedPayTarget, setSelectedPayTarget] = useState<{
+    orderId: string;
+    installmentNumber?: number;
+    cartItemId?: string;
+    amount: number;
+    vendorName?: string;
+  } | null>(null);
+
+  const [selectedReceiptImage, setSelectedReceiptImage] = useState<string>('');
+
+  // Compute Installment Aggregates
+  const isInstallmentOrder = (order: Order) => Boolean(
+    (order.installmentSchedule && order.installmentSchedule.length > 0)
+    || (order.installmentStages && order.installmentStages.length > 0)
+  );
+  const installmentOrders = orders.filter(isInstallmentOrder);
+
+  let totalInstallmentsAmount = 0;
+  let totalPaidAmount = 0;
+  let nextDueInstallment: { order: Order; item: InstallmentScheduleItem } | null = null;
+  let totalPendingCount = 0;
+
+  for (const order of installmentOrders) {
+    for (const installment of order.installmentSchedule || []) {
+      totalInstallmentsAmount += installment.amountToman;
+      if (installment.status === 'paid') {
+        totalPaidAmount += installment.amountToman;
+      } else {
+        totalPendingCount++;
+        if (!nextDueInstallment) {
+          nextDueInstallment = { order, item: installment };
+        }
+      }
+    }
+  }
+
+  const remainingInstallmentAmount = Math.max(0, totalInstallmentsAmount - totalPaidAmount);
+  const paidPercent = totalInstallmentsAmount > 0 ? Math.round((totalPaidAmount / totalInstallmentsAmount) * 100) : 0;
+
+  const toggleExpand = (id: string) => {
+    setExpandedOrderId(prev => prev === id ? null : id);
+  };
+
+  const handleOpenReceiptModal = (
+    orderId: string,
+    installmentNumber?: number,
+    amount: number = 0,
+    vendorName?: string,
+    cartItemId?: string,
+    existingReceiptImage?: string
+  ) => {
+    setSelectedPayTarget({
+      orderId,
+      installmentNumber,
+      cartItemId,
+      amount,
+      vendorName
+    });
+    setSelectedReceiptImage(existingReceiptImage || '');
+  };
+
+  const handleConfirmReceiptUpload = () => {
+    if (!selectedPayTarget) return;
+    if (!selectedReceiptImage) {
+      alert('لطفاً تصویر رسید کارت‌به‌کارت را آپلود کنید.');
+      return;
+    }
+
+    onUploadReceiptForOrder(selectedPayTarget.orderId, {
+      receiptImageUrl: selectedReceiptImage,
+      installmentNumber: selectedPayTarget.installmentNumber,
+      cartItemId: selectedPayTarget.cartItemId
+    });
+    setSelectedPayTarget(null);
+  };
+
+  const getPaymentStatusBadge = (status: Order['paymentStatus']) => {
+    switch (status) {
+      case 'verified_paid':
+      case 'paid':
+        return (
+          <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            <CheckCircle2 className="w-3.5 h-3.5" /> فیش تایید شده / پرداخت کامل
+          </span>
+        );
+      case 'receipt_uploaded':
+        return (
+          <span className="inline-flex items-center gap-1 bg-green-500/10 text-green-400 border border-green-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            <Clock className="w-3.5 h-3.5" /> رسید در حال بررسی ناشر
+          </span>
+        );
+      case 'installments_active':
+        return (
+          <span className="inline-flex items-center gap-1 bg-lime-500/10 text-lime-400 border border-lime-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            <Calendar className="w-3.5 h-3.5" /> اقساط فعال
+          </span>
+        );
+      case 'rejected':
+        return (
+          <span className="inline-flex items-center gap-1 bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            <AlertCircle className="w-3.5 h-3.5" /> فیش رد شده (نیاز به بارگذاری مجدد)
+          </span>
+        );
+      case 'refunded':
+        return (
+          <span className="inline-flex items-center gap-1 bg-orange-500/10 text-orange-400 border border-orange-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            <AlertCircle className="w-3.5 h-3.5" /> استرداد شده
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 bg-[var(--cs-surface-raised)] text-gray-400 border border-white/10 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+            در انتظار تسویه یا فیش
+          </span>
+        );
+    }
+  };
+
+  const getOrderStatusBadge = (status: Order['orderStatus']) => {
+    switch (status) {
+      case 'in_review':
+        return <span className="text-green-400 text-xs font-semibold">بررسی مالی و تایید اولیه</span>;
+      case 'processing':
+        return <span className="text-blue-400 text-xs font-semibold">آماده‌سازی در انبار</span>;
+      case 'production':
+        return <span className="text-purple-400 text-xs font-semibold">در خط چاپ و تولید ناشر</span>;
+      case 'shipped':
+        return <span className="text-emerald-400 text-xs font-semibold">ارسال با پست پیشتاز</span>;
+      case 'delivered':
+        return <span className="text-emerald-300 text-xs font-semibold">تحویل داده شده</span>;
+      case 'refunded':
+        return <span className="text-orange-400 text-xs font-semibold">استرداد شده</span>;
+      default:
+        return <span className="text-gray-400 text-xs font-semibold">لغو شده</span>;
+    }
+  };
+
+  const filteredOrders = orders.filter(order => {
+    if (orderFilter === 'kickstarter') {
+      return order.items.some(i => i.isKickstarter);
+    }
+    if (orderFilter === 'cash') {
+      return !isInstallmentOrder(order);
+    }
+    if (orderFilter === 'pending_receipt') {
+      return order.paymentStatus === 'receipt_uploaded' || order.paymentStatus === 'rejected';
+    }
+    return true;
+  });
+
+  return (
+    <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-6 animate-in fade-in">
+
+      {/* Page Title & User Header */}
+      <div className="min-w-0 bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-lime-400 bg-lime-500/10 px-2.5 py-1 rounded-lg border border-lime-500/20 mb-2">
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span>پنل اختصاصی کاربر و پیگیری اقساط</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-white">
+              {currentUser?.displayName ? `سلام، ${currentUser.displayName}` : 'پنل سفارشات و اقساط شما'}
+            </h1>
+            <p className="text-xs text-gray-400 mt-1">
+              مدیریت و پرداخت اقساط ماهانه، پیگیری خط تولید پیش‌خریدها و فیش‌های بانکی
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onNavigateToKickstarter && (
+              <button
+                onClick={onNavigateToKickstarter}
+                className="px-3.5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>پیش‌خریدهای جدید</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab Selection */}
+        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-white/5 overflow-x-auto pb-1">
+          <button
+            id="tab-user-installments"
+            onClick={() => setActiveSubTab('installments')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+              activeSubTab === 'installments'
+                ? 'bg-lime-500 text-black shadow-md font-black'
+                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+            }`}
+          >
+            <Calendar className="w-4 h-4" />
+            <span>مدیریت اقساط من</span>
+            {totalPendingCount > 0 && (
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'installments' ? 'bg-black/20 text-black' : 'bg-lime-500/20 text-lime-400'}`}>
+                {formatNumberFa(totalPendingCount)}
+              </span>
+            )}
+          </button>
+
+          <button
+            id="tab-user-all-orders"
+            onClick={() => setActiveSubTab('all_orders')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+              activeSubTab === 'all_orders'
+                ? 'bg-lime-500 text-black shadow-md font-black'
+                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>همه خریدها و پیش‌خریدها</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'all_orders' ? 'bg-black/20 text-black' : 'bg-white/10 text-gray-400'}`}>
+              {formatNumberFa(orders.length)}
+            </span>
+          </button>
+
+          <button
+            id="tab-user-profile"
+            onClick={() => setActiveSubTab('profile')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+              activeSubTab === 'profile'
+                ? 'bg-lime-500 text-black shadow-md font-black'
+                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+            }`}
+          >
+            <UserIcon className="w-4 h-4" />
+            <span>آدرس‌ها و اطلاعات تحویل</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SUB-TAB 1: DEDICATED INSTALLMENTS DASHBOARD */}
+      {activeSubTab === 'installments' && (
+        <div className="space-y-6 animate-in fade-in">
+
+          {/* Summary Stat Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-[var(--cs-surface-deep)] border border-white/10 p-4 rounded-2xl">
+              <span className="text-[11px] text-gray-400 block mb-1">مجموع کل تعهد اقساطی</span>
+              <div className="text-lg font-black text-white">{formatToman(totalInstallmentsAmount)}</div>
+              <div className="w-full bg-[var(--cs-surface-raised)] h-1.5 rounded-full mt-2 overflow-hidden">
+                <div className="bg-lime-500 h-full rounded-full transition-all" style={{ width: `${paidPercent}%` }} />
+              </div>
+              <span className="text-[10px] text-gray-500 mt-1 block">{formatNumberFa(paidPercent)}٪ پرداخت شده</span>
+            </div>
+
+            <div className="bg-[var(--cs-surface-deep)] border border-emerald-500/20 p-4 rounded-2xl bg-emerald-500/[0.02]">
+              <span className="text-[11px] text-emerald-400 block mb-1">مبلغ تسویه شده تاکنون</span>
+              <div className="text-lg font-black text-emerald-400">{formatToman(totalPaidAmount)}</div>
+              <span className="text-[10px] text-gray-400 mt-1 block">تایید شده توسط بخش مالی</span>
+            </div>
+
+            <div className="bg-[var(--cs-surface-deep)] border border-lime-500/20 p-4 rounded-2xl bg-lime-500/[0.02]">
+              <span className="text-[11px] text-lime-400 block mb-1">مانده اقساط در نوبت</span>
+              <div className="text-lg font-black text-lime-400">{formatToman(remainingInstallmentAmount)}</div>
+              <span className="text-[10px] text-gray-400 mt-1 block">{formatNumberFa(totalPendingCount)} قسط باقیمانده</span>
+            </div>
+          </div>
+
+          {/* Next Due Alert Banner */}
+          {nextDueInstallment && (
+            <div className="bg-gradient-to-r from-lime-950/40 via-[var(--cs-surface-raised)] to-[var(--cs-surface-deep)] border border-lime-500/30 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse" />
+                  <span className="text-xs font-bold text-lime-400">نزدیک‌ترین قسط سررسید شده:</span>
+                  <span className="text-xs font-bold text-white font-mono">سفارش {nextDueInstallment.order.orderNumber}</span>
+                </div>
+                <h3 className="text-sm font-bold text-gray-100">
+                  {nextDueInstallment.item.title} ({nextDueInstallment.order.items[0]?.gameTitleFa})
+                </h3>
+                <div className="text-xs text-gray-400 flex items-center gap-3">
+                  <span>موعد سررسید: <strong className="text-lime-300">{nextDueInstallment.item.dueDateFa}</strong></span>
+                  <span>•</span>
+                  <span>مبلغ قسط: <strong className="text-white font-bold">{formatToman(nextDueInstallment.item.amountToman)}</strong></span>
+                </div>
+              </div>
+
+              <button
+                id="btn-pay-next-due"
+                onClick={() => handleOpenReceiptModal(
+                  nextDueInstallment!.order.id,
+                  nextDueInstallment!.item.installmentNumber,
+                  nextDueInstallment!.item.amountToman,
+                  nextDueInstallment!.order.items[0]?.vendorName,
+                  nextDueInstallment!.item.cartItemId,
+                  nextDueInstallment!.item.receiptImageUrl
+                )}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-black text-xs transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-lime-500/20"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>واریز کارت‌به‌کارت و ثبت فیش</span>
+              </button>
+            </div>
+          )}
+
+          {/* Active Installment Orders List */}
+          {installmentOrders.length === 0 ? (
+            <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-8 text-center space-y-2">
+              <Calendar className="w-10 h-10 text-gray-600 mx-auto" />
+              <h4 className="text-sm font-bold text-white">شما در حال حاضر سفارش اقساطی فعالی ندارید</h4>
+              <p className="text-xs text-gray-400">می‌توانید بازی‌های مورد نظر خود را به صورت ۲، ۳ یا ۴ قسطه از فروشگاه یا پیش‌خریدهای کیک‌استارتر تهیه کنید.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <h3 className="text-xs font-bold text-gray-400">جزئیات اقساط تفکیک‌شده به ازای هر سفارش:</h3>
+
+              {installmentOrders.map(order => (
+                <div key={order.id} className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl overflow-hidden shadow-lg">
+                  {/* Order Header */}
+                  <div className="p-4 bg-[var(--cs-surface-raised)] border-b border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={order.items[0]?.coverImage}
+                        alt={order.items[0]?.gameTitleFa}
+                        className="w-10 h-10 rounded-xl object-cover border border-white/10"
+                      />
+                      <div>
+                        <h4 className="text-xs font-bold text-white">{order.items[0]?.gameTitleFa}</h4>
+                        <span className="text-[11px] text-gray-400">کد سفارش: {order.orderNumber} • ناشر: {order.items[0]?.vendorName}</span>
+                      </div>
+                    </div>
+
+                    <div className="text-left sm:text-right">
+                      <span className="text-[10px] text-gray-400 block">کل مبلغ اقساطی:</span>
+                      <strong className="text-sm text-lime-400 font-bold">{formatToman(order.finalPayableToman)}</strong>
+                    </div>
+                  </div>
+
+                  {/* Schedule Rows */}
+                  <div className="p-4 space-y-2.5">
+                    {order.installmentSchedule?.map(inst => {
+                      const isPaid = inst.status === 'paid';
+                      return (
+                        <div
+                          key={`${inst.cartItemId || 'legacy'}-${inst.installmentNumber}`}
+                          className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                            isPaid
+                              ? 'bg-emerald-950/15 border-emerald-500/20 text-gray-200'
+                              : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-200 hover:border-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                              isPaid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-gray-300'
+                            }`}>
+                              {formatNumberFa(inst.installmentNumber)}
+                            </span>
+                            <div>
+                              <strong className="text-xs text-white block">{inst.title}</strong>
+                              <span className="text-[11px] text-gray-400">
+                                {isPaid ? `پرداخت شده در: ${inst.paidDate || 'ثبت شده'}` : `موعد سررسید: ${inst.dueDateFa}`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                            <span className="text-xs font-bold text-lime-400 font-mono">{formatToman(inst.amountToman)}</span>
+
+                            {isPaid ? (
+                              <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                                <Check className="w-3 h-3" /> تسویه شد
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => handleOpenReceiptModal(order.id, inst.installmentNumber, inst.amountToman, order.items[0]?.vendorName, inst.cartItemId, inst.receiptImageUrl)}
+                                className="px-3 py-1.5 rounded-lg bg-lime-500 hover:bg-lime-400 text-black font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm"
+                              >
+                                <span>واریز / ارسال رسید</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* SUB-TAB 2: ALL ORDERS & PRE-ORDERS */}
+      {activeSubTab === 'all_orders' && (
+        <div className="space-y-4 animate-in fade-in">
+
+          {/* Order Filter Bar */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+            <span className="text-gray-500 text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
+            <button
+              onClick={() => setOrderFilter('all')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+            >
+              همه ({formatNumberFa(orders.length)})
+            </button>
+            <button
+              onClick={() => setOrderFilter('kickstarter')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-lime-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+            >
+              پیش‌خریدهای کیک‌استارتر
+            </button>
+            <button
+              onClick={() => setOrderFilter('cash')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+            >
+              خریدهای نقدی
+            </button>
+            <button
+              onClick={() => setOrderFilter('pending_receipt')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+            >
+              در انتظار فیش
+            </button>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-8 text-center space-y-2">
+              <Package className="w-10 h-10 text-gray-600 mx-auto" />
+              <h4 className="text-sm font-bold text-white">سفارشی با این فیلتر یافت نشد</h4>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredOrders.map(order => {
+                const isExpanded = expandedOrderId === order.id;
+
+                return (
+                  <div
+                    key={order.id}
+                    id={`order-accordion-${order.id}`}
+                    className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl overflow-hidden shadow-lg transition-all"
+                  >
+                    {/* Header bar */}
+                    <div
+                      onClick={() => toggleExpand(order.id)}
+                      className="p-4 sm:p-5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-xs sm:text-sm font-bold text-white font-mono">
+                            سفارش {order.orderNumber}
+                          </strong>
+                          {getPaymentStatusBadge(order.paymentStatus)}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+                          <span>{order.createdAtFa}</span>
+                          <span>•</span>
+                          <span>وضعیت: {getOrderStatusBadge(order.orderStatus)}</span>
+                          {order.items.some(i => i.isKickstarter) && (
+                            <span className="bg-lime-500/20 text-lime-400 text-[10px] px-1.5 py-0.5 rounded font-bold">
+                              🔥 پیش‌خرید کیک‌استارتر
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-4">
+                        <div className="text-right sm:text-left">
+                          <span className="text-[10px] text-gray-400 block">مبلغ کل فاکتور:</span>
+                          <span className="text-sm sm:text-base font-black text-lime-400 font-mono">
+                            {formatToman(order.finalPayableToman)}
+                          </span>
+                        </div>
+
+                        <button className="p-1.5 rounded-lg bg-white/5 text-gray-300">
+                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Accordion Body */}
+                    {isExpanded && (
+                      <div className="p-4 sm:p-6 space-y-5 animate-in fade-in">
+
+                        {/* Order Items */}
+                        <div className="space-y-2">
+                          <span className="text-[11px] font-bold text-gray-400 block">اقلام خریداری شده:</span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {order.items.map(item => (
+                              <div key={item.id} className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5 flex items-center gap-3">
+                                <img src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0" />
+                                <div className="overflow-hidden text-xs">
+                                  <h5 className="font-bold text-white truncate">{item.gameTitleFa}</h5>
+                                  {item.tierTitle && <span className="text-[10px] text-lime-400 block">⭐ {item.tierTitle}</span>}
+                                  <span className="text-[10px] text-gray-500 block">ناشر: {item.vendorName}</span>
+                                  <span className="text-gray-300 font-bold text-[11px] block mt-0.5">
+                                    {formatNumberFa(item.quantity)} عدد × {formatToman(item.unitPriceToman)}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Production / Shipping Timeline for Kickstarter */}
+                        {order.items.some(i => i.isKickstarter) && (
+                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-2">
+                            <span className="text-xs font-bold text-lime-400 flex items-center gap-1">
+                              <Truck className="w-3.5 h-3.5" /> وضعیت خط تولید و تحویل پیش‌خرید
+                            </span>
+                            <p className="text-[11px] text-gray-400">
+                              این پروژه در مرحله تولید اختصاصی توسط ناشر قرار دارد و به‌روزرسانی‌های پیشرفت برای شما ایمیل/پیامک خواهد شد.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Card to card receipt view / action */}
+                        {order.paymentMethod === 'card_to_card' && order.cardToCardDetails && (
+                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                                <Receipt className="w-3.5 h-3.5 text-lime-400" />
+                                <span>رسید کارت‌به‌کارت مستقیم به حساب ناشر ({order.cardToCardDetails.vendorName})</span>
+                              </span>
+                              <button
+                                onClick={() => handleOpenReceiptModal(order.id, undefined, order.finalPayableToman, order.cardToCardDetails?.vendorName, undefined, order.cardToCardDetails?.receiptImageUrl)}
+                                className="text-xs text-lime-400 font-bold hover:underline"
+                              >
+                                ویرایش فیش
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-3 bg-[var(--cs-surface-deep)] p-2.5 rounded-xl border border-white/5">
+                              {order.cardToCardDetails.receiptImageUrl ? (
+                                <img
+                                  src={order.cardToCardDetails.receiptImageUrl}
+                                  alt="تصویر رسید کارت‌به‌کارت"
+                                  className="w-14 h-14 rounded-lg object-cover border border-emerald-500/30"
+                                />
+                              ) : (
+                                <div className="w-14 h-14 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
+                                  <Receipt className="w-5 h-5 text-rose-400" />
+                                </div>
+                              )}
+                              <div className="text-[11px]">
+                                <strong className={order.cardToCardDetails.receiptImageUrl ? 'text-emerald-400' : 'text-rose-400'}>
+                                  {order.cardToCardDetails.receiptImageUrl ? 'تصویر رسید ثبت شده' : 'تصویر رسید ثبت نشده'}
+                                </strong>
+                                <span className="text-gray-500 block mt-0.5">رسید برای بررسی مالی ملاک پرداخت است.</span>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
+                                <span className="text-[10px] text-gray-400 block">کد پیگیری تکمیلی:</span>
+                                <strong className="text-white font-mono text-[11px]">{order.cardToCardDetails.trackingNumber || '---'}</strong>
+                              </div>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
+                                <span className="text-[10px] text-gray-400 block">۴ رقم آخر کارت:</span>
+                                <strong className="text-white font-mono text-[11px]">{order.cardToCardDetails.senderCardLast4 || '---'}</strong>
+                              </div>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
+                                <span className="text-[10px] text-gray-400 block">کارت مقصد:</span>
+                                <strong className="text-lime-400 font-mono text-[11px] block">{order.cardToCardDetails.cardNumber}</strong>
+                              </div>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
+                                <span className="text-[10px] text-gray-400 block">زمان واریز:</span>
+                                <strong className="text-white text-[11px]">{order.cardToCardDetails.depositTime || 'امروز'}</strong>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Receiver Info */}
+                        <div className="p-3 bg-[var(--cs-surface-raised)] rounded-xl border border-white/5 text-[11px] text-gray-400 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <span>گیرنده: <strong className="text-gray-200">{order.user.name} ({order.user.phone})</strong></span>
+                          <span>آدرس: <strong className="text-gray-200">{order.user.address.fullAddress}</strong></span>
+                        </div>
+
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* SUB-TAB 3: USER PROFILE & ADDRESSES */}
+      {activeSubTab === 'profile' && (
+        <div className="space-y-6 animate-in fade-in">
+          <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <UserIcon className="w-4 h-4 text-lime-400" />
+              <span>مشخصات حساب کاربری</span>
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
+                <span className="text-[10px] text-gray-400 block mb-1">نام و نام خانوادگی:</span>
+                <strong className="text-white">{currentUser?.displayName || 'آرمان نژادفلاح'}</strong>
+              </div>
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
+                <span className="text-[10px] text-gray-400 block mb-1">شماره تلفن همراه (جهت پیامک):</span>
+                <strong className="text-white font-mono">{currentUser?.phone || '۰۹۱۲۳۴۵۶۷۸۹'}</strong>
+              </div>
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
+                <span className="text-[10px] text-gray-400 block mb-1">اتصال به حساب کاربری:</span>
+                <strong className="text-emerald-400 font-mono">احراز هویت پیامکی فعال</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-lime-400" />
+                <span>آدرس‌های ذخیره شده جهت ارسال سفارشات</span>
+              </h3>
+            </div>
+
+            <div className="space-y-3">
+              {(currentUser?.addresses || []).map(addr => (
+                <div key={addr.id} className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <strong className="text-white font-bold">{addr.title}</strong>
+                    <span className="text-[10px] bg-lime-500/10 text-lime-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
+                  </div>
+                  <p className="text-gray-300">{addr.fullAddress}</p>
+                  <div className="flex items-center gap-4 text-gray-400 text-[11px] pt-1">
+                    <span>کد پستی: <strong className="text-gray-200 font-mono">{addr.postalCode}</strong></span>
+                    <span>تحویل‌گیرنده: <strong className="text-gray-200">{addr.receiverName}</strong></span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP MODAL: Upload Receipt or Pay Installment */}
+      {selectedPayTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[var(--cs-surface-raised)] border border-white/10 rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-lime-400" />
+                <span>{selectedPayTarget.installmentNumber ? `پرداخت قسط شماره ${formatNumberFa(selectedPayTarget.installmentNumber)}` : 'ثبت فیش واریز بانکی'}</span>
+              </h3>
+              <button
+                onClick={() => setSelectedPayTarget(null)}
+                className="text-gray-400 hover:text-white text-xs"
+              >
+                ✕
+              </button>
+            </div>
+
+            {selectedPayTarget.amount > 0 && (
+              <div className="bg-lime-500/10 border border-lime-500/20 p-3 rounded-xl flex items-center justify-between text-xs">
+                <span className="text-gray-300">مبلغ واریزی:</span>
+                <strong className="text-lime-400 font-black text-sm">{formatToman(selectedPayTarget.amount)}</strong>
+              </div>
+            )}
+
+            <p className="text-xs text-gray-400">
+              پس از انتقال وجه به کارت ناشر ({selectedPayTarget.vendorName || 'تولیدکننده'})، مشخصات فیش واریزی را وارد فرمایید:
+            </p>              <div className="space-y-3 text-xs">
+              <ReceiptImageUploader
+                receiptImage={selectedReceiptImage}
+                onImageChange={(image) => setSelectedReceiptImage(image || '')}
+                label="تصویر رسید یا اسکرین‌شات واریز"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setSelectedPayTarget(null)}
+                className="flex-1 bg-[var(--cs-surface-raised)] hover:bg-white/5 text-gray-300 py-2.5 rounded-xl text-xs font-bold transition-colors"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReceiptUpload}
+                className="flex-1 bg-lime-500 hover:bg-lime-400 text-black py-2.5 rounded-xl text-xs font-black shadow-lg shadow-lime-500/20 transition-colors"
+              >
+                تایید و ثبت فیش
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

@@ -1,0 +1,123 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import type { FastifyRequest } from "fastify";
+import type {
+  CreateOrderBody,
+  UploadReceiptBody,
+  VerifyReceiptBody,
+} from "@onito/shared-types";
+import {
+  createOrderBodySchema,
+  uploadReceiptBodySchema,
+  verifyReceiptBodySchema,
+} from "@onito/shared-types";
+import { OrdersService } from "./orders.service";
+import { AuthGuard } from "../common/guards/auth.guard";
+import { PermissionsGuard } from "../common/guards/permissions.guard";
+import { Permissions } from "../common/decorators/permissions.decorator";
+import { CurrentUser, AuthUser } from "../common/decorators/current-user.decorator";
+import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+
+@Controller("v1/orders")
+@UseGuards(AuthGuard, PermissionsGuard)
+export class OrdersController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get()
+  @Permissions("orders.read")
+  async list(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.orders.list(query, user) };
+  }
+
+  /** Customer: create a new order (authenticated). Prices are resolved server-side. */
+  @Post()
+  @UseGuards(AuthGuard)
+  async create(
+    @Body(new ZodValidationPipe(createOrderBodySchema)) body: CreateOrderBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.create(body, user, req.ip) };
+  }
+
+  /** Customer: list their own orders (no RBAC permissions required). */
+  @Get("my")
+  @UseGuards(AuthGuard)
+  async myOrders(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.orders.myOrders(query, user) };
+  }
+
+  @Get("receipts/pending")
+  @Permissions("orders.read")
+  async pendingReceipts(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return {
+      success: true,
+      data: await this.orders.pendingReceipts(query, user),
+    };
+  }
+
+  /** Archive of already-reviewed receipts (approve/reject/refund history). */
+  @Get("receipts/reviewed")
+  @Permissions("orders.read")
+  async reviewedReceipts(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return {
+      success: true,
+      data: await this.orders.reviewedReceipts(query, user),
+    };
+  }
+
+  @Get(":id")
+  @UseGuards(AuthGuard)
+  async get(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.orders.get(id, user) };
+  }
+
+  /** Customer: upload a card-to-card receipt image (authenticated, own order). */
+  @Post(":id/receipt")
+  @UseGuards(AuthGuard)
+  async uploadReceipt(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(uploadReceiptBodySchema)) body: UploadReceiptBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return {
+      success: true,
+      data: await this.orders.uploadReceipt(id, body, user, req.ip),
+    };
+  }
+
+  @Post(":id/receipt/verify")
+  @Permissions("payments.verify")
+  async verifyReceipt(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(verifyReceiptBodySchema)) body: VerifyReceiptBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return {
+      success: true,
+      data: await this.orders.verifyReceipt(id, body, user, req.ip),
+    };
+  }
+}

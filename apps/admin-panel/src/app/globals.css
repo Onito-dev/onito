@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@source "../../";
+
+/* Admin panel design language: light, data-focused, desktop-first.
+   Intentionally distinct from the storefront's dark immersive theme. */
+
+body {
+  font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+}
+
+/* Thin scrollbars for dense data tables */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(203 213 225);
+  border-radius: 9999px;
+}
