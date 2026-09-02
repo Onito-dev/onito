@@ -22,8 +22,6 @@ import { CouponsModule } from "./coupons/coupons.module";
 import { ShippingModule } from "./shipping/shipping.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { ReportsModule } from "./reports/reports.module";
-import { ImportExportModule } from "./import-export/import-export.module";
-import { WalletModule } from "./wallet/wallet.module";
 
 /**
  * Modular Monolith — one deployable NestJS app; each domain owns its own
@@ -60,8 +58,6 @@ import { WalletModule } from "./wallet/wallet.module";
     SettlementsModule,
     NotificationsModule,
     ReportsModule,
-    ImportExportModule,
-    WalletModule,
   ],
 })
 export class AppModule {}

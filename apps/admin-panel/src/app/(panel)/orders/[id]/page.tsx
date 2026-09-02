@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, XCircle, ReceiptText } from "lucide-react";
+import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   formatToman,
@@ -57,6 +57,7 @@ interface OrderInstallment {
   dueLabelFa?: string | null;
   status: string;
   paidAt?: string | null;
+  orderItemId?: string | null;
 }
 
 interface OrderDetail {
@@ -92,6 +93,13 @@ export default function OrderDetailPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
 
+  // ── Order editing (only while payment is pending) ──
+  const [productOptions, setProductOptions] = useState<{ id: string; titleFa: string }[]>([]);
+  const [addProductId, setAddProductId] = useState("");
+  const [addQty, setAddQty] = useState("1");
+  const [itemBusy, setItemBusy] = useState(false);
+  const [itemError, setItemError] = useState<string | null>(null);
+
   const fetchOrder = useCallback(() => {
     let cancelled = false;
     setLoading(true);
@@ -111,6 +119,20 @@ export default function OrderDetailPage() {
   }, [api, id]);
 
   useEffect(() => fetchOrder(), [fetchOrder]);
+
+  const canEditItems = order?.paymentStatus === "pending";
+
+  // Load product options once for the add-item form.
+  useEffect(() => {
+    if (!canEditItems || productOptions.length) return;
+    api.products
+      .list({ pageSize: 100 })
+      .then((res) => {
+        const pag = res as unknown as { data?: { id: string; titleFa: string }[] };
+        setProductOptions(pag.data ?? []);
+      })
+      .catch(() => undefined);
+  }, [api, canEditItems, productOptions.length]);
 
   const verify = useCallback(
     async (action: "approve" | "reject") => {
@@ -133,12 +155,62 @@ export default function OrderDetailPage() {
     [api, id, rejectReason, fetchOrder]
   );
 
+  const addItem = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!addProductId) return;
+      setItemBusy(true);
+      setItemError(null);
+      try {
+        await api.orders.addItem(id, {
+          productId: addProductId,
+          quantity: Math.max(1, Number(addQty) || 1),
+        });
+        setAddProductId("");
+        setAddQty("1");
+        fetchOrder();
+      } catch (err) {
+        setItemError(err instanceof Error ? err.message : "خطا در افزودن آیتم");
+      } finally {
+        setItemBusy(false);
+      }
+    },
+    [api, id, addProductId, addQty, fetchOrder]
+  );
+
+  const removeItem = useCallback(
+    async (itemId: string) => {
+      setItemBusy(true);
+      setItemError(null);
+      try {
+        await api.orders.removeItem(id, itemId);
+        fetchOrder();
+      } catch (err) {
+        setItemError(err instanceof Error ? err.message : "خطا در حذف آیتم");
+      } finally {
+        setItemBusy(false);
+      }
+    },
+    [api, id, fetchOrder]
+  );
+
   if (loading) return <div className="flex justify-center py-24"><Spinner className="h-8 w-8" /></div>;
   if (error) return <ErrorBox message={error} />;
   if (!order) return null;
 
   const pendingPayments = order.payments.filter((p) => ["pending", "under_review"].includes(p.status));
   const canVerify = pendingPayments.length > 0;
+
+  // Group installments by their source order item (per product).
+  const titleByItemId = new Map(order.items.map((i) => [i.id, i.titleFa]));
+  const groupedInstallments = order.installments.reduce<Record<string, OrderInstallment[]>>(
+    (acc, inst) => {
+      const key = (inst.orderItemId && titleByItemId.get(inst.orderItemId)) || "سایر اقساط";
+      (acc[key] ??= []).push(inst);
+      return acc;
+    },
+    {}
+  );
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -182,7 +254,12 @@ export default function OrderDetailPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-4">
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-bold text-slate-900">اقلام سفارش</h2>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">اقلام سفارش</h2>
+              {canEditItems && (
+                <span className="text-[11px] font-medium text-sky-600">قابل ویرایش تا پیش از پرداخت</span>
+              )}
+            </div>
             <div className="divide-y divide-slate-100">
               {order.items.map((item) => (
                 <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -193,21 +270,69 @@ export default function OrderDetailPage() {
                       <span>{item.product?.publisher?.nameFa}</span>
                     </div>
                   </div>
-                  <div className="shrink-0 text-left">
-                    <div className="text-sm font-semibold text-slate-900 tabular-nums">{formatToman(item.lineTotalToman)}</div>
-                    <div className="text-[11px] text-slate-400">{formatNumberFa(item.unitPriceToman)} × {formatNumberFa(item.quantity)}</div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div className="text-left">
+                      <div className="text-sm font-semibold text-slate-900 tabular-nums">{formatToman(item.lineTotalToman)}</div>
+                      <div className="text-[11px] text-slate-400">{formatNumberFa(item.unitPriceToman)} × {formatNumberFa(item.quantity)}</div>
+                    </div>
+                    {canEditItems && order.items.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={itemBusy}
+                        onClick={() => removeItem(item.id)}
+                        title="حذف آیتم"
+                        aria-label={`حذف ${item.titleFa}`}
+                        className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
             <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
               <div className="flex justify-between text-slate-500"><span>جمع اقلام</span><span className="tabular-nums">{formatToman(order.totalItemsToman)}</span></div>
-              {order.discountToman > 0 && <div className="flex justify-between text-emerald-600"><span>تخفیف {order.couponCode ? `(${order.couponCode})` : ""}</span><span className="tabular-nums">−{formatToman(order.discountToman)}</span></div>}              <div className="flex justify-between text-emerald-600">
-                <span>هزینه ارسال</span>
-                <span className="font-medium">رایگان</span>
-              </div>
+              {order.discountToman > 0 && <div className="flex justify-between text-emerald-600"><span>تخفیف {order.couponCode ? `(${order.couponCode})` : ""}</span><span className="tabular-nums">−{formatToman(order.discountToman)}</span></div>}
+              <div className="flex justify-between text-slate-500"><span>هزینه ارسال</span><span className="tabular-nums">{formatToman(order.shippingFeeToman)}</span></div>
               <div className="flex justify-between border-t border-slate-100 pt-2 text-sm font-bold text-slate-900"><span>مبلغ قابل پرداخت</span><span className="tabular-nums">{formatToman(order.finalPayableToman)}</span></div>
             </div>
+
+            {itemError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{itemError}</p>}
+
+            {canEditItems && (
+              <form onSubmit={addItem} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3">
+                <div className="min-w-48 flex-1">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">افزودن آیتم جدید</label>
+                  <select
+                    value={addProductId}
+                    onChange={(e) => setAddProductId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-indigo-400"
+                  >
+                    <option value="">انتخاب محصول…</option>
+                    {productOptions.map((p) => (
+                      <option key={p.id} value={p.id}>{p.titleFa}</option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={addQty}
+                  onChange={(e) => setAddQty(e.target.value)}
+                  aria-label="تعداد"
+                  className="w-16 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs tabular-nums outline-none focus:border-indigo-400"
+                />
+                <button
+                  type="submit"
+                  disabled={itemBusy || !addProductId}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />افزودن
+                </button>
+              </form>
+            )}
           </section>
 
           {order.payments.length > 0 && (
@@ -236,12 +361,19 @@ export default function OrderDetailPage() {
 
           {order.installments.length > 0 && (
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="mb-3 text-sm font-bold text-slate-900">اقساط</h2>
-              <div className="divide-y divide-slate-100">
-                {order.installments.map((inst) => (
-                  <div key={inst.id} className="flex items-center justify-between py-2 text-sm">
-                    <div className="text-slate-700">{inst.dueLabelFa ?? `قسط ${formatNumberFa(inst.installmentNumber)}`}<span className="ms-2 text-[11px] text-slate-400">{inst.dueAt ? formatDateFa(inst.dueAt) : ""}</span></div>
-                    <div className="flex items-center gap-2"><span className="tabular-nums text-slate-800">{formatToman(inst.amountToman)}</span><Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>{statusMeta(PAYMENT_STATUS, inst.status).label}</Badge></div>
+              <h2 className="mb-3 text-sm font-bold text-slate-900">اقساط به تفکیک محصول</h2>
+              <div className="space-y-4">
+                {Object.entries(groupedInstallments).map(([itemTitle, insts]) => (
+                  <div key={itemTitle}>
+                    <div className="mb-1.5 text-xs font-semibold text-violet-600">{itemTitle}</div>
+                    <div className="divide-y divide-slate-100">
+                      {insts.map((inst) => (
+                        <div key={inst.id} className="flex items-center justify-between py-2 text-sm">
+                          <div className="text-slate-700">{inst.dueLabelFa ?? `قسط ${formatNumberFa(inst.installmentNumber)}`}<span className="ms-2 text-[11px] text-slate-400">{inst.dueAt ? formatDateFa(inst.dueAt) : ""}</span></div>
+                          <div className="flex items-center gap-2"><span className="tabular-nums text-slate-800">{formatToman(inst.amountToman)}</span><Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>{statusMeta(PAYMENT_STATUS, inst.status).label}</Badge></div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

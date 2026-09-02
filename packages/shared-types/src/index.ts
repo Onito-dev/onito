@@ -143,6 +143,8 @@ export const shipmentStatusEnum = z.enum([
   "delivered",
   "returned",
 ]);
+export const shippingPricingModeEnum = z.enum(["free", "fixed", "recipient_pays"]);
+export type ShippingPricingMode = z.infer<typeof shippingPricingModeEnum>;
 export type ShipmentStatus = z.infer<typeof shipmentStatusEnum>;
 
 // ─── Shipping ────────────────────────────────────────────────────────────
@@ -151,6 +153,7 @@ export const shippingMethodSchema = z.object({
   id: uuid(),
   nameFa: z.string().min(1),
   carrier: z.string().optional(),
+  pricingMode: shippingPricingModeEnum,
   baseCostToman: tomans(),
   isActive: z.boolean(),
   createdAt: timestamptz(),
@@ -159,11 +162,18 @@ export const shippingMethodSchema = z.object({
 export type ShippingMethod = z.infer<typeof shippingMethodSchema>;
 
 export const createShippingMethodBodySchema = shippingMethodSchema
-  .partial()
-  .extend({ nameFa: z.string().min(1) });
+  .omit({ id: true, createdAt: true, updatedAt: true })
+  .extend({
+    nameFa: z.string().min(1),
+    pricingMode: shippingPricingModeEnum.default("fixed"),
+    baseCostToman: tomans().default(0),
+    isActive: z.boolean().default(true),
+  });
 export type CreateShippingMethodBody = z.infer<typeof createShippingMethodBodySchema>;
 
-export const updateShippingMethodBodySchema = shippingMethodSchema.partial();
+export const updateShippingMethodBodySchema = shippingMethodSchema
+  .omit({ id: true, createdAt: true, updatedAt: true })
+  .partial();
 export type UpdateShippingMethodBody = z.infer<typeof updateShippingMethodBodySchema>;
 
 export const shipmentSchema = z.object({
@@ -520,8 +530,20 @@ export const createOrderBodySchema = z.object({
   recipientPhone: z.string().optional(),
   couponCode: z.string().optional(),
   customerNotes: z.string().optional(),
+  shippingMethodId: uuid().optional(),
 });
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+
+// Admin/publisher: add one line to a PENDING order. Same contract as an item
+// of createOrderBodySchema — price/title are resolved server-side.
+export const addOrderItemBodySchema = z.object({
+  productId: uuid(),
+  campaignId: uuid().optional(),
+  campaignTierId: uuid().optional(),
+  quantity: z.number().int().positive().max(99),
+  installmentPlanId: uuid().optional(),
+});
+export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
 
 // ─── Payment ────────────────────────────────────────────────────────────
 

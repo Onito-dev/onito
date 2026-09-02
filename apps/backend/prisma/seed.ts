@@ -18,7 +18,6 @@ const ALL_PERMISSIONS = [
   "content.read", "content.create", "content.update", "content.delete",
   "users_roles.read", "users_roles.manage",
   "audit.read",
-  "wallet.adjust",
   "reports.read",
 ] as const;
 
@@ -75,7 +74,6 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "payments.read",
     "payments.verify", // scoped to orders containing their own products
     "shipping.read", // scoped to shipments of orders containing their own products
-    "shipping.update", // publisher owns tracking/status updates for its shipments
     "settlements.read",
     "reports.read",
   ],

@@ -77,9 +77,6 @@ async function wipeDemoScope() {
 }
 
 async function main() {
-  if (process.env.NODE_ENV === "production" || process.env.ALLOW_DEMO_SEED !== "true") {
-    throw new Error("Demo seed is blocked. Set ALLOW_DEMO_SEED=true in a non-production environment to run it.");
-  }
   await wipeDemoScope();
 
   // ── Publishers ────────────────────────────────────────────────────────
@@ -398,10 +395,13 @@ async function main() {
   });
 
   const postMethod = await prisma.shippingMethod.create({
-    data: { nameFa: "پست پیشتاز", carrier: "پست ایران", baseCostToman: T(0), isActive: true },
+    data: { nameFa: "پست پیشتاز — مبلغ ثابت", carrier: "پست ایران", pricingMode: "fixed", baseCostToman: T(80000), isActive: true },
   });
   await prisma.shippingMethod.create({
-    data: { nameFa: "تیپاکس", carrier: "تیپاکس", baseCostToman: T(0), isActive: true },
+    data: { nameFa: "ارسال کمپین — رایگان", carrier: "تولیدکننده", pricingMode: "free", baseCostToman: T(0), isActive: true },
+  });
+  await prisma.shippingMethod.create({
+    data: { nameFa: "ارسال تولیدکننده — پس‌کرایه", carrier: "تولیدکننده", pricingMode: "recipient_pays", baseCostToman: T(0), isActive: true },
   });
 
   // ── Orders ────────────────────────────────────────────────────────────

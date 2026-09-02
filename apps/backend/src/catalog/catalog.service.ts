@@ -23,7 +23,7 @@ export class CatalogService {
     const rows = await this.prisma.product.findMany({
       // Only storefront records carry a payload; demo/admin records (payload
       // null) are not part of the public catalog.
-      where: { status: "active", payload: { not: Prisma.JsonNull } },
+      where: { status: "active", payload: { not: Prisma.DbNull } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
@@ -47,7 +47,7 @@ export class CatalogService {
 
   async listPublishers() {
     const rows = await this.prisma.publisher.findMany({
-      where: { status: "active", payload: { not: Prisma.JsonNull } },
+      where: { status: "active", payload: { not: Prisma.DbNull } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
@@ -69,7 +69,7 @@ export class CatalogService {
 
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
-      where: { payload: { not: Prisma.JsonNull } },
+      where: { payload: { not: Prisma.DbNull } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {

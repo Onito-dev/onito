@@ -770,6 +770,7 @@ model ShippingMethod {
   id            String @id @default(uuid()) @db.Uuid
   nameFa        String @map("name_fa")
   carrier       String?
+  pricingMode   String @default("fixed") @map("pricing_mode") // free | fixed | recipient_pays
   baseCostToman BigInt @default(0) @map("base_cost_toman")
   isActive      Boolean @default(true) @map("is_active")
 

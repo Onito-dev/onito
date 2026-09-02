@@ -65,6 +65,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     return sum + ((item.unitPriceToman + addonsSum) * item.quantity);
   }, 0);
 
+  // Shipping is calculated authoritatively during checkout from the selected backend method.
+  // The cart only shows a neutral estimate and never claims shipping is always free.
   const shippingFee = 0;
   const finalPayableToday = Math.max(0, advancePayableToday + shippingFee - discountAmount);
 
@@ -318,9 +320,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <span className="font-mono">- {formatToman(discountAmount)}</span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span>هزینه ارسال:</span>
-                  <span>{shippingFee === 0 ? <strong className="text-emerald-400">رایگان</strong> : formatToman(shippingFee)}</span>
+                <div className="flex justify-between"><span>هزینه ارسال:</span>
+                    <span className="text-gray-400">در مرحله تسویه بر اساس روش انتخابی</span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-white pt-2 border-t border-white/10">
                   <span>مبلغ قابل پرداخت امروز:</span>

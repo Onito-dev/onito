@@ -19,11 +19,11 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 |---|---|
 | Framework | Next.js **16.3.2** (App Router, Turbopack), React **19**, TypeScript **5.8** |
 | Styling | Tailwind CSS **v4** (PostCSS) + custom CSS-variable theme system (`ThemeContext`) |
-| Database | **PostgreSQL via Prisma** for the backend; it is the sole application data source |
+| Database | **PostgreSQL via Prisma** for the backend (cloud-hosted on Aiven); no local or Supabase DB in the storefront |
 | Backend | **NestJS 11 (Modular Monolith) on Fastify 5 adapter** + **Prisma** + PostgreSQL |
-| Data layer | Storefront proxies → NestJS backend → PostgreSQL via Prisma; localStorage is used only for the anonymous cart |
+| Data layer | `src/data/mockData.ts` fixtures → `src/lib/store.ts` in-memory global store (demo fallback only) |
 | Auth | Backend has password/OTP login, JWT access/refresh, RBAC and publisher isolation; some legacy storefront SSO/mock paths remain |
-| Integrations | Main backend APIs; optional external integrations are outside the storefront data path |
+| Integrations | Gemini (unused) |
 | UI | `src/App.tsx` single client component holding **all** state + business logic |
 
 ### Pages (14)
@@ -40,11 +40,7 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 | `GET/POST /api/orders`, `GET /api/orders/[id]` | Order list/create/read |
 | `POST /api/orders/[id]/upload-receipt` | Attach card-to-card receipt |
 | `POST /api/orders/[id]/verify-receipt` | Approve/reject receipt |
-| `GET/POST /api/wallet/transactions` | Wallet read/persist |
-| `GET /api/health` | Backend/database liveness |
 | `GET /api/health` | Liveness |
-| `POST /api/v1/auth/sso/wp-token` | Mock SSO token |
-| `GET /api/health` | Main backend liveness |
 
 ### 1a. What is fully ready (keep as-is)
 
@@ -58,8 +54,9 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 
 - Customer wallet API/ledger and real wallet payment are not implemented.
 - Online payment gateway is not implemented.
-- Content, approvals and import/export remain planned. Audit logs have a protected read API (`GET /v1/audit-logs`) and an admin explorer with pagination and category filters; mutation records include actor, role, IP, entity and JSON before/after values.
-- Storefront business data is served by the main backend; only the anonymous cart remains in localStorage. Legacy hosted-database integration and routes have been removed.
+- Content, approvals, import/export and audit-log read APIs remain planned.
+- Storefront wallet/addresses/catalog now use authenticated backend proxies;
+  no Supabase persistence remains in the storefront.
 - Admin screens for installments/coupons/shipping/notifications and publisher
   campaign management remain incomplete.
 
@@ -67,7 +64,8 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 
 Orders, order items, payments, installments, wallet, inventory, campaign stats,
 customers, publishers, settlements, coupons, shipments, audit logs, content.
-Orders, wallet, catalog and all operational data are persisted in PostgreSQL through the backend.
+All persistence now lives in the backend PostgreSQL (cloud-hosted on Aiven);
+the storefront keeps no durable state of its own.
 
 ### 1d. What must integrate with the new system
 
@@ -324,7 +322,8 @@ Shared pagination contract: `?page=1&pageSize=20&sort=-createdAt&filter[...]=...
    through `/api/coupons/validate`, and loads shipping methods from the backend.
 5. Add real login (OTP/password) behind the mock SSO route; keep the mock as a
    dev fallback only.
-6. Run the existing store end-to-end against the backend before deleting any    in-memory store usage; keep the anonymous cart in localStorage only.
+6. Run the existing store end-to-end against the backend before deleting any
+   in-memory store usage; keep `src/lib/store.ts` as a test/dev fixture.
 
 ---
 

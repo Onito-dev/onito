@@ -47,7 +47,7 @@ export class ShippingService {
     const [data, total] = await Promise.all([
       this.prisma.shippingMethod.findMany({
         where,
-        orderBy: [{ isActive: "desc" }, { nameFa: "asc" }],
+        orderBy: [{ isActive: "desc" }, { baseCostToman: "asc" }],
         skip: (params.page - 1) * params.pageSize,
         take: params.pageSize,
       }),
@@ -57,11 +57,11 @@ export class ShippingService {
     return buildPaginated(data, total, params);
   }
 
-  /** Public metadata endpoint retained for compatibility; every method is free. */
+  /** Public, unauthenticated: only active methods, for the checkout UI. */
   async publicMethods() {
     return this.prisma.shippingMethod.findMany({
       where: { isActive: true },
-      orderBy: { nameFa: "asc" },
+      orderBy: { baseCostToman: "asc" },
     });
   }
 
@@ -76,8 +76,8 @@ export class ShippingService {
       data: {
         nameFa: body.nameFa,
         carrier: body.carrier ?? null,
-        // Kept for backwards-compatible admin data, but checkout never charges it.
-        baseCostToman: 0n,
+        pricingMode: body.pricingMode ?? "fixed",
+        baseCostToman: BigInt(body.pricingMode === "free" || body.pricingMode === "recipient_pays" ? 0 : body.baseCostToman ?? 0),
         isActive: body.isActive ?? true,
       },
     });
@@ -88,7 +88,7 @@ export class ShippingService {
       action: "CREATE_SHIPPING_METHOD",
       entityKind: "ShippingMethod",
       entityId: method.id,
-      newValue: { nameFa: method.nameFa, baseCostToman: Number(method.baseCostToman) },
+      newValue: { nameFa: method.nameFa, pricingMode: method.pricingMode, baseCostToman: Number(method.baseCostToman) },
     });
 
     return method;
@@ -103,8 +103,10 @@ export class ShippingService {
       data: {
         ...(body.nameFa !== undefined ? { nameFa: body.nameFa } : {}),
         ...(body.carrier !== undefined ? { carrier: body.carrier } : {}),
-        // Shipping is always free; ignore any legacy fee sent by clients/admin forms.
-        baseCostToman: 0n,
+        ...(body.pricingMode !== undefined ? { pricingMode: body.pricingMode } : {}),
+        ...(body.baseCostToman !== undefined || body.pricingMode !== undefined
+          ? { baseCostToman: BigInt((body.pricingMode ?? existing.pricingMode) === "fixed" ? body.baseCostToman ?? existing.baseCostToman : 0) }
+          : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
       },
     });
@@ -115,8 +117,8 @@ export class ShippingService {
       action: "UPDATE_SHIPPING_METHOD",
       entityKind: "ShippingMethod",
       entityId: id,
-      previousValue: { nameFa: existing.nameFa, baseCostToman: Number(existing.baseCostToman) },
-      newValue: { nameFa: method.nameFa, baseCostToman: Number(method.baseCostToman) },
+      previousValue: { nameFa: existing.nameFa, pricingMode: existing.pricingMode, baseCostToman: Number(existing.baseCostToman) },
+      newValue: { nameFa: method.nameFa, pricingMode: method.pricingMode, baseCostToman: Number(method.baseCostToman) },
     });
 
     return method;
@@ -185,7 +187,7 @@ export class ShippingService {
               },
             },
           },
-          method: { select: { id: true, nameFa: true, carrier: true } },
+          method: { select: { id: true, nameFa: true, carrier: true, pricingMode: true, baseCostToman: true } },
         },
       }),
       this.prisma.shipment.count({ where }),
@@ -216,7 +218,7 @@ export class ShippingService {
             },
           },
         },
-        method: { select: { id: true, nameFa: true, carrier: true, baseCostToman: true } },
+        method: { select: { id: true, nameFa: true, carrier: true, pricingMode: true, baseCostToman: true } },
       },
     });
     if (!shipment) throw new NotFoundException("محموله یافت نشد.");
@@ -242,20 +244,9 @@ export class ShippingService {
   async updateShipment(id: string, body: UpdateShipmentBody, user: AuthUser, ip?: string) {
     const shipment = await this.prisma.shipment.findUnique({
       where: { id },
-      include: {
-        order: {
-          select: {
-            id: true,
-            orderStatus: true,
-            items: { select: { product: { select: { publisherId: true } } } },
-          },
-        },
-      },
+      include: { order: { select: { id: true, orderStatus: true } } },
     });
     if (!shipment) throw new NotFoundException("محموله یافت نشد.");
-    if (isPublisher(user) && !shipment.order.items.some((item) => item.product.publisherId === user.publisherId)) {
-      throw new ForbiddenException("دسترسی غیرمجاز — این محموله شامل محصولات شما نیست.");
-    }
 
     const status = body.status;
     if (status && status === shipment.status) {
@@ -352,14 +343,16 @@ export class ShippingService {
   // ── Order-time integration ────────────────────────────────────────────
 
   /**
-   * Legacy method-fee resolver. Checkout no longer calls this: all orders are
-   * free-shipping and publishers handle fulfillment after checkout.
+   * Resolve the shipping fee for a chosen method, called inside the order
+   * transaction. Returns BigInt tomans. The client never decides the cost —
+   * the server reads it from the active method.
    */
   async feeForMethod(methodId: string, tx: Prisma.TransactionClient): Promise<bigint> {
     const method = await tx.shippingMethod.findUnique({ where: { id: methodId } });
     if (!method || !method.isActive) {
       throw new BadRequestException("روش ارسال نامعتبر یا غیرفعال است.");
     }
+    if (method.pricingMode === "free" || method.pricingMode === "recipient_pays") return 0n;
     return method.baseCostToman;
   }
 
@@ -369,11 +362,11 @@ export class ShippingService {
    */
   async createForOrder(
     orderId: string,
-    methodId: string | undefined,
+    methodId: string,
     tx: Prisma.TransactionClient
   ): Promise<Prisma.ShipmentGetPayload<{}>> {
     return tx.shipment.create({
-      data: { orderId, methodId: methodId ?? null, status: "pending" },
+      data: { orderId, methodId, status: "pending" },
     });
   }
 }

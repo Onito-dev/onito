@@ -56,17 +56,6 @@ export const ORDER_STATUS: Record<string, StatusMeta> = {
   partially_refunded: { label: "مرجوع جزئی", tone: "amber" },
 };
 
-export const CAMPAIGN_STATUS: Record<string, StatusMeta> = {
-  draft: { label: "پیش‌نویس", tone: "slate" },
-  scheduled: { label: "زمان‌بندی‌شده", tone: "amber" },
-  active: { label: "فعال", tone: "green" },
-  successfully_funded: { label: "با موفقیت تأمین شد", tone: "green" },
-  ended: { label: "پایان‌یافته", tone: "blue" },
-  failed: { label: "ناموفق", tone: "red" },
-  cancelled: { label: "لغوشده", tone: "red" },
-  fulfilled: { label: "تحویل‌شده", tone: "violet" },
-};
-
 export const PRODUCT_STATUS: Record<string, StatusMeta> = {
   draft: { label: "پیش‌نویس", tone: "slate" },
   active: { label: "فعال", tone: "green" },

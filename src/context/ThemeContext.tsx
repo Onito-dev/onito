@@ -120,7 +120,7 @@ const FAMILY_PREFIX: Record<AccentSlot, string> = {
 };
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [mode, setModeS] = useState<ThemeMode>('dark');
+  const [mode, setModeS] = useState<ThemeMode>('light');
   const [accent, setAccentS] = useState<AccentPreset>('royal');
   const [customAccents, setCustom] = useState<CustomAccent>({});
   const [open, setOpen] = useState(false);

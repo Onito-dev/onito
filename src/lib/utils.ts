@@ -93,11 +93,22 @@ export function calculateInstallmentBreakdown(
   plan: {
     installmentCount: number;
     interestRatePercent: number;
+    // Optional flat fee charged on EVERY installment (tomans) — same formula
+    // as the backend InstallmentsService so displayed totals match reality.
+    fixedFeeToman?: number;
     stages: { stageNumber: number; stageName: string; percentage?: number; dueDateDescription: string; isCurrentStage?: boolean }[];
   }
 ) {
-  const interestAmount = Math.round(baseAmountToman * ((plan.interestRatePercent || 0) / 100));
-  const totalAmount = baseAmountToman + interestAmount;
+  // Backend formula (simple interest over the whole term):
+  //   interest = round(principal × monthlyRate%) × installmentCount
+  //   fees     = fixedFeeToman × installmentCount
+  // The customer only ever sees the resulting AMOUNT — never the percent.
+  const count = plan.installmentCount || 1;
+  const interestAmount = Math.round(baseAmountToman * ((plan.interestRatePercent || 0) / 100)) * count;
+  const feeAmount = Math.round((plan.fixedFeeToman || 0)) * count;
+  // Total added cost (interest + flat fees) shown to the user as an amount only.
+  const addedCostToman = interestAmount + feeAmount;
+  const totalAmount = baseAmountToman + addedCostToman;
 
   const defaultPercentage = plan.stages.length > 0 ? (100 / plan.stages.length) : 100;
 
@@ -124,11 +135,13 @@ export function calculateInstallmentBreakdown(
   return {
     baseAmountToman,
     interestRatePercent: plan.interestRatePercent || 0,
-    interestAmountToman: interestAmount,
+    fixedFeeToman: plan.fixedFeeToman || 0,
+    // Amount-only cost of paying in installments (interest + fees combined).
+    interestAmountToman: addedCostToman,
     totalPayableToman: totalAmount,
     advancePayableTodayToman,
     stages: stageBreakdowns,
-    perInstallmentAvg: Math.round(totalAmount / (plan.installmentCount || 1))
+    perInstallmentAvg: Math.round(totalAmount / count)
   };
 }
 

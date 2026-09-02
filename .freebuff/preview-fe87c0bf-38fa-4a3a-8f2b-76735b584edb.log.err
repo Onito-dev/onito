@@ -1,7 +1,0 @@
-Persisting failed: Unable to write SST file 00000113.sst
-
-Caused by:
-    0: Failed to write small value block
-    1: Failed to write block data
-    2: failed to write to file `\\?\C:\Users\diamond\Desktop\github\onito-shop-green\.next\dev\cache\turbopack\v16.3.2-d0ac8828\00000113.sst`: There is not enough space on the disk. (os error 112)
-Persisting is disabled for this session due to an unrecoverable error. Stopping the background persisting process.

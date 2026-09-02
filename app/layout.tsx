@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { ThemeProvider } from '@/src/context/ThemeContext';
 import { AuthProvider } from '@/src/context/AuthContext';
-import { ToastProvider } from '@/src/components/Toast';
 import { ThemeSwitcher } from '@/src/components/ThemeSwitcher';
 import './globals.css';
 
@@ -46,10 +45,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="bg-[var(--cs-canvas)] text-[var(--cs-text)] font-['Vazirmatn','Yekan_Bakh','IRANSans','Sahel','Samim','Vazir',system-ui,-apple-system,sans-serif] antialiased">
         <ThemeProvider>
           <AuthProvider>
-            <ToastProvider>
-              {children}
-              <ThemeSwitcher />
-            </ToastProvider>
+            {children}
+            <ThemeSwitcher />
           </AuthProvider>
         </ThemeProvider>
       </body>

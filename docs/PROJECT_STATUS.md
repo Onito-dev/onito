@@ -25,14 +25,14 @@ npm-workspace packages.
 
 | Path | What it is | Port |
 |---|---|---|
-| `.` (root) | **Storefront** — Next.js 16, React 19, App Router; business data comes from the main backend and only the anonymous cart is local | 3000 |
+| `.` (root) | **Storefront** — Next.js 16, React 19, `app/` routes + `src/` client state (`src/App.tsx`, mock data in `src/data/mockData.ts`, in-memory store `src/lib/store.ts`) | 3000 |
 | `apps/backend` | **NestJS 11 modular monolith on Fastify 5** + Prisma + PostgreSQL. All domains are in-process modules sharing one `PrismaService`. | 4000 |
 | `apps/admin-panel` | Next.js RTL admin app (login, dashboard, products, campaigns, orders, payments, **inventory**, customers, publishers) | 3001 |
 | `apps/publisher-panel` | Next.js RTL publisher app (own dashboard, receipts queue + reviewed-receipts archive, products, orders, settlements) | 3002 |
 | `packages/shared-types` | **zod** schemas + TS types shared across apps (single source of truth for request/response shapes) | — |
 | `packages/api-client` | typed fetch client for the backend (`createClient({ baseUrl, getAccessToken, onUnauthorized })`) | — |
 | `docs/` | `architecture.md` (design, phases, RBAC matrix), `schema.sql`, this file | — |
-| `scripts/` | local PostgreSQL helpers plus smoke tests: campaigns/payments, installments, coupons, inventory, shipping, notifications, publisher receipts, pricing security, order mapping, and storefront wiring | — |
+| `scripts/` | smoke tests: campaigns/payments, installments, coupons, inventory, shipping, notifications, publisher receipts, pricing security, order mapping, and storefront wiring | — |
 
 Rules: apps never import each other's UI; only `shared-*` packages cross app
 boundaries; frontends only reach the DB through the backend API.
@@ -60,7 +60,7 @@ boundaries; frontends only reach the DB through the backend API.
 | `installments` | `GET /installments`, `GET /installments/overdue`, `GET /installments/:id`, `POST /installments/:id/pay`, `POST /installments/:id/verify` | **built 2026-08-27**; installments auto-generated at order time from per-line `installmentPlanId` (last part absorbs remainder); customer pay via receipt → under_review; verify (`payments.verify`) recomputes order `paymentStatus` (paid only when all paid); lazy overdue detection (pending + dueAt < now → overdue); customer/publisher/staff isolation. **Interest model (2026-08-27):** `interestRatePercent` is a **monthly** rate — simple interest over the whole term (principal × monthlyRate% × installmentCount) — plus an optional `fixedFeeToman` charged on every installment; both may be combined or zero (e.g. 3-plan 0%, 6-plan 4%/month, 12-plan 2%/month + 30 000 toman flat) |
 | `coupons` | `GET /coupons`, `GET /coupons/:id`, `POST /coupons`, `PATCH /coupons/:id`, `DELETE /coupons/:id` | **built 2026-08-27**; percentage/fixed with min-purchase, max-discount, usage limit, date range and product/category/customer/campaign restrictions; `DELETE` = soft deactivate; **applied server-side at order time** (`applyToOrder` increments usageCount atomically inside the order transaction — the client never decides the discount) |
 | `inventory` | `GET /inventory`, `GET /inventory/transactions`, `GET /inventory/:productId`, `POST /inventory/:productId/adjust` | **built 2026-08-27**; product-centric stock list (every non-archived product, current/reserved/available, sorted by availability asc), `lowStock`/`outOfStock` filters, transaction feed (`productId`/`kind` filters), adjust by signed quantity (never negative; creates the inventory row on first add; optional `minimumStock` update in the same call); every adjust writes an `inventory_transaction` + audit log; admin only (`inventory.read`/`inventory.adjust`). Admin panel page at `/inventory` with inline adjust form |
-| `shipping` | `GET /shipping/methods`, `GET /shipping/methods/public`, `GET/POST/PATCH/DELETE /shipping/methods/:id`, `GET /shipping/shipments`, `GET /shipping/shipments/:id`, `PATCH /shipping/shipments/:id` | **built 2026-08-27**; method CRUD (soft delete = deactivate; admin only `shipping.*`), unauthenticated public method list for checkout (active only, cheapest first), shipment list/get with publisher isolation (publisher sees only shipments of orders containing their own products), `PATCH` sets tracking number + moves status (pending → shipped → in_transit → delivered / returned), stamps `shippedAt`/`deliveredAt`, syncs the parent order `orderStatus` (shipped/delivered) and writes an order timeline event. **Order integration:** `POST /orders` accepts `shippingMethodId` — the fee is read server-side from the active method (client-sent `shippingFeeToman` is ignored) and the shipment record is created inside the order transaction |
+| `shipping` | `GET /shipping/methods`, `GET /shipping/methods/public`, `GET/POST/PATCH/DELETE /shipping/methods/:id`, `GET /shipping/shipments`, `GET /shipping/shipments/:id`, `PATCH /shipping/shipments/:id` | **built 2026-08-27**; method CRUD (soft delete = deactivate; admin only `shipping.*`), unauthenticated public method list for checkout (active only, cheapest first), shipment list/get with publisher isolation (publisher sees only shipments of orders containing their own products), `PATCH` sets tracking number + moves status (pending → shipped → in_transit → delivered / returned), stamps `shippedAt`/`deliveredAt`, syncs the parent order `orderStatus` (shipped/delivered) and writes an order timeline event. Shipping methods support three pricing modes: `free`, `fixed`, and `recipient_pays` (پس‌کرایه; producer/carrier collects on delivery). **Order integration:** `POST /orders` accepts `shippingMethodId` — fixed fees are read server-side from the active method (client-sent `shippingFeeToman` is ignored), while free and recipient-paid methods contribute zero at checkout; the shipment record is created inside the order transaction |
 | `notifications` | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all` | **built 2026-08-27**; per-user in-app notifications (rows are keyed by `userId`, so customers, publisher members and staff each see only their own — no extra permission slug); list (unread-first, `isRead` filter), unread badge count, mark-one-read (owner only, others get 404), mark-all-read. **Event wiring** via `NotificationsService.notifyForOrder(orderId, { toPublishers | toCustomer, type, titleFa, bodyFa, entityKind })`: new order + receipt upload → the order's publisher members; receipt verify, installment verify, refund, shipment shipped/delivered → the customer (shipping notification includes the tracking number) |
 | `settlements` | `GET /settlements`, `GET /settlements/:id` | publisher isolation |
 | `reports` | `GET /reports/dashboard` | publisher-scoped stats |
@@ -204,24 +204,30 @@ boundaries; frontends only reach the DB through the backend API.
 ## 5. What remains (next steps)
 
 Backend (no placeholders left):
-- Phase 6/7: approvals (`approval_requests`), content (blog/pages/faqs/banners), and import/export remain planned. Audit-log read API and admin explorer are built: `GET /v1/audit-logs` with `search`, `action`, `entityKind`, `roleSlug`, `userId`, pagination filters; protected by `audit.read`. All currently instrumented sensitive mutations write structured before/after JSON, actor, role and IP data to `audit_logs`. Customer wallet credits are restricted to super-admin adjustments or system cashback; customers cannot manually top up. Existing balance can now be used as a server-side order credit with an atomic wallet debit and ledger entry; installment wallet debit remains intentionally unsupported. Customer manual deposits and online gateway payments are out of scope.
+- Phase 6/7: approvals (`approval_requests`), content (blog/pages/faqs/banners), import/export, and audit-log read endpoint. Customer wallet credits are restricted to super-admin adjustments or system cashback; customers cannot manually top up. Existing balance can now be used as a server-side order credit with an atomic wallet debit and ledger entry; installment wallet debit remains intentionally unsupported. Customer manual deposits and online gateway payments are out of scope.
 - Notifications stay **in-app only** — email delivery is explicitly out of
   scope; SMS remains limited to the OTP login flow, not notifications.
-- Shipping is intentionally free: checkout captures only an address and the
-  publisher owns fulfillment, tracking, and delivery status. Legacy shipping
-  methods remain as metadata for compatibility and historical data; their cost
-  is forced to zero and is never charged.
+- Known gap: `POST /orders` still accepts a client-sent `shippingFeeToman`
+  when NO `shippingMethodId` is provided (legacy API compatibility). The current
+  storefront checkout always loads `/api/shipping/methods/public`, requires a
+  selection, and sends `shippingMethodId`; remove the legacy fallback before
+  production.
 - Phase 9: security/testing — auth/RBAC/payment/order/inventory tests, publisher
   isolation tests, performance review.
 
 Frontend:
 - Publisher panel: campaigns page for a publisher's own campaigns.
-- Admin panel: notification management remains; installments, coupons and
-  shipping/shipments screens are now built. Publisher shipment management is
-  also available with server-side publisher isolation.
+- Admin panel: pages for installments/coupons/shipping/notifications; the
+  backend modules are ready, but these management screens are not yet built.
   Publisher receipt review exists in the backend and has been verified by E2E;
   panel wiring should still be audited separately.
-- Storefront integration: catalog, campaigns, publishers, orders, addresses, wallet reads, coupons, installments and shipping use the main backend through thin Next.js proxies. The former hosted-database integration, in-memory business-data fallback, and legacy integration controls are removed from runtime; only the anonymous cart remains local-only. Catalog compatibility still uses the backend `payload` JSON field. Direct online/gateway payments and manual wallet top-up remain unsupported.
+- Storefront (Phase 8 integration, still partly mock-based): real catalog mapping
+  is still dependent on the legacy `payload` JSON field; customer addresses now have authenticated backend CRUD and are loaded by the storefront; direct online/gateway payments are not
+  implemented. Wallet checkout credit is server-backed; manual top-up remains unsupported. The completed wiring now includes installment receipt payment via
+  `/api/installments/:id/pay`, server coupon pre-validation via
+  `/api/coupons/validate`, removal of the fake wallet checkout option, and public
+  shipping methods via `/api/shipping/methods/public` with `shippingMethodId` in
+  order creation.
 - The profile wallet area displays balance/transaction information only. Customer manual wallet deposits are explicitly unsupported. Existing wallet credit may be used as an order payment credit through the server-side atomic debit flow; installment payments remain card-to-card receipt uploads only. Wallet credits may originate only from a super-admin adjustment or cashback.
   Installment payments are card-to-card receipt uploads only, reviewed by the
   relevant publisher. Online gateway payment is not part of this project.
@@ -247,20 +253,11 @@ working here should know:
   ```bash
   export PATH="/d/tools/nodejs-v22:$PATH"
   ```
-- **PostgreSQL runs via `embedded-postgres`** (binaries ship inside
-  `node_modules/@embedded-postgres/windows-x64/native/bin`). No install needed:
-  ```bash
-  npm run db:local:start   # boots PG 18 on 127.0.0.1:15432, creates the `onito` db
-  npm run db:local:stop
-  ```
-  Data persists in `.local-pgdata/` (gitignored). The start script **forces
-  `--encoding=UTF8`** — without it, initdb picks the OS ANSI codepage
-  (WIN1256 on Persian Windows) and Persian text fails with PostgreSQL error
-  `22P05` / `WIN1256`.
-- Ports **5432/5433 cannot bind** on this machine (Windows reserved range
-  5341–5540). **Always use 15432.**
-- `apps/backend/.env` is already configured:
-  `DATABASE_URL="postgresql://onito:onito@localhost:15432/onito"`.
+- **PostgreSQL is cloud-hosted on Aiven** — set `DATABASE_URL` in
+  `apps/backend/.env` (with `?sslmode=require`); no local DB, no Docker.
+  The host is `pg-b5fa672-armangamemaker-b699.b.aivencloud.com:13350`, database
+  `defaultdb`. The password remains local-only and must never be committed. Aiven connectivity, migration status, health, publisher login, authenticated orders, pending receipts, and public shipping methods were verified on 2026-08-30.
+  `npm run db:local:start` and `scripts/start-local-pg.mjs` have been removed.
 - The old npm 7.5.1 had a bug where `npm run typecheck -w apps/backend` ran the
   **root** `typecheck` script instead of the workspace one. With npm 10 (from
   Node 22) workspace dispatch works correctly.
@@ -273,7 +270,7 @@ working here should know:
 export PATH="/d/tools/nodejs-v22:$PATH"   # if the shell predates the PATH change
 
 npm install                 # installs all workspaces (root)
-npm run db:local:start      # PostgreSQL on 15432 (or start via Docker if available)
+# PostgreSQL: cloud-hosted (Aiven) — set DATABASE_URL in apps/backend/.env; no local DB needed
 npm run db:generate         # Prisma client
 npm run db:migrate -- onito_init   # creates tables (or: cd apps/backend && npx prisma migrate deploy)
 npm run db:seed             # 9 roles, 37 permissions, super admin
@@ -339,3 +336,4 @@ Demo credentials:
   re-run `npm install` (with Node 22 on PATH). A previous install with old npm
   left `@onito/*` workspace links as empty directories — `npm install` recreates
   them.
+- Node must be ≥ 22 (older nodes fail on fastify/next).

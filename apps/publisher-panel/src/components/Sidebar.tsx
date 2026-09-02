@@ -7,22 +7,20 @@ import {
   Package,
   ShoppingCart,
   ReceiptText,
-  Rocket,
-  Truck,
-  Bell,
   Wallet,
+  Megaphone,
+  CalendarClock,
   LogOut,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard },
+  { href: "/campaigns", label: "کمپین‌ها", icon: Megaphone },
   { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText },
   { href: "/products", label: "محصولات", icon: Package },
-  { href: "/campaigns", label: "کمپین‌ها", icon: Rocket },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
-  { href: "/shipments", label: "محموله‌ها", icon: Truck },
-  { href: "/notifications", label: "اعلان‌ها", icon: Bell },
+  { href: "/installments", label: "اقساط", icon: CalendarClock },
   { href: "/settlements", label: "تسویه‌ها", icon: Wallet },
 ];
 

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -13,11 +14,13 @@ import type {
   CreateOrderBody,
   UploadReceiptBody,
   VerifyReceiptBody,
+  AddOrderItemBody,
 } from "@onito/shared-types";
 import {
   createOrderBodySchema,
   uploadReceiptBodySchema,
   verifyReceiptBodySchema,
+  addOrderItemBodySchema,
 } from "@onito/shared-types";
 import { OrdersService } from "./orders.service";
 import { AuthGuard } from "../common/guards/auth.guard";
@@ -119,5 +122,29 @@ export class OrdersController {
       success: true,
       data: await this.orders.verifyReceipt(id, body, user, req.ip),
     };
+  }
+
+  /** Admin/publisher: add a line to a pending order (server-side pricing). */
+  @Post(":id/items")
+  @Permissions("orders.update")
+  async addItem(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(addOrderItemBodySchema)) body: AddOrderItemBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.addItem(id, body, user, req.ip) };
+  }
+
+  /** Admin/publisher: remove a line from a pending order. */
+  @Delete(":id/items/:itemId")
+  @Permissions("orders.update")
+  async removeItem(
+    @Param("id") id: string,
+    @Param("itemId") itemId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.removeItem(id, itemId, user, req.ip) };
   }
 }

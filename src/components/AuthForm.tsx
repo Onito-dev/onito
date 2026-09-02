@@ -8,6 +8,7 @@ import {
   Check,
   ArrowRight,
   KeyRound,
+  Sparkles,
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +29,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
   const [displayName, setDisplayName] = useState('');
   const [otp, setOtp] = useState('');
   const [needsRegister, setNeedsRegister] = useState(false);
+  const [devCode, setDevCode] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
@@ -57,6 +59,9 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
     try {
       const result = await requestOtp(normalized);
       setNeedsRegister(result.needsRegister);
+      setDevCode(result.devCode);
+      // In dev (no SMS provider) the code is returned by the API — prefill it.
+      if (result.devCode) setOtp(result.devCode);
       setStep('code');
       startCountdown();
     } catch (err) {
@@ -217,6 +222,15 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                   </div>
                 </div>
 
+                {devCode && (
+                  <div className="bg-lime-500/10 border border-lime-500/20 text-lime-300 text-[11px] font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      حالت توسعه: کد به پیامک ارسال نشد — کد نمونه{' '}
+                      <span className="font-mono" dir="ltr">{devCode}</span>
+                    </span>
+                  </div>
+                )}
 
                 <button
                   type="submit"

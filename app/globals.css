@@ -2,6 +2,30 @@
 @source "../src";
 
 /* =====================================================================
+   ONITO TYPE SCALE — one fixed ramp for the whole storefront.
+
+   Utilities read Tailwind's `--text-*` tokens, so overriding them here
+   re-scales every text-xs/sm/…/4xl at once (Tailwind's defaults are
+   emitted earlier in :root, these come later and win).
+
+   Ramp (min 12px, Persian-optimized line heights):
+     xs 12 · sm 13 · base 14 · lg 16 · xl 18 · 2xl 22 · 3xl 28 · 4xl 36
+   ===================================================================== */
+@layer base {
+  :root {
+    --text-xs: 0.75rem;   --text-xs--line-height: 1.6;
+    --text-sm: 0.8125rem; --text-sm--line-height: 1.65;
+    --text-base: 0.875rem; --text-base--line-height: 1.7;
+    --text-lg: 1rem;      --text-lg--line-height: 1.7;
+    --text-xl: 1.125rem;  --text-xl--line-height: 1.6;
+    --text-2xl: 1.375rem; --text-2xl--line-height: 1.5;
+    --text-3xl: 1.75rem;  --text-3xl--line-height: 1.4;
+    --text-4xl: 2.25rem;  --text-4xl--line-height: 1.3;
+    --text-5xl: 2.75rem;  --text-5xl--line-height: 1.25;
+  }
+}
+
+/* =====================================================================
    ONITO THEME SYSTEM v5 — Multi-accent + dark/light.
    
    Families (each independent, mapped to Tailwind colour slots):
@@ -18,12 +42,25 @@
 
 @layer base {
   *, *::before, *::after { box-sizing: border-box; min-width: 0; font-family: 'Vazirmatn','Yekan Bakh','IRANSans','Sahel','Samim','Vazir',system-ui,-apple-system,sans-serif; }
-  html, body { width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
+  /* overflow-x: clip (not hidden) — `hidden` creates a scroll container
+     that breaks position:sticky for the header */
+  html, body { width: 100%; max-width: 100%; min-width: 0; overflow-x: clip; }
   html { background: var(--cs-canvas); }
   body { min-height: 100vh; margin: 0; font-size: .875rem; line-height: 1.65; font-feature-settings: "ss01" on,"cv01" on; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; transition: background-color .25s ease, color .25s ease; background: var(--cs-canvas); color: var(--cs-text); }
   img, video, canvas, svg { max-width: 100%; }
   button, input, select, textarea { max-width: 100%; }
-  h1, h2, h3, h4, h5, h6 { font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  h1, h2, h3, h4, h5, h6 { font-weight: 800; letter-spacing: 0; overflow-wrap: anywhere; }
+  /* Semantic heading sizes — utilities (text-xl …) still override per spot */
+  h1 { font-size: var(--text-3xl); line-height: var(--text-3xl--line-height); }
+  h2 { font-size: var(--text-2xl); line-height: var(--text-2xl--line-height); }
+  h3 { font-size: var(--text-xl); line-height: var(--text-xl--line-height); font-weight: 700; }
+  h4, h5, h6 { font-size: var(--text-lg); line-height: var(--text-lg--line-height); font-weight: 700; }
+  /* Prices, counters, dates: uniform digit widths so numbers never jitter */
+  body { font-variant-numeric: tabular-nums; }
+  .nums { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" on; }
+  /* Text sitting on photos — literal white over the scrim, both themes */
+  .on-media { color: rgb(255 255 255 / .96); }
+  .on-media-sub { color: rgb(255 255 255 / .78); }
   p, span, strong, button, label { overflow-wrap: anywhere; }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -31,20 +68,48 @@
   ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--cap-400) 65%, transparent); }
 }
 
-/* ═══ SURFACE PALETTE (dark / light) ═══ */
-:root, [data-mode="dark"] {
+/* ═══ SURFACE PALETTE (light = default / dark) ═══ */
+:root, [data-mode="light"] {
+  color-scheme: light;
+  /* Warm cream surfaces — board-game/paper feel, no violet tint */
+  --cs-canvas: #faf8f4; --cs-surface-deep: #f1ede5; --cs-surface: #ffffff;
+  --cs-surface-raised: #ffffff; --cs-surface-high: #f5f1ea; --cs-header: rgba(255,255,255,.95);
+  --cs-text: #2b241b; --cs-text-secondary: #4f463a; --cs-text-muted: #7d7264;
+  --cs-border-subtle: rgba(43,36,27,.07); --cs-border-medium: rgba(43,36,27,.12); --cs-border-strong: rgba(43,36,27,.18);
+  --cs-white: #ffffff; --cs-black: #2b241b;
+  /* Hero image-fade overlay stops — dark scrim (cream veils washed photos
+     out); text on media uses the .on-media utilities */
+  --cs-hero-from: rgb(12 10 19 / .72); --cs-hero-via: rgb(12 10 19 / .24); --cs-hero-side: rgb(12 10 19 / .32);
+  /* Neutral ramp — light mode (same slots, warm-tinted). Text weights
+     (200–600) are darkened enough for AA readability on cream; heavy
+     weights (800–950) stay light for fills/borders. */
+  --cn-50: #f8f5ef; --cn-100: #f0ebe1; --cn-200: #4a4335; --cn-300: #6f6753;
+  --cn-400: #6f6753; --cn-500: #615a4b; --cn-600: #524b3d; --cn-700: #484135;
+  --cn-800: #e4ded2; --cn-900: #ffffff; --cn-950: #f3efe8;
+  /* Shadows — soft, diffuse, warm-tinted for light surfaces */
+  --shadow-sm: 0 1px 2px 0 rgb(43 36 27 / .06), 0 1px 3px 0 rgb(43 36 27 / .08);
+  --shadow-md: 0 2px 4px -1px rgb(43 36 27 / .07), 0 4px 12px -2px rgb(43 36 27 / .1);
+  --shadow-lg: 0 4px 8px -2px rgb(43 36 27 / .08), 0 12px 28px -6px rgb(43 36 27 / .14);
+  --shadow-xl: 0 8px 16px -4px rgb(43 36 27 / .1), 0 24px 48px -12px rgb(43 36 27 / .18);
+}
+[data-mode="dark"] {
+  color-scheme: dark;
   --cs-canvas: #0c0a13; --cs-surface-deep: #12101d; --cs-surface: #14111f;
   --cs-surface-raised: #1a1728; --cs-surface-high: #201c30; --cs-header: rgba(20,17,31,.95);
   --cs-text: #f1eefb; --cs-text-secondary: #cec8e5; --cs-text-muted: #968fb3;
   --cs-border-subtle: rgba(255,255,255,.05); --cs-border-medium: rgba(255,255,255,.10); --cs-border-strong: rgba(255,255,255,.15);
   --cs-white: #ffffff; --cs-black: #060509;
-}
-[data-mode="light"] {
-  --cs-canvas: #f6f4fb; --cs-surface-deep: #ece9f5; --cs-surface: #ffffff;
-  --cs-surface-raised: #ffffff; --cs-surface-high: #f2effa; --cs-header: rgba(255,255,255,.95);
-  --cs-text: #1c1830; --cs-text-secondary: #3f3758; --cs-text-muted: #6e6791;
-  --cs-border-subtle: rgba(0,0,0,.06); --cs-border-medium: rgba(0,0,0,.10); --cs-border-strong: rgba(0,0,0,.15);
-  --cs-white: #ffffff; --cs-black: #1c1830;
+  /* Hero image-fade overlay stops — canvas-tinted */
+  --cs-hero-from: rgb(12 10 19 / .96); --cs-hero-via: rgb(12 10 19 / .62); --cs-hero-side: rgb(12 10 19 / .78);
+  /* Neutral ramp — dark mode (slate/gray utilities read these) */
+  --cn-50: #241f38; --cn-100: #201c30; --cn-200: #cec8e5; --cn-300: #a9a2c9;
+  --cn-400: #968fb3; --cn-500: #837ba5; --cn-600: #6e6791; --cn-700: #504975;
+  --cn-800: #2a2540; --cn-900: #16131f; --cn-950: #0e0b16;
+  /* Shadows — deep, tight, high-contrast for dark surfaces */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / .45);
+  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / .5);
+  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / .6);
+  --shadow-xl: 0 20px 48px -12px rgb(0 0 0 / .65);
 }
 
 /* ═══ DEFAULT ACCENT SCALES (preset = royal — unified purple family) ═══ */
@@ -90,15 +155,19 @@
 
 /* ═══ REMAP: Tailwind colour slots → semantic family vars ═══ */
 [data-theme] {
-  /* Gray / Slate → text shades (light text in dark mode, dark text in light mode)
-     and surface shades for the heavy weights used as backgrounds */
-  --color-gray-50:var(--cs-canvas);--color-gray-100:var(--cs-text);--color-gray-200:var(--cs-text-secondary);--color-gray-300:var(--cs-text-secondary);
-  --color-gray-400:var(--cs-text-muted);--color-gray-500:var(--cs-text-muted);--color-gray-600:var(--cs-text-secondary);
-  --color-gray-700:var(--cs-surface-high);--color-gray-800:var(--cs-surface-deep);--color-gray-900:var(--cs-canvas);--color-gray-950:var(--cs-black);
-  --color-slate-50:var(--cs-canvas);--color-slate-100:var(--cs-text);--color-slate-200:var(--cs-text-secondary);--color-slate-300:var(--cs-text-secondary);
-  --color-slate-400:var(--cs-text-muted);--color-slate-500:var(--cs-text-muted);--color-slate-600:var(--cs-text-secondary);
-  --color-slate-700:var(--cs-surface-high);--color-slate-800:var(--cs-surface);--color-slate-900:var(--cs-surface-raised);--color-slate-950:var(--cs-black);
-  /* White / Black adapt to surfaces — fixes contrast bugs in light mode */
+  /* Gray / Slate → per-mode neutral ramp (--cn-*): text weights keep a sane
+     hierarchy (100 brightest → 600 dimmest in dark mode, mirrored in light)
+     and heavy weights work as both fills and visible borders */
+  --color-gray-50:var(--cn-50);--color-gray-100:var(--cn-200);--color-gray-200:var(--cn-200);--color-gray-300:var(--cn-300);
+  --color-gray-400:var(--cn-400);--color-gray-500:var(--cn-500);--color-gray-600:var(--cn-600);
+  --color-gray-700:var(--cn-700);--color-gray-800:var(--cn-800);--color-gray-900:var(--cn-900);--color-gray-950:var(--cn-950);
+  --color-slate-50:var(--cn-50);--color-slate-100:var(--cn-100);--color-slate-200:var(--cn-200);--color-slate-300:var(--cn-300);
+  --color-slate-400:var(--cn-400);--color-slate-500:var(--cn-500);--color-slate-600:var(--cn-600);
+  --color-slate-700:var(--cn-700);--color-slate-800:var(--cn-800);--color-slate-900:var(--cn-900);--color-slate-950:var(--cn-950);
+  /* White adapts to the text token: most `text-white` usages are canvas
+     headings/surface text that must flip per mode. Buttons on accent colors
+     use `text-[color:var(--cs-white)]` (literal white) — see --cs-white.
+     Black stays near-black for hover:text-black accents. */
   --color-white:var(--cs-text); --color-black:var(--cs-black);
 }
 
@@ -139,5 +208,5 @@
 /* ── Selection ── */
 [data-theme] ::selection { background: var(--cap-400); color: var(--cs-black); }
 
-/* ── Min font size 12 px ── */
-.text-\[10px\], .text-\[11px\] { font-size: .75rem !important; }
+/* ── Min font size 12 px — tiny arbitrary sizes collapse into xs ── */
+.text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--text-xs) !important; }

@@ -56,8 +56,9 @@ run the usual `npm run db:migrate -- onito_init`, `npm run db:seed`, and
 
 - **Next.js (App Router)** with React and TypeScript
 - **Tailwind CSS v4** via PostCSS
-- Next.js Route Handlers for the catalog, checkout, wallet, SSO, and backend APIs
-- PostgreSQL through the main NestJS backend is the only application data source; No external hosted database integration is used.
+- Next.js Route Handlers for the catalog, checkout, wallet, SSO, and Supabase APIs
+- Supabase is optional; when its server-side environment variables are not set,
+  the API uses the included mock catalog and in-memory order fallback.
 
 ## Local development
 
@@ -67,7 +68,8 @@ run the usual `npm run db:migrate -- onito_init`, `npm run db:seed`, and
    npm install
    ```
 
-2. Copy the environment template and configure the backend URL:
+2. Copy the environment template and set server-side Supabase credentials only
+   when persistence is required:
 
    ```bash
    cp .env.example .env.local
@@ -92,7 +94,7 @@ run the usual `npm run db:migrate -- onito_init`, `npm run db:seed`, and
 
 The previous Express endpoints are now native Next.js handlers under `app/api`.
 Examples: `/api/games`, `/api/campaigns`, `/api/orders`,
-`/api/v1/auth/sso/wp-token`.
+`/api/supabase/status`, and `/api/v1/auth/sso/wp-token`.
 
 ## Visual theme
 

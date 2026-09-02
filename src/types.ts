@@ -112,7 +112,10 @@ export interface InstallmentPlanConfig {
   id: string;
   title: string;
   installmentCount: number; // e.g. 1 (نقدی), 2 (دو قسطه), 3 (سه قسطه), 4 (چهار قسطه), 6 (شش قسطه)
-  interestRatePercent: number; // e.g. 0% for 0 interest, 3% for 3 قسطه, etc.
+  // Pricing inputs (backend-mirrored). NEVER rendered as a percent to the
+  // customer — the UI only shows the resulting added amount.
+  interestRatePercent: number; // monthly percent, simple over the whole term
+  fixedFeeToman?: number; // flat fee charged on every installment (tomans)
   descriptionFa: string;
   badgeText?: string;
   stages: InstallmentStage[];
@@ -157,8 +160,6 @@ export interface BoardGame {
   originalPriceToman?: number;
   inStock: boolean;
   stockCount: number;
-  wpProductId?: number;
-  wpProductUrl?: string;
 
   // Game specs
   minPlayers: number;
@@ -279,7 +280,6 @@ export interface CartItem {
   coverImage: string;
   vendorId: string;
   vendorName: string;
-  vendor?: Vendor;
 
   isKickstarter: boolean;
   campaignId?: string;
@@ -399,9 +399,6 @@ export interface Order {
   createdAt: string;
   createdAtFa: string;
   notes?: string;
-
-  wpOrderId?: number;
-  wpUserId?: number;
 }
 
 export interface WalletTransaction {
@@ -434,7 +431,6 @@ export interface User {
   username: string;
   email?: string;
   role: 'user' | 'admin' | 'vendor';
-  wordpressUserId?: number;
   telegramUsername?: string;
   addresses: UserAddress[];
   wallet?: UserWallet;

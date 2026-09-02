@@ -42,9 +42,9 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
             <img
               src={campaign.heroBanner}
               alt={campaign.titleFa}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90 group-hover:opacity-100"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-canvas)] via-[var(--cs-canvas)]/40 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-transparent" />
 
             {/* Top Badges */}
             <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex flex-wrap items-center gap-2 max-w-[calc(100%-1.5rem)]">
@@ -63,11 +63,11 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
                 <span className="bg-lime-500/20 text-lime-400 text-[10px] font-bold px-2 py-0.5 rounded border border-lime-500/30 tracking-widest uppercase">
                   FEATURED CAMPAIGN
                 </span>
-                <span className="text-xs text-gray-400 font-medium">
+                <span className="text-xs on-media-sub font-medium">
                   تولیدکننده: {campaign.vendor?.nameFa || 'مستفیل گیمز'}
                 </span>
               </div>
-              <h3 className="text-lg sm:text-2xl font-black text-white line-clamp-1 drop-shadow-md">
+              <h3 className="text-lg sm:text-2xl font-black on-media line-clamp-1 drop-shadow-md">
                 {campaign.titleFa}
               </h3>
             </div>
@@ -81,8 +81,7 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
                 className="rounded-xl overflow-hidden h-20 border border-white/5 shadow-md relative group cursor-pointer bg-[var(--cs-surface-raised)]"
                 onClick={() => onViewCampaign(campaign.id)}
               >
-                <img src={img} alt="Prototype" className="w-full h-full object-cover group-hover:scale-110 transition-transform opacity-75 group-hover:opacity-100" />
-                <div className="absolute inset-0 bg-[var(--cs-canvas)]/30 group-hover:bg-transparent transition-colors" />
+                <img src={img} alt="Prototype" className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
               </div>
             ))}
           </div>
@@ -111,11 +110,12 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
 
             <div className="flex items-end justify-between">
               <div>
-                <div className="text-2xl sm:text-3xl font-black text-white">
-                  {formatToman(campaign.raisedToman)}
+                <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">
+                  {formatNumberFa(campaign.backersCount)} <span className="text-base sm:text-lg font-bold text-gray-300">پیش‌خرید</span>
                 </div>
                 <div className="text-xs text-lime-500 font-bold mt-0.5">
-                  {formatNumberFa(progress)}٪ جذب سرمایه شده (هدف: {formatToman(campaign.goalToman)})
+                  {formatNumberFa(progress)}٪ پیش‌ثبت‌نام تکمیل شده
+                  <span className="text-gray-400 font-medium mr-2">· شروع از {formatToman(campaign.basePriceToman)}</span>
                 </div>
               </div>
               <div className="text-left">
@@ -134,16 +134,16 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
               </div>
               <div className="flex items-center justify-between text-[11px] font-bold text-gray-400">
                 <span className="text-amber-400 font-black">{unlockedStretchGoalsCount} از {campaign.stretchGoals.length} استرچ‌گل باز شده</span>
-                <span className="text-gray-400">حامیان: {formatNumberFa(campaign.backersCount)} نفر</span>
+                <span className="text-gray-400">حدنصاب تولید: {formatNumberFa(campaign.targetQuotaCount)} پیش‌خرید</span>
               </div>
             </div>
 
             {/* Key 3 Metrics Row */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2 border-t border-white/5 text-center min-w-0">
               <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
-                <div className="text-xs text-gray-500 mb-1">خریداران پروژه</div>
-                <div className="text-base sm:text-lg font-bold text-white">
-                  {formatNumberFa(campaign.backersCount)} <span className="text-xs font-normal text-gray-500">نفر</span>
+                <div className="text-xs text-gray-500 mb-1">قیمت شروع</div>
+                <div className="text-xs sm:text-sm font-bold text-white tabular-nums">
+                  {formatToman(campaign.basePriceToman)}
                 </div>
               </div>
 

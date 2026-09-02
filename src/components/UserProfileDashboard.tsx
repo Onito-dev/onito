@@ -233,7 +233,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 font-mono">
                 <span>{user.phone}</span>
                 <span>•</span>
-                <span>شناسه ووکامرس: #{user.wordpressUserId}</span>
+                <span>شناسه کاربر: #{user.id?.slice(-6)}</span>
                 <span>•</span>
                 <span>عضویت: {user.createdAt || '۱۴۰۲/۰۸/۱۴'}</span>
               </div>
@@ -722,7 +722,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               {item.stage.receiptImageUrl && (
                                 <button
                                   onClick={() => setPreviewReceiptUrl(item.stage.receiptImageUrl || null)}
-                                  className="text-[10px] bg-green-500/20 hover:bg-green-500/30 text-white px-2 py-0.5 rounded-lg mr-1"
+                                  className="text-[10px] bg-green-500/20 hover:bg-green-500/30 text-[color:var(--cs-white)] px-2 py-0.5 rounded-lg mr-1"
                                 >
                                   مشاهده فیش
                                 </button>
@@ -978,7 +978,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <UserIcon className="w-4 h-4 text-lime-400" />
                 <span>اطلاعات حساب کاربری و تنظیمات ورود</span>
               </h3>
-              <p className="text-xs text-gray-400 mt-0.5">مشخصات هویتی و شماره تلفن همگام با ووکامرس</p>
+              <p className="text-xs text-gray-400 mt-0.5">مشخصات هویتی و شماره تلفن حساب کاربری</p>
             </div>
 
             {profileSavedMsg && (

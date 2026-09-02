@@ -502,7 +502,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                       onClick={() => setSelectedPlanId(plan.id)}
                       className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between ${
                         isSelected
-                          ? 'bg-lime-500/15 border-lime-500 text-white shadow-md'
+                          ? 'bg-lime-500/15 border-lime-500 text-[color:var(--cs-white)] shadow-md'
                           : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-300 hover:border-white/20'
                       }`}
                     >
@@ -593,7 +593,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 </div>
                 {breakdown.interestAmountToman > 0 && (
                   <div className="flex justify-between text-gray-400">
-                    <span>کارمزد اقساط ({currentPlan.interestRatePercent}٪):</span>
+                    <span>هزینهٔ پرداخت اقساطی:</span>
                     <span className="font-mono text-green-400">+{formatToman(breakdown.interestAmountToman * quantity)}</span>
                   </div>
                 )}

@@ -1,12 +1,12 @@
 import type {
   AdjustInventoryBody,
-  AuditLogEntry,
   AuthTokens,
   Campaign,
   Coupon,
   CreateCampaignBody,
   CreateCouponBody,
   CreateOrderBody,
+  AddOrderItemBody,
   CreateShippingMethodBody,
   Customer,
   DashboardStats,
@@ -191,6 +191,10 @@ export function createClient(options: ClientOptions) {
         request<Order>(`/v1/orders/${id}/receipt`, { method: "POST", body: JSON.stringify(body) }),
       verifyReceipt: (id: string, body: { action: "approve" | "reject"; reason?: string }) =>
         request<Order>(`/v1/orders/${id}/receipt/verify`, { method: "POST", body: JSON.stringify(body) }),
+      addItem: (id: string, body: AddOrderItemBody) =>
+        request<Order>(`/v1/orders/${id}/items`, { method: "POST", body: JSON.stringify(body) }),
+      removeItem: (id: string, itemId: string) =>
+        request<Order>(`/v1/orders/${id}/items/${itemId}`, { method: "DELETE" }),
     },
 
     payments: {
@@ -291,20 +295,6 @@ export function createClient(options: ClientOptions) {
 
     reports: {
       dashboard: () => request<DashboardStats>("/v1/reports/dashboard"),
-    },
-
-    wallet: {
-      me: () => request<{ balanceToman: number; blockedToman: number; cashbackToman: number; transactions: unknown[] }>("/v1/wallet/me"),
-    },
-
-    importExport: {
-      exportProducts: () => request<string>("/v1/import-export/products.csv"),
-      importProducts: (csv: string) => request<{ created: number; updated: number; skipped: number }>("/v1/import-export/products.csv", { method: "POST", body: JSON.stringify({ csv }) }),
-    },
-
-    auditLogs: {
-      list: (params: PaginationParams = {}) =>
-        request<Paginated<AuditLogEntry>>("/v1/audit-logs", {}, params),
     },
 
     notifications: {

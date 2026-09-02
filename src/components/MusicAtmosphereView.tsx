@@ -475,7 +475,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             onClick={() => triggerSfx('sword')}
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'sword'
-                ? 'bg-rose-500 text-white border-rose-400 scale-95'
+                ? 'bg-rose-500 text-[color:var(--cs-white)] border-rose-400 scale-95'
                 : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-rose-400 border-white/5 hover:border-rose-500/30'
             }`}
           >

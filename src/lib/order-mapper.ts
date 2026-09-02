@@ -282,7 +282,6 @@ export function mapBackendOrder(raw: JsonObject): Order {
     createdAt: createdAtRaw,
     createdAtFa: toFaDate(createdAtRaw),
     notes: raw.customerNotes ? String(raw.customerNotes) : undefined,
-    wpOrderId: raw.wpOrderId ? toNumber(raw.wpOrderId) : undefined,
   };
 }
 

@@ -111,8 +111,6 @@ export const mockGames: BoardGame[] = [
     originalPriceToman: 4600000,
     inStock: true,
     stockCount: 150,
-    wpProductId: 1042,
-    wpProductUrl: 'https://onito.ir/product/blood-rage-deluxe',
     minPlayers: 2,
     maxPlayers: 4,
     bestPlayerCount: '4 نفره',
@@ -239,7 +237,7 @@ export const mockGames: BoardGame[] = [
         title: 'پرداخت نقدی ۱۰۰٪ (با ۵٪ تخفیف تسویه کامل)',
         installmentCount: 1,
         interestRatePercent: 0,
-        descriptionFa: 'پرداخت یکجای کل مبلغ با ارسال فوری و بدون کارمزد',
+        descriptionFa: 'پرداخت یکجای کل مبلغ با ارسال فوری',
         badgeText: 'تخفیف نقدی',
         stages: [
           { stageNumber: 1, stageName: 'تسویه کامل نقدی', percentage: 100, dueDateDescription: 'هنگام ثبت سفارش', isCurrentStage: true }
@@ -250,8 +248,8 @@ export const mockGames: BoardGame[] = [
         title: 'طرح ۲ قسطه (۵۰٪ پیش‌پرداخت + ۵۰٪ ماه بعد)',
         installmentCount: 2,
         interestRatePercent: 0,
-        descriptionFa: 'پرداخت در ۲ مرحله با کارمزد صفر درصد',
-        badgeText: 'کارمزد ۰٪',
+        descriptionFa: 'پرداخت در ۲ مرحله بدون هزینهٔ اضافه',
+        badgeText: 'بدون هزینه',
         stages: [
           { stageNumber: 1, stageName: 'پیش‌پرداخت اولیه (۵۰٪)', percentage: 50, dueDateDescription: 'امروز هنگام سفارش', isCurrentStage: true },
           { stageNumber: 2, stageName: 'قسط دوم (۵۰٪)', percentage: 50, dueDateDescription: '۳۰ روز پس از ثبت سفارش' }
@@ -275,7 +273,7 @@ export const mockGames: BoardGame[] = [
         title: 'طرح ۴ قسطه ماهانه (۲۵٪ هر ماه)',
         installmentCount: 4,
         interestRatePercent: 3.5,
-        descriptionFa: 'پرداخت در ۴ قسط مساوی ۲۵٪ طی ۴ ماه متوالی با ۳.۵٪ کارمزد کل',
+        descriptionFa: 'پرداخت در ۴ قسط مساوی طی ۴ ماه متوالی',
         badgeText: '۴ ماهه',
         stages: [
           { stageNumber: 1, stageName: 'قسط اول (۲۵٪)', percentage: 25, dueDateDescription: 'امروز', isCurrentStage: true },
@@ -301,8 +299,6 @@ export const mockGames: BoardGame[] = [
     originalPriceToman: 4900000,
     inStock: true,
     stockCount: 42,
-    wpProductId: 1045,
-    wpProductUrl: 'https://onito.ir/product/scythe-persian',
     minPlayers: 1,
     maxPlayers: 5,
     bestPlayerCount: '4 نفره',
@@ -445,8 +441,6 @@ export const mockGames: BoardGame[] = [
     originalPriceToman: 2500000,
     inStock: true,
     stockCount: 500,
-    wpProductId: 1088,
-    wpProductUrl: 'https://onito.ir/product/legend-of-tahmasb',
     minPlayers: 1,
     maxPlayers: 4,
     bestPlayerCount: '3 نفره',
@@ -535,8 +529,6 @@ export const mockGames: BoardGame[] = [
     originalPriceToman: 1450000,
     inStock: true,
     stockCount: 95,
-    wpProductId: 1012,
-    wpProductUrl: 'https://onito.ir/product/cascadia-fa',
     minPlayers: 1,
     maxPlayers: 4,
     bestPlayerCount: '3 نفره',
@@ -1031,7 +1023,6 @@ export const mockUser: User = {
   displayName: 'آرمان نژادفلاح',
   username: 'arman_bg',
   role: 'admin',
-  wordpressUserId: 4182,
   telegramUsername: 'arman_boardgame',
   createdAt: '1402/08/14',
   wallet: {
@@ -1239,6 +1230,5 @@ export const mockInitialOrders: Order[] = [
     ],
     createdAt: '2026-08-10T11:20:00Z',
     createdAtFa: '۱۰ مرداد ۱۴۰۵ - ساعت ۱۱:۲۰',
-    wpOrderId: 9021
   }
 ];

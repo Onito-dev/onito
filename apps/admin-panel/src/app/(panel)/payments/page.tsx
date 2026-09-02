@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Search, Eye, Undo2 } from "lucide-react";
+import { Search, SlidersHorizontal, X, RotateCcw, Undo2 } from "lucide-react";
 import type { Payment } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -101,7 +100,7 @@ export default function PaymentsPage() {
     setAppliedSearch(searchInput.trim());
   }
 
-  async function refund(id: string) {
+  async function refund(id: string, page: number) {
     const confirmed = window.confirm("آیا از استرداد این پرداخت مطمئن هستید؟");
     if (!confirmed) return;
     setRefundingId(id);
@@ -120,7 +119,9 @@ export default function PaymentsPage() {
     <div className="mx-auto max-w-6xl">
       <header className="mb-6">
         <h1 className="text-xl font-bold text-slate-900">پرداخت‌ها</h1>
-        <p className="mt-1 text-xs text-slate-500">بررسی و مدیریت تراکنش‌های پرداخت</p>
+        <p className="mt-1 text-xs text-slate-500">
+          مدیریت و پیگیری پرداخت‌های مشتریان
+        </p>
       </header>
 
       {/* Toolbar */}
@@ -130,7 +131,7 @@ export default function PaymentsPage() {
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="جستجوی شماره سفارش…"
+            placeholder="جستجوی سفارش…"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
           />
         </form>
@@ -141,12 +142,12 @@ export default function PaymentsPage() {
             setStatus(e.target.value);
             setPage(1);
           }}
-          aria-label="فیلتر وضعیت"
+          aria-label="فیلتر وضعیت پرداخت"
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
         >
-          {STATUS_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt ? statusMeta(PAYMENT_STATUS, opt).label : "همه وضعیت‌ها"}
+          {STATUS_OPTIONS.map((s) => (
+            <option key={s} value={s}>
+              {s ? statusMeta(PAYMENT_STATUS, s).label : "همه وضعیت‌ها"}
             </option>
           ))}
         </select>
@@ -160,9 +161,9 @@ export default function PaymentsPage() {
           aria-label="فیلتر روش پرداخت"
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
         >
-          {METHOD_OPTIONS.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt ? PAYMENT_METHOD[opt] ?? opt : "همه روش‌ها"}
+          {METHOD_OPTIONS.map((m) => (
+            <option key={m} value={m}>
+              {m ? PAYMENT_METHOD[m] ?? m : "همه روش‌ها"}
             </option>
           ))}
         </select>
@@ -185,69 +186,56 @@ export default function PaymentsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-semibold text-slate-500">
-                  <th className="px-4 py-3 text-start">سفارش</th>
+                  <th className="px-4 py-3 text-start">شماره سفارش</th>
                   <th className="px-4 py-3 text-start">مشتری</th>
-                  <th className="px-4 py-3 text-start">روش</th>
                   <th className="px-4 py-3 text-start">مبلغ</th>
+                  <th className="px-4 py-3 text-start">روش</th>
                   <th className="px-4 py-3 text-start">وضعیت</th>
                   <th className="px-4 py-3 text-start">تاریخ</th>
                   <th className="px-4 py-3 text-start">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={row.id} className="transition-colors hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <span dir="ltr" className="font-medium text-slate-900">
+                {rows.map((row) => {
+                  const meta = statusMeta(PAYMENT_STATUS, row.status);
+                  return (
+                    <tr key={row.id} className="transition-colors hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700">
                         {row.order?.orderNumber ?? "—"}
-                      </span>
-                    </td>
-                    <td className="max-w-40 px-4 py-3">
-                      <div className="truncate text-slate-700">
+                      </td>
+                      <td className="px-4 py-3 text-slate-800">
                         {row.customer?.user?.displayName ?? "—"}
-                      </div>
-                      <div dir="ltr" className="text-start text-[11px] text-slate-400">
-                        {row.customer?.user?.phone ?? ""}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {PAYMENT_METHOD[row.method] ?? row.method}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-900">
-                      {formatToman(row.amountToman)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={statusMeta(PAYMENT_STATUS, row.status).tone}>
-                        {statusMeta(PAYMENT_STATUS, row.status).label}
-                      </Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">
-                      {formatDateFa(row.createdAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <Link
-                          href={`/payments/${row.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          مشاهده
-                        </Link>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums font-semibold text-slate-900">
+                        {formatToman(row.amountToman)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {PAYMENT_METHOD[row.method] ?? row.method}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500">
+                        {formatDateFa(row.createdAt)}
+                      </td>
+                      <td className="px-4 py-3">
                         {row.status === "succeeded" ? (
                           <button
                             type="button"
                             disabled={refundingId === row.id}
-                            onClick={() => refund(row.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                            onClick={() => refund(row.id, page)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-600 transition-colors hover:bg-amber-50 disabled:opacity-60"
                           >
                             <Undo2 className="h-3.5 w-3.5" />
-                            استرداد
+                            {refundingId === row.id ? "در حال استرداد…" : "استرداد"}
                           </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        ) : (
+                          <span className="text-xs text-slate-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

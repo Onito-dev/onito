@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, Plus, Pencil } from "lucide-react";
 import type { Product } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -13,7 +13,7 @@ import {
   PRODUCT_STATUS,
   PRODUCT_TYPE,
 } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, Field, inputCls, primaryBtn, ghostBtn } from "@/components/ui";
 
 type ProductRow = Product & {
   publisher?: { id: string; nameFa: string; slug: string } | null;
@@ -32,7 +32,7 @@ const TYPE_OPTIONS = [
 const PAGE_SIZE = 10;
 
 export default function ProductsPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -97,13 +97,89 @@ export default function ProductsPage() {
     };
   }
 
+  // ── Create / edit product form ──
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [form, setForm] = useState({
+    titleFa: "",
+    titleEn: "",
+    slug: "",
+    priceToman: "",
+    originalPriceToman: "",
+    status: "draft",
+    productType: "regular",
+  });
+  const [formBusy, setFormBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const openCreate = useCallback(() => {
+    setEditing(null);
+    setForm({ titleFa: "", titleEn: "", slug: "", priceToman: "", originalPriceToman: "", status: "draft", productType: "regular" });
+    setFormError(null);
+    setFormOpen(true);
+  }, []);
+
+  const openEdit = useCallback((row: ProductRow) => {
+    setEditing(row);
+    setForm({
+      titleFa: row.titleFa ?? "",
+      titleEn: row.titleEn ?? "",
+      slug: row.slug ?? "",
+      priceToman: row.priceToman ? String(row.priceToman) : "",
+      originalPriceToman: row.originalPriceToman ? String(row.originalPriceToman) : "",
+      status: row.status ?? "draft",
+      productType: row.productType ?? "regular",
+    });
+    setFormError(null);
+    setFormOpen(true);
+  }, []);
+
+  const submitForm = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!form.titleFa.trim()) return;
+      setFormBusy(true);
+      setFormError(null);
+      const body: Record<string, unknown> = {
+        titleFa: form.titleFa.trim(),
+        ...(form.titleEn.trim() ? { titleEn: form.titleEn.trim() } : {}),
+        ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
+        ...(form.priceToman ? { priceToman: Number(form.priceToman) } : {}),
+        ...(form.originalPriceToman ? { originalPriceToman: Number(form.originalPriceToman) } : {}),
+        status: form.status,
+        productType: form.productType,
+        ...(!editing && me?.publisherId ? { publisherId: me.publisherId } : {}),
+      };
+      try {
+        if (editing) {
+          await api.products.update(editing.id, body);
+        } else {
+          await api.products.create(body);
+        }
+        setFormOpen(false);
+        fetchPage(page);
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : "خطا در ذخیرهٔ محصول");
+      } finally {
+        setFormBusy(false);
+      }
+    },
+    [api, editing, form, fetchPage, page, me?.publisherId]
+  );
+
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-6">
-        <h1 className="text-xl font-bold text-slate-900">محصولات</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          کاتالوگ محصولات منتشرشده توسط شما
-        </p>
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">محصولات</h1>
+          <p className="mt-1 text-xs text-slate-500">
+            کاتالوگ محصولات منتشرشده توسط شما
+          </p>
+        </div>
+        <button type="button" onClick={openCreate} className={primaryBtn}>
+          <Plus className="me-1 h-4 w-4" />
+          محصول جدید
+        </button>
       </header>
 
       {/* Toolbar */}
@@ -167,6 +243,7 @@ export default function ProductsPage() {
                   <th className="px-4 py-3 text-start">وضعیت</th>
                   <th className="px-4 py-3 text-start">قیمت</th>
                   <th className="px-4 py-3 text-start">تاریخ ایجاد</th>
+                  <th className="px-4 py-3 text-start"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -201,6 +278,16 @@ export default function ProductsPage() {
                     <td className="whitespace-nowrap px-4 py-3 text-slate-500">
                       {formatDateFa(row.createdAt)}
                     </td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(row)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-sky-600 transition-colors hover:bg-sky-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        ویرایش
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -215,6 +302,55 @@ export default function ProductsPage() {
           </div>
         </>
       )}
+
+      {/* Create / edit modal */}
+      <Modal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editing ? `ویرایش «${editing.titleFa}»` : "محصول جدید"}
+        wide
+      >
+        <form onSubmit={submitForm} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="عنوان فارسی *">
+              <input className={inputCls} value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} required />
+            </Field>
+            <Field label="عنوان انگلیسی">
+              <input dir="ltr" className={inputCls} value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} />
+            </Field>
+            <Field label="اسلاگ (شناسهٔ URL)">
+              <input dir="ltr" className={inputCls} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="my-board-game" />
+            </Field>
+            <Field label="قیمت (تومان)">
+              <input type="number" min={0} className={inputCls} value={form.priceToman} onChange={(e) => setForm({ ...form, priceToman: e.target.value })} />
+            </Field>
+            <Field label="قیمت قبل از تخفیف (تومان)">
+              <input type="number" min={0} className={inputCls} value={form.originalPriceToman} onChange={(e) => setForm({ ...form, originalPriceToman: e.target.value })} />
+            </Field>
+            <Field label="نوع محصول">
+              <select className={inputCls} value={form.productType} onChange={(e) => setForm({ ...form, productType: e.target.value })}>
+                {TYPE_OPTIONS.filter(Boolean).map((opt) => (
+                  <option key={opt} value={opt}>{statusMeta(PRODUCT_TYPE, opt).label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="وضعیت">
+              <select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                {STATUS_OPTIONS.filter(Boolean).map((opt) => (
+                  <option key={opt} value={opt}>{statusMeta(PRODUCT_STATUS, opt).label}</option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {formError ? <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{formError}</p> : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setFormOpen(false)} className={ghostBtn}>انصراف</button>
+            <button type="submit" disabled={formBusy} className={primaryBtn}>
+              {formBusy ? "در حال ذخیره…" : editing ? "ذخیرهٔ تغییرات" : "ایجاد محصول"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

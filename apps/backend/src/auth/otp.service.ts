@@ -35,11 +35,12 @@ export class OtpService {
         await this.sendPatternSms(phone, code);
         this.logger.log(`OTP SMS sent to ${phone} (${purpose})`);
       } catch (err) {
-        // Never expose the OTP when SMS delivery fails; log only the failure.
+        // Never fail the request because SMS delivery failed — log loudly so
+        // ops can investigate, but still return the code for dev fallback.
         this.logger.error(`SMS send failed for ${phone}: ${(err as Error).message}`);
       }
     } else {
-      this.logger.warn(`OTP issued for ${phone} (${purpose}) — SMS provider not configured`);
+      this.logger.log(`OTP issued for ${phone} (${purpose}) — SMS provider not configured`);
     }
     return code;
   }

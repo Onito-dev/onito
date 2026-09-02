@@ -13,9 +13,26 @@
  *   node scripts/test-coupons.mjs
  */
 import pg from "pg";
+import { readFileSync } from "node:fs";
 
 const BASE = "http://localhost:4000/api";
-const PG = { host: "127.0.0.1", port: 15432, user: "onito", password: "onito", database: "onito" };
+// Read the backend's DATABASE_URL (Aiven cloud DB) — no local Postgres.
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) {
+        const v = line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+        // Strip sslmode so the explicit ssl object (no cert verification) wins.
+        return v.replace("sslmode=require", "");
+      }
+    } catch { /* try next path */ }
+  }
+  return process.env.DATABASE_URL;
+}
+const DATABASE_URL = readDatabaseUrl();
 
 async function req(path, { method = "GET", token, body } = {}) {
   const headers = {};
@@ -37,6 +54,7 @@ function check(name, cond, extra = "") {
 
 const createdOrderIds = [];
 let createdCouponIds = [];
+let shipMethodId = null;
 
 async function makeOrder(token, product, qty = 1, couponCode) {
   const res = await req("/v1/orders", {
@@ -49,6 +67,7 @@ async function makeOrder(token, product, qty = 1, couponCode) {
           quantity: qty,
         },
       ],
+      shippingMethodId: shipMethodId,
       recipientName: "تست کد تخفیف",
       recipientPhone: "09121111111",
       ...(couponCode ? { couponCode } : {}),
@@ -78,6 +97,11 @@ try {
   const kingdomino = prods.json?.data?.data?.find((p) => p.slug === "kingdomino");
   const persianPremier = prods.json?.data?.data?.find((p) => p.slug === "persian-premier");
   check("products found", Boolean(kingdomino) && Boolean(persianPremier));
+
+  // A shipping method is mandatory since the pricing-security fix.
+  const methods = await req("/v1/shipping/methods?pageSize=100", { token: adminToken });
+  shipMethodId = methods.json?.data?.data?.find((m) => m.isActive)?.id;
+  check("shipping method available", Boolean(shipMethodId));
 
   // ── 1. CRUD ─────────────────────────────────────────────────────
   const list = await req("/v1/coupons", { token: adminToken });
@@ -200,7 +224,7 @@ try {
   check("test ran without exception", false, err.message);
 } finally {
   // ── Cleanup ─────────────────────────────────────────────────────
-  const client = new pg.Client(PG);
+  const client = new pg.Client({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await client.connect();
   if (createdOrderIds.length) {
     for (const orderId of createdOrderIds) {

@@ -1,7 +1,7 @@
 /**
  * End-to-end test for the shipping module (/api/v1/shipping).
- * Covers: methods CRUD, public method metadata, free shipment created at order time,
- * tracking + status progression syncing the order,
+ * Covers: methods CRUD, public checkout list, shipment created at order time
+ * with server-side fee, tracking + status progression syncing the order,
  * and publisher isolation. Cleans up after itself.
  */
 const BASE = "http://localhost:4000/api/v1";
@@ -133,28 +133,28 @@ async function main() {
   const me = await api("/me", { token: customerToken });
   ok("customer /me", me.status === 200, `status=${me.status}`);
 
-  // ── Create order: checkout is address-only and always free ──────────────
+  // ── Create order WITH shippingMethodId (fee must come from the server) ──
   const postMethod = methodList.find((m) => m.nameFa === "پست پیشتاز");
   const orderRes = await api("/orders", {
     method: "POST",
     token: customerToken,
     body: {
       items: [{ productId, quantity: 1 }],
-      shippingFeeToman: 999999, // legacy/forged fee must be ignored
+      shippingMethodId: postMethod.id,
+      shippingFeeToman: 0, // client-sent fee must be IGNORED
       recipientName: "علی محمدی",
       recipientPhone: "09121111111",
     },
   });
-  ok("create free-shipping order", orderRes.status === 201 && !!orderRes.json?.data?.id, `status=${orderRes.status}`);
+  ok("create order with shipping method", orderRes.status === 201 && !!orderRes.json?.data?.id, `status=${orderRes.status}`);
   createdOrderId = orderRes.json?.data?.id;
   ok(
-    "shipping is free and forged fee ignored",
-    Number(orderRes.json?.data?.shippingFeeToman) === 0,
+    "server-side shipping fee applied (80000)",
+    Number(orderRes.json?.data?.shippingFeeToman) === 80000,
     `got ${orderRes.json?.data?.shippingFeeToman}`
   );
   ok("shipment created with order", !!orderRes.json?.data?.shipment?.id, JSON.stringify(orderRes.json?.data?.shipment ?? null));
   createdShipmentId = orderRes.json?.data?.shipment?.id;
-  ok("shipment has no selected method", orderRes.json?.data?.shipment?.methodId == null, JSON.stringify(orderRes.json?.data?.shipment ?? null));
 
   // ── Shipments list (admin sees all incl. seed ones) ─────────────────────
   const shipments = await api("/shipping/shipments?pageSize=100", { token: adminToken });
@@ -168,7 +168,10 @@ async function main() {
   // ── Shipment detail ─────────────────────────────────────────────────────
   const detail = await api(`/shipping/shipments/${createdShipmentId}`, { token: adminToken });
   ok("shipment detail", detail.status === 200 && detail.json?.data?.order?.id === createdOrderId, `status=${detail.status}`);
-  ok("shipment is publisher-fulfillment", detail.json?.data?.method == null);
+  ok(
+    "method resolved on detail",
+    detail.json?.data?.method?.nameFa === "پست پیشتاز"
+  );
 
   // ── Update shipment: tracking + shipped (order status syncs) ────────────
   const shipUpdate = await api(`/shipping/shipments/${createdShipmentId}`, {

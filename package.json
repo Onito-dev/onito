@@ -18,9 +18,7 @@
     "db:migrate": "npm run db:migrate -w apps/backend",
     "db:seed:demo": "npm run db:seed:demo -w apps/backend",
     "db:generate": "npm run db:generate -w apps/backend",
-    "db:studio": "npm run db:studio -w apps/backend",
-    "db:local:start": "node scripts/start-local-pg.mjs",
-    "db:local:stop": "node scripts/stop-local-pg.mjs"
+    "db:studio": "npm run db:studio -w apps/backend"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -35,7 +33,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
-    "embedded-postgres": "^18.4.0-beta.17",
+    "pg": "^8.23.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~5.8.2"
   }

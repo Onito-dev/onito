@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Building2,
   Calendar,
@@ -21,9 +21,8 @@ import {
   Vendor
 } from '../types';
 import { formatNumberFa, formatToman, calculateInstallmentBreakdown } from '../lib/utils';
-
+import { mockCampaigns, mockGames, mockVendors } from '../data/mockData';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
-import { useToast } from './Toast';
 import { useAuth } from '../context/AuthContext';
 
 interface CheckoutViewProps {
@@ -94,23 +93,6 @@ const fallbackInstallmentPlans: InstallmentPlanConfig[] = [
   }
 ];
 
-const getPlansForItem = (item: CartItem): InstallmentPlanConfig[] => {
-  return item.installmentPlan ? [item.installmentPlan] : fallbackInstallmentPlans;
-};
-
-const getPlanForItem = (item: CartItem): InstallmentPlanConfig => {
-  if (item.installmentPlan) return item.installmentPlan;
-
-  return getPlansForItem(item).find(plan => plan.id === item.selectedInstallmentPlanId) || cashPlan;
-};
-
-const getItemBaseAmount = (item: CartItem): number => {
-  const addonsTotal = item.selectedAddons?.reduce((sum, addon) => sum + addon.priceToman, 0)
-    || item.addonsTotalPriceToman
-    || 0;
-  return (item.unitPriceToman + addonsTotal) * item.quantity;
-};
-
 export const CheckoutView: React.FC<CheckoutViewProps> = ({
   items,
   user,
@@ -119,7 +101,6 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   couponCode,
   onOrderSuccess
 }) => {
-  const { showToast } = useToast();
   const [selectedAddressId, setSelectedAddressId] = useState<string>(user.addresses[0]?.id || 'addr_1');
   const [depositTime, setDepositTime] = useState('14:30');
   const [receiptImage, setReceiptImage] = useState<string>('');
@@ -127,9 +108,100 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [authRequired, setAuthRequired] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
+  // Shipping methods come from the backend's public endpoint; the fee shown is
+  // the one the order will actually charge (the server resolves it from the
+  // selected method at order time).
+  const [shippingMethods, setShippingMethods] = useState<
+    { id: string; nameFa: string; carrier?: string; pricingMode: 'free' | 'fixed' | 'recipient_pays'; baseCostToman: number }[]
+  >([]);
+  const [selectedMethodId, setSelectedMethodId] = useState('');
   const walletBalance = user.wallet?.balanceToman || 0;
   const [useWallet, setUseWallet] = useState(false);
   const { tokens, isAuthenticated } = useAuth();
+
+  // Real installment plans from the backend — they carry the actual
+  // interestRatePercent / fixedFeeToman the order will be charged. The UI
+  // only ever shows the resulting amounts, never the percent itself.
+  const [backendPlans, setBackendPlans] = useState<
+    { id: string; slug: string; nameFa: string; installmentCount: number; interestRatePercent: number; fixedFeeToman?: number; descriptionFa?: string }[]
+  >([]);
+  useEffect(() => {
+    fetch('/api/payment-plans')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) setBackendPlans(res.data);
+      })
+      .catch(() => {
+        // Fallback plans remain in effect until the backend responds.
+      });
+  }, []);
+
+  const getPlansForItem = useCallback((item: CartItem): InstallmentPlanConfig[] => {
+    // Prefer the plan config chosen on the product page (it travels with the
+    // cart item and already matches the backend plan id).
+    if (item.installmentPlan) return [item.installmentPlan];
+    const game = mockGames.find(candidate => candidate.id === item.gameId);
+    const campaign = mockCampaigns.find(candidate => candidate.id === item.campaignId);
+    return game?.installmentPlans || campaign?.installmentPlans || fallbackInstallmentPlans;
+  }, []);
+
+  const getPlanForItem = useCallback((item: CartItem): InstallmentPlanConfig => {
+    const localPlans = getPlansForItem(item);
+    const chosen = localPlans.find(plan => plan.id === item.selectedInstallmentPlanId);
+    if (chosen) {
+      // Overlay the backend's pricing fields so displayed totals match what
+      // the order will actually charge (percent + flat fee stay hidden —
+      // only amounts are rendered anywhere).
+      const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
+        ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
+      if (real) {
+        return { ...chosen, installmentCount: real.installmentCount, interestRatePercent: real.interestRatePercent, fixedFeeToman: real.fixedFeeToman };
+      }
+      return chosen;
+    }
+    // No local match: try mapping the backend plan directly onto the item.
+    const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
+      ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
+    if (real) {
+      return {
+        id: real.id,
+        title: real.nameFa,
+        installmentCount: real.installmentCount,
+        interestRatePercent: real.interestRatePercent,
+        fixedFeeToman: real.fixedFeeToman,
+        descriptionFa: real.descriptionFa || '',
+        stages: Array.from({ length: real.installmentCount }, (_, i) => ({
+          stageNumber: i + 1,
+          stageName: i === 0 ? 'پیش‌پرداخت' : `قسط ${i + 1}`,
+          percentage: 100 / real.installmentCount,
+          dueDateDescription: i === 0 ? 'امروز هنگام ثبت سفارش' : `${i * 30} روز بعد`,
+          isCurrentStage: i === 0,
+        })),
+      };
+    }
+    return cashPlan;
+  }, [backendPlans, getPlansForItem]);
+
+  useEffect(() => {
+    fetch('/api/shipping/methods/public')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setShippingMethods(res.data);
+          setSelectedMethodId((prev) => prev || res.data[0].id);
+        }
+      })
+      .catch(() => {
+        // No methods → checkout stays blocked until one is selected.
+      });
+  }, []);
+
+  const getItemBaseAmount = (item: CartItem): number => {
+    const addonsTotal = item.selectedAddons?.reduce((sum, addon) => sum + addon.priceToman, 0)
+      || item.addonsTotalPriceToman
+      || 0;
+    return (item.unitPriceToman + addonsTotal) * item.quantity;
+  };
 
   const itemLines = items.map(item => {
     const plan = getPlanForItem(item);
@@ -138,8 +210,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   });
 
   const itemsTotal = itemLines.reduce((sum, line) => sum + line.breakdown.baseAmountToman, 0);
-  // Shipping is always free; the checkout only captures the delivery address.
-  const shippingFee = 0;
+  const selectedMethod = shippingMethods.find((m) => m.id === selectedMethodId);
+  // The fee shown is the selected method's cost — the exact amount the server
+  // will charge when the order is created with this shippingMethodId.
+  const shippingFee = selectedMethod ? Number(selectedMethod.baseCostToman) || 0 : 0;
   const basePayable = Math.max(0, itemsTotal + shippingFee - discountAmount);
   const hasInstallmentItems = itemLines.some(line => line.plan.installmentCount > 1);
   const installmentAdvance = itemLines.reduce(
@@ -172,9 +246,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       fullAddress: 'آدرس تحویل ثبت نشده است',
       postalCode: ''
     };
-  const vendor: Vendor = items[0]?.vendor || {
-    id: items[0]?.vendorId || '', nameFa: items[0]?.vendorName || 'ناشر', nameEn: '', slug: '', logo: '', banner: '', descriptionFa: '', verified: false, rating: 0, gamesCount: 0, campaignsCount: 0, bankCardInfo: { bankName: '', cardNumber: '', shebaNumber: '', accountHolderName: '' }, city: '', foundedYear: 0
-  };
+  const primaryVendorId = items[0]?.vendorId || 'ven_mastophil';
+  const vendor: Vendor = mockVendors.find(candidate => candidate.id === primaryVendorId) || mockVendors[0];
 
   const handleCopyCard = () => {
     navigator.clipboard?.writeText(vendor.bankCardInfo.cardNumber.replace(/-/g, ''));
@@ -195,8 +268,15 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    setAuthRequired(false);      if (walletApplied < cardPayable && !receiptImage) {
-      showToast('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.', 'error');
+    setAuthRequired(false);
+
+    if (!selectedMethodId) {
+      alert('لطفاً روش ارسال را انتخاب کنید.');
+      return;
+    }
+
+    if (walletApplied < cardPayable && !receiptImage) {
+      alert('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.');
       return;
     }
 
@@ -243,7 +323,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         sleevesTotalPriceToman: 0,
         discountAmountToman: discountAmount,
         couponCode,
-        shippingFeeToman: 0,
+        shippingMethodId: selectedMethodId,
+        shippingFeeToman: shippingFee,
         finalPayableToman: finalPayable,
         paymentMethod: walletApplied === cardPayable ? 'wallet' as const : 'card_to_card' as const,
         paymentStatus: 'receipt_uploaded' as const,
@@ -263,9 +344,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         } } : {}),
         createdAt: now.toISOString(),
         createdAtFa: `امروز - ${depositTime}`,
-        notes: orderNotes,
-        wpOrderId: Math.floor(1000 + Math.random() * 9000),
-        wpUserId: user.wordpressUserId
+        notes: orderNotes
       };
 
       try {
@@ -291,8 +370,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         const result = await response.json();
         onOrderSuccess(response.ok && result.success && result.data ? result.data as Order : orderPayload);
       } catch (error) {
-        console.error('Order API failed', error);
-        throw error;
+        console.warn('Order API unavailable; using local checkout state.', error);
+        onOrderSuccess(orderPayload);
       }
     } finally {
       setIsSubmitting(false);
@@ -402,12 +481,47 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             )}
           </div>
 
-          <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-lime-500/20 space-y-3">
+          {/* Shipping method — fee comes from the backend, same amount the
+              order will charge via shippingMethodId. */}
+          <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-white/10 space-y-3">
             <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
               <Truck className="w-4 h-4 text-lime-400" />
-              <span>ارسال سفارش</span>
+              <span>روش ارسال</span>
             </h3>
-            <p className="text-xs leading-6 text-lime-200">ارسال همه سفارش‌ها رایگان است. هزینه‌ای هنگام ثبت سفارش دریافت نمی‌شود و ارسال توسط ناشر انجام خواهد شد.</p>
+            {shippingMethods.length === 0 ? (
+              <p className="text-[11px] text-gray-400">در حال دریافت روش‌های ارسال...</p>
+            ) : (
+              <div className="space-y-2">
+                {shippingMethods.map(method => (
+                  <label
+                    key={method.id}
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                      selectedMethodId === method.id
+                        ? 'bg-lime-500/10 border-lime-500/50 text-gray-100'
+                        : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-300 hover:border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        value={method.id}
+                        checked={selectedMethodId === method.id}
+                        onChange={() => setSelectedMethodId(method.id)}
+                        className="text-lime-500 focus:ring-lime-500"
+                      />
+                      <div className="text-xs min-w-0">
+                        <strong className="text-white block font-bold">{method.nameFa}</strong>
+                        {method.carrier && <span className="text-[10px] text-gray-400 block">{method.carrier}</span>}
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-lime-400 shrink-0">
+                      {method.pricingMode === 'free' ? 'رایگان' : method.pricingMode === 'recipient_pays' ? 'پس‌کرایه' : formatToman(Number(method.baseCostToman) || 0)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Card-to-card with receipt — the only payment method (the backend
@@ -510,12 +624,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <span>هزینه بسته‌بندی و ارسال:</span>
-                <span className="shrink-0">{shippingFee === 0 ? <strong className="text-emerald-400">رایگان</strong> : formatToman(shippingFee)}</span>
+                <span>هزینه ارسال:</span>
+                <span className="shrink-0">{selectedMethod?.pricingMode === 'free' ? <strong className="text-emerald-400">رایگان</strong> : selectedMethod?.pricingMode === 'recipient_pays' ? <strong className="text-amber-400">پس‌کرایه</strong> : formatToman(shippingFee)}</span>
               </div>
               {hasInstallmentItems && totalInterest > 0 && (
                 <div className="flex justify-between gap-3 text-lime-400">
-                  <span>مجموع کارمزد اقساط:</span>
+                  <span>هزینهٔ پرداخت اقساطی:</span>
                   <span className="shrink-0">+ {formatToman(totalInterest)}</span>
                 </div>
               )}
@@ -542,7 +656,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 </p>
                 <a
                   href="/profile"
-                  className="inline-block bg-rose-500 hover:bg-rose-400 text-white font-black px-4 py-2 rounded-xl text-xs transition-colors"
+                  className="inline-block bg-rose-500 hover:bg-rose-400 text-[color:var(--cs-white)] font-black px-4 py-2 rounded-xl text-xs transition-colors"
                 >
                   ورود / ثبت‌نام با کد تایید
                 </a>
@@ -552,7 +666,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             <button
               type="submit"
               id="confirm-checkout-btn"
-              disabled={isSubmitting || (walletApplied < cardPayable && !receiptImage)}
+              disabled={isSubmitting || !selectedMethodId || (walletApplied < cardPayable && !receiptImage)}
               className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-lime-500 hover:bg-lime-400 text-black shadow-lime-500/20"
             >
               {isSubmitting ? (

@@ -56,7 +56,8 @@ export class AuthService {
       success: true,
       message: "کد تایید ارسال شد.",
       needsRegister,
-      // Never return OTPs to clients. In development, inspect the server log only.
+      // Dev-only: remove when an SMS provider is configured.
+      ...(this.config.get("nodeEnv") !== "production" ? { devCode: code } : {}),
     };
   }
 

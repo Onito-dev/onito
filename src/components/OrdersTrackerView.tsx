@@ -449,25 +449,25 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             <span className="text-gray-500 text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
             <button
               onClick={() => setOrderFilter('all')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               همه ({formatNumberFa(orders.length)})
             </button>
             <button
               onClick={() => setOrderFilter('kickstarter')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-lime-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-lime-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               پیش‌خریدهای کیک‌استارتر
             </button>
             <button
               onClick={() => setOrderFilter('cash')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               خریدهای نقدی
             </button>
             <button
               onClick={() => setOrderFilter('pending_receipt')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               در انتظار فیش
             </button>

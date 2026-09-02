@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         campaignTierId: item.tierId as string | undefined,
         installmentPlanId: item.selectedInstallmentPlanId as string | undefined,
       })),
+      shippingMethodId: body.shippingMethodId,
       couponCode: body.couponCode,
       recipientName: body.user?.name || body.recipientName,
       recipientPhone: body.user?.phone || body.recipientPhone,
