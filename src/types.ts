@@ -112,7 +112,10 @@ export interface InstallmentPlanConfig {
   id: string;
   title: string;
   installmentCount: number; // e.g. 1 (نقدی), 2 (دو قسطه), 3 (سه قسطه), 4 (چهار قسطه), 6 (شش قسطه)
-  interestRatePercent: number; // e.g. 0% for 0 interest, 3% for 3 قسطه, etc.
+  // Pricing inputs (backend-mirrored). NEVER rendered as a percent to the
+  // customer — the UI only shows the resulting added amount.
+  interestRatePercent: number; // monthly percent, simple over the whole term
+  fixedFeeToman?: number; // flat fee charged on every installment (tomans)
   descriptionFa: string;
   badgeText?: string;
   stages: InstallmentStage[];

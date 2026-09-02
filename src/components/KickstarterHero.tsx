@@ -110,11 +110,12 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
 
             <div className="flex items-end justify-between">
               <div>
-                <div className="text-2xl sm:text-3xl font-black text-white">
-                  {formatToman(campaign.raisedToman)}
+                <div className="text-2xl sm:text-3xl font-black text-white tabular-nums">
+                  {formatNumberFa(campaign.backersCount)} <span className="text-base sm:text-lg font-bold text-gray-300">پیش‌خرید</span>
                 </div>
                 <div className="text-xs text-lime-500 font-bold mt-0.5">
-                  {formatNumberFa(progress)}٪ جذب سرمایه شده (هدف: {formatToman(campaign.goalToman)})
+                  {formatNumberFa(progress)}٪ پیش‌ثبت‌نام تکمیل شده
+                  <span className="text-gray-400 font-medium mr-2">· شروع از {formatToman(campaign.basePriceToman)}</span>
                 </div>
               </div>
               <div className="text-left">
@@ -133,16 +134,16 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
               </div>
               <div className="flex items-center justify-between text-[11px] font-bold text-gray-400">
                 <span className="text-amber-400 font-black">{unlockedStretchGoalsCount} از {campaign.stretchGoals.length} استرچ‌گل باز شده</span>
-                <span className="text-gray-400">حامیان: {formatNumberFa(campaign.backersCount)} نفر</span>
+                <span className="text-gray-400">حدنصاب تولید: {formatNumberFa(campaign.targetQuotaCount)} پیش‌خرید</span>
               </div>
             </div>
 
             {/* Key 3 Metrics Row */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2 border-t border-white/5 text-center min-w-0">
               <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
-                <div className="text-xs text-gray-500 mb-1">خریداران پروژه</div>
-                <div className="text-base sm:text-lg font-bold text-white">
-                  {formatNumberFa(campaign.backersCount)} <span className="text-xs font-normal text-gray-500">نفر</span>
+                <div className="text-xs text-gray-500 mb-1">قیمت شروع</div>
+                <div className="text-xs sm:text-sm font-bold text-white tabular-nums">
+                  {formatToman(campaign.basePriceToman)}
                 </div>
               </div>
 

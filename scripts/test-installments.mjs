@@ -13,9 +13,27 @@
  *   node scripts/test-installments.mjs
  */
 import pg from "pg";
+import { readFileSync } from "node:fs";
 
 const BASE = "http://localhost:4000/api";
-const PG = { host: "127.0.0.1", port: 15432, user: "onito", password: "onito", database: "onito" };
+// Read the backend's DATABASE_URL (Aiven cloud DB) — no local Postgres.
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) {
+        const v = line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+        // Strip sslmode so the explicit ssl object (no cert verification) wins.
+        return v.replace("sslmode=require", "");
+      }
+    } catch { /* try next path */ }
+  }
+  return process.env.DATABASE_URL;
+}
+const DATABASE_URL = readDatabaseUrl();
+const PG = { connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } };
 
 async function req(path, { method = "GET", token, body } = {}) {
   const headers = {};
@@ -38,6 +56,7 @@ function check(name, cond, extra = "") {
 const orderNumber = `ON-TEST-${Date.now().toString(36).toUpperCase()}`;
 let orderId = null;
 const extraOrderIds = [];
+let shipMethodId = null;
 
 try {
   // ── Gather fixtures ──────────────────────────────────────────────
@@ -59,6 +78,11 @@ try {
   const adminToken = aLogin.json?.data?.accessToken;
   check("admin login", Boolean(adminToken));
 
+  // A shipping method is mandatory since the pricing-security fix.
+  const methods = await req("/v1/shipping/methods?pageSize=100", { token: adminToken });
+  shipMethodId = methods.json?.data?.data?.find((m) => m.isActive)?.id;
+  check("shipping method available", Boolean(shipMethodId));
+
   // The demo product persian-premier belongs to ایران گیمز (publisher isolation
   // check later) — fetch it through the admin products endpoint (the public
   // catalog only serves storefront payload records).
@@ -78,6 +102,7 @@ try {
           installmentPlanId: plan3.id,
         },
       ],
+      shippingMethodId: shipMethodId,
       recipientName: "تست اقساط",
       recipientPhone: "09121111111",
     },
@@ -161,6 +186,7 @@ try {
             installmentPlanId: plan6.id,
           },
         ],
+        shippingMethodId: shipMethodId,
         recipientName: "تست سود ماهانه",
         recipientPhone: "09121111111",
       },
@@ -199,6 +225,7 @@ try {
             installmentPlanId: plan12.id,
           },
         ],
+        shippingMethodId: shipMethodId,
         recipientName: "تست کارمزد ثابت",
         recipientPhone: "09121111111",
       },

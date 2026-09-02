@@ -900,4 +900,295 @@ export class OrdersService {
 
     return { order: fresh ?? order, payment };
   }
+
+  // ── Order editing (admin / publisher) ───────────────────────────────
+
+  /**
+   * Add a line to an existing order. Only allowed while the order is still
+   * awaiting payment (pending) — after the receipt is approved the payable
+   * amount is frozen. Price/tier/campaign are resolved server-side exactly
+   * like create(); totals and installments are recalculated in a transaction.
+   */
+  async addItem(
+    id: string,
+    body: {
+      productId: string;
+      quantity: number;
+      campaignId?: string;
+      campaignTierId?: string;
+      installmentPlanId?: string;
+    },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: { select: { id: true, product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+
+    // Publisher isolation: must already own a line in this order, and the
+    // added product must belong to them.
+    if (isPublisher(user)) {
+      const hasOwnProduct = order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+    if (!["pending", "partially_paid"].includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
+      );
+    }
+
+    const product = await this.prisma.product.findUnique({
+      where: { id: body.productId },
+      select: { id: true, publisherId: true, titleFa: true, priceToman: true, status: true },
+    });
+    if (!product || product.status !== "active") {
+      throw new BadRequestException("محصول نامعتبر یا غیرفعال است.");
+    }
+    if (isPublisher(user) && product.publisherId !== user.publisherId) {
+      throw new ForbiddenException("فقط می‌توانید محصول خودتان را اضافه کنید.");
+    }
+
+    let unitPriceToman = product.priceToman;
+    if (body.campaignTierId) {
+      const tier = await this.prisma.campaignTier.findUnique({
+        where: { id: body.campaignTierId },
+        select: { id: true, campaignId: true, priceToman: true },
+      });
+      if (!tier) throw new BadRequestException("تیِر کمپین نامعتبر است.");
+      if (body.campaignId && tier.campaignId !== body.campaignId) {
+        throw new BadRequestException("تیِر به این کمپین تعلق ندارد.");
+      }
+      unitPriceToman = tier.priceToman;
+    }
+    if (body.campaignId) {
+      const campaign = await this.prisma.campaign.findFirst({
+        where: { id: body.campaignId, productId: product.id },
+        select: { id: true },
+      });
+      if (!campaign) throw new BadRequestException("کمپین به این محصول تعلق ندارد.");
+    }
+    if (body.installmentPlanId) {
+      const plan = await this.prisma.paymentPlan.findUnique({
+        where: { id: body.installmentPlanId },
+        select: { id: true, isActive: true },
+      });
+      if (!plan || !plan.isActive) {
+        throw new BadRequestException("طرح پرداخت اقساطی نامعتبر است.");
+      }
+    }
+
+    const lineTotalToman = unitPriceToman * BigInt(body.quantity);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const item = await tx.orderItem.create({
+        data: {
+          orderId: id,
+          productId: product.id,
+          titleFa: product.titleFa,
+          unitPriceToman,
+          quantity: body.quantity,
+          lineTotalToman,
+          campaignId: body.campaignId,
+          campaignTierId: body.campaignTierId,
+          installmentPlanId: body.installmentPlanId,
+        },
+      });
+
+      const totalItemsToman = order.totalItemsToman + lineTotalToman;
+      // Coupon discount stays as granted at creation but never exceeds the
+      // (possibly smaller) items subtotal after removals.
+      const discount = order.discountToman > totalItemsToman
+        ? totalItemsToman
+        : order.discountToman;
+      const finalPayableToman = totalItemsToman + order.shippingFeeToman - discount;
+
+      const o = await tx.order.update({
+        where: { id },
+        data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      });
+
+      // Installment handling: when the added line uses a plan that already
+      // has a pending schedule on this order, spread the added amount over
+      // the REMAINING installments instead of creating a fresh schedule.
+      const merged = body.installmentPlanId
+        ? await this.installments.mergeIntoPending(
+            id,
+            { installmentPlanId: body.installmentPlanId, lineTotalToman },
+            tx
+          )
+        : 0;
+      if (!merged) {
+        await this.installments.generateForOrderItems(
+          id,
+          [{ id: item.id, lineTotalToman, installmentPlanId: body.installmentPlanId ?? null }],
+          tx
+        );
+      }
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: user.id,
+          fromStatus: order.orderStatus,
+          toStatus: order.orderStatus,
+          note: `آیتم «${product.titleFa}» به سفارش افزوده شد`,
+        },
+      });
+
+      await this.notifications.notifyForOrder(
+        id,
+        {
+          toCustomer: true,
+          type: "order_updated",
+          titleFa: "سفارش شما ویرایش شد",
+          bodyFa: `آیتم «${product.titleFa}» به سفارش ${order.orderNumber} اضافه شد؛ مبلغ قابل پرداخت به‌روزرسانی شد.`,
+          entityKind: "Order",
+          entityId: id,
+        },
+        tx
+      );
+
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "ADD_ORDER_ITEM",
+      entityKind: "Order",
+      entityId: id,
+      newValue: {
+        productId: product.id,
+        quantity: body.quantity,
+        lineTotalToman: Number(lineTotalToman),
+        finalPayableToman: Number(updated.finalPayableToman),
+      },
+    });
+
+    return updated;
+  }
+
+  /**
+   * Remove a line from an order (before payment). Totals are recalculated;
+   * pending installments of the removed line are deleted.
+   */
+  async removeItem(
+    id: string,
+    itemId: string,
+    user: AuthUser,
+    ip?: string
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: { select: { id: true, titleFa: true, lineTotalToman: true, installmentPlanId: true, product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+
+    const item = order.items.find((i) => i.id === itemId);
+    if (!item) throw new NotFoundException("آیتم موردنظر در این سفارش نیست.");
+
+    if (isPublisher(user)) {
+      const hasOwnProduct = order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+    if (!["pending", "partially_paid"].includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
+      );
+    }
+    if (order.items.length <= 1) {
+      throw new BadRequestException("حداقل یک آیتم باید در سفارش بماند — سفارش را لغو کنید.");
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // If the removed line's amount was merged into a shared same-plan
+      // schedule, prorate it back out; otherwise delete its own schedule.
+      const removedPlanId = item.installmentPlanId;
+      const samePlanPending = removedPlanId
+        ? await tx.paymentInstallment.findMany({
+            where: {
+              orderId: id,
+              paymentPlanId: removedPlanId,
+              status: { in: ["pending", "overdue"] },
+              orderItemId: { not: itemId },
+            },
+            select: { id: true },
+          })
+        : [];
+      if (samePlanPending.length > 0 && removedPlanId) {
+        await this.installments.prorateRemoval(
+          id,
+          { installmentPlanId: removedPlanId, lineTotalToman: item.lineTotalToman },
+          tx
+        );
+      } else {
+        await tx.paymentInstallment.deleteMany({
+          where: { orderItemId: itemId, status: { in: ["pending", "overdue"] } },
+        });
+      }
+      await tx.orderItem.delete({ where: { id: itemId } });
+
+      const totalItemsToman = order.totalItemsToman - item.lineTotalToman;
+      if (totalItemsToman < 0n) throw new BadRequestException("محاسبهٔ مبلغ سفارش نامعتبر است.");
+      const discount = order.discountToman > totalItemsToman
+        ? totalItemsToman
+        : order.discountToman;
+      const finalPayableToman = totalItemsToman + order.shippingFeeToman - discount;
+
+      const o = await tx.order.update({
+        where: { id },
+        data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      });
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: user.id,
+          fromStatus: order.orderStatus,
+          toStatus: order.orderStatus,
+          note: `آیتم «${item.titleFa}» از سفارش حذف شد`,
+        },
+      });
+
+      await this.notifications.notifyForOrder(
+        id,
+        {
+          toCustomer: true,
+          type: "order_updated",
+          titleFa: "سفارش شما ویرایش شد",
+          bodyFa: `آیتم «${item.titleFa}» از سفارش ${order.orderNumber} حذف شد؛ مبلغ قابل پرداخت به‌روزرسانی شد.`,
+          entityKind: "Order",
+          entityId: id,
+        },
+        tx
+      );
+
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "REMOVE_ORDER_ITEM",
+      entityKind: "Order",
+      entityId: id,
+      newValue: { orderItemId: itemId, finalPayableToman: Number(updated.finalPayableToman) },
+    });
+
+    return updated;
+  }
 }

@@ -1040,8 +1040,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 </div>
               </div>
 
-              {/* Kickstarter Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {/* Kickstarter Cards — one compact card per row */}
+              <div className="grid grid-cols-1 gap-3 sm:gap-4">
                 {filteredCampaigns.map((camp) => (
                   <KickstarterCard
                     key={camp.id}

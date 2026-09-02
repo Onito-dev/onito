@@ -265,7 +265,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                   {vendor.bankCardInfo.shebaNumber}
                 </span>
                 <span className="text-[10px] text-emerald-400 block mt-0.5">
-                  بدون کارمزد برای مبالغ بالا
+                کارت به کارت — بدون هزینهٔ واسطه
                 </span>
               </div>
               <button

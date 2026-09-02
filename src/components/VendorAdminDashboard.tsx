@@ -604,7 +604,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
                     <strong className="text-green-400 font-bold">{formatToman(camp.raisedToman)}</strong>
                   </div>
                   <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">تعداد حامیان:</span>
+                    <span className="text-[10px] text-slate-400 block">تعداد پیش‌خریدها:</span>
                     <strong className="text-white font-bold">{formatNumberFa(camp.backersCount)} نفر</strong>
                   </div>
                   <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">

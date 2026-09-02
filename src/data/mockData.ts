@@ -237,7 +237,7 @@ export const mockGames: BoardGame[] = [
         title: 'پرداخت نقدی ۱۰۰٪ (با ۵٪ تخفیف تسویه کامل)',
         installmentCount: 1,
         interestRatePercent: 0,
-        descriptionFa: 'پرداخت یکجای کل مبلغ با ارسال فوری و بدون کارمزد',
+        descriptionFa: 'پرداخت یکجای کل مبلغ با ارسال فوری',
         badgeText: 'تخفیف نقدی',
         stages: [
           { stageNumber: 1, stageName: 'تسویه کامل نقدی', percentage: 100, dueDateDescription: 'هنگام ثبت سفارش', isCurrentStage: true }
@@ -248,8 +248,8 @@ export const mockGames: BoardGame[] = [
         title: 'طرح ۲ قسطه (۵۰٪ پیش‌پرداخت + ۵۰٪ ماه بعد)',
         installmentCount: 2,
         interestRatePercent: 0,
-        descriptionFa: 'پرداخت در ۲ مرحله با کارمزد صفر درصد',
-        badgeText: 'کارمزد ۰٪',
+        descriptionFa: 'پرداخت در ۲ مرحله بدون هزینهٔ اضافه',
+        badgeText: 'بدون هزینه',
         stages: [
           { stageNumber: 1, stageName: 'پیش‌پرداخت اولیه (۵۰٪)', percentage: 50, dueDateDescription: 'امروز هنگام سفارش', isCurrentStage: true },
           { stageNumber: 2, stageName: 'قسط دوم (۵۰٪)', percentage: 50, dueDateDescription: '۳۰ روز پس از ثبت سفارش' }
@@ -273,7 +273,7 @@ export const mockGames: BoardGame[] = [
         title: 'طرح ۴ قسطه ماهانه (۲۵٪ هر ماه)',
         installmentCount: 4,
         interestRatePercent: 3.5,
-        descriptionFa: 'پرداخت در ۴ قسط مساوی ۲۵٪ طی ۴ ماه متوالی با ۳.۵٪ کارمزد کل',
+        descriptionFa: 'پرداخت در ۴ قسط مساوی طی ۴ ماه متوالی',
         badgeText: '۴ ماهه',
         stages: [
           { stageNumber: 1, stageName: 'قسط اول (۲۵٪)', percentage: 25, dueDateDescription: 'امروز', isCurrentStage: true },

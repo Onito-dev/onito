@@ -143,6 +143,80 @@ export class InstallmentsService {
     return res.count;
   }
 
+  /**
+   * Distribute an ADDED line's payable amount (with pro-rated interest and
+   * fees over the remaining term) across the PENDING/overdue installments of
+   * the same plan on this order. So a 4-installment order with 2 already paid
+   * gets the added amount spread over the remaining 2 — no fresh schedule.
+   * Returns the number of installments topped up; 0 means the plan has no
+   * pending schedule on this order and a fresh one should be generated.
+   */
+  async mergeIntoPending(
+    orderId: string,
+    item: { installmentPlanId: string; lineTotalToman: bigint },
+    tx?: Prisma.TransactionClient
+  ): Promise<number> {
+    const db = tx ?? this.prisma;
+    const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
+    if (!plan || !plan.isActive) return 0;
+
+    const pending = await db.paymentInstallment.findMany({
+      where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
+      orderBy: { installmentNumber: "asc" },
+    });
+    if (pending.length === 0) return 0;
+
+    const monthlyRate = Number(plan.interestRatePercent) / 100;
+    const fixedFee = plan.fixedFeeToman ?? 0n;
+    const totalInterest =
+      BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
+    const totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
+
+    const shares = this.splitAmount(totalWithFees, pending.length);
+    for (let i = 0; i < pending.length; i++) {
+      await db.paymentInstallment.update({
+        where: { id: pending[i].id },
+        data: { amountToman: pending[i].amountToman + shares[i] },
+      });
+    }
+    return pending.length;
+  }
+
+  /**
+   * Mirror of mergeIntoPending: subtract a REMOVED line's share from the
+   * pending installments of the same plan (clamped at zero per installment).
+   */
+  async prorateRemoval(
+    orderId: string,
+    item: { installmentPlanId: string; lineTotalToman: bigint },
+    tx?: Prisma.TransactionClient
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+    const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
+    if (!plan) return;
+
+    const pending = await db.paymentInstallment.findMany({
+      where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
+      orderBy: { installmentNumber: "asc" },
+    });
+    if (pending.length === 0) return;
+
+    const monthlyRate = Number(plan.interestRatePercent) / 100;
+    const fixedFee = plan.fixedFeeToman ?? 0n;
+    const totalInterest =
+      BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
+    const totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
+
+    const shares = this.splitAmount(totalWithFees, pending.length);
+    for (let i = 0; i < pending.length; i++) {
+      const next = pending[i].amountToman - shares[i];
+      await db.paymentInstallment.update({
+        where: { id: pending[i].id },
+        data: { amountToman: next > 0n ? next : 0n },
+      });
+    }
+  }
+
   /** Where-clause scoping installments to the caller's own data. */
   private scope(user: AuthUser): Prisma.PaymentInstallmentWhereInput {
     if (isPublisher(user)) {

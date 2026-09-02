@@ -9,6 +9,7 @@ import {
   ReceiptText,
   Wallet,
   Megaphone,
+  CalendarClock,
   LogOut,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText },
   { href: "/products", label: "محصولات", icon: Package },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
+  { href: "/installments", label: "اقساط", icon: CalendarClock },
   { href: "/settlements", label: "تسویه‌ها", icon: Wallet },
 ];
 

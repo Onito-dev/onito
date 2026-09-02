@@ -6,6 +6,7 @@ import type {
   CreateCampaignBody,
   CreateCouponBody,
   CreateOrderBody,
+  AddOrderItemBody,
   CreateShippingMethodBody,
   Customer,
   DashboardStats,
@@ -190,6 +191,10 @@ export function createClient(options: ClientOptions) {
         request<Order>(`/v1/orders/${id}/receipt`, { method: "POST", body: JSON.stringify(body) }),
       verifyReceipt: (id: string, body: { action: "approve" | "reject"; reason?: string }) =>
         request<Order>(`/v1/orders/${id}/receipt/verify`, { method: "POST", body: JSON.stringify(body) }),
+      addItem: (id: string, body: AddOrderItemBody) =>
+        request<Order>(`/v1/orders/${id}/items`, { method: "POST", body: JSON.stringify(body) }),
+      removeItem: (id: string, itemId: string) =>
+        request<Order>(`/v1/orders/${id}/items/${itemId}`, { method: "DELETE" }),
     },
 
     payments: {

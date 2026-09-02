@@ -534,6 +534,17 @@ export const createOrderBodySchema = z.object({
 });
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
 
+// Admin/publisher: add one line to a PENDING order. Same contract as an item
+// of createOrderBodySchema — price/title are resolved server-side.
+export const addOrderItemBodySchema = z.object({
+  productId: uuid(),
+  campaignId: uuid().optional(),
+  campaignTierId: uuid().optional(),
+  quantity: z.number().int().positive().max(99),
+  installmentPlanId: uuid().optional(),
+});
+export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
+
 // ─── Payment ────────────────────────────────────────────────────────────
 
 export const paymentSchema = z.object({

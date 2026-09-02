@@ -593,7 +593,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 </div>
                 {breakdown.interestAmountToman > 0 && (
                   <div className="flex justify-between text-gray-400">
-                    <span>کارمزد اقساط ({currentPlan.interestRatePercent}٪):</span>
+                    <span>هزینهٔ پرداخت اقساطی:</span>
                     <span className="font-mono text-green-400">+{formatToman(breakdown.interestAmountToman * quantity)}</span>
                   </div>
                 )}

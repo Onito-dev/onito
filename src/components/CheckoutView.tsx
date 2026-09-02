@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Building2,
   Calendar,
@@ -93,25 +93,6 @@ const fallbackInstallmentPlans: InstallmentPlanConfig[] = [
   }
 ];
 
-const getPlansForItem = (item: CartItem): InstallmentPlanConfig[] => {
-  const game = mockGames.find(candidate => candidate.id === item.gameId);
-  const campaign = mockCampaigns.find(candidate => candidate.id === item.campaignId);
-  return game?.installmentPlans || campaign?.installmentPlans || fallbackInstallmentPlans;
-};
-
-const getPlanForItem = (item: CartItem): InstallmentPlanConfig => {
-  if (item.installmentPlan) return item.installmentPlan;
-
-  return getPlansForItem(item).find(plan => plan.id === item.selectedInstallmentPlanId) || cashPlan;
-};
-
-const getItemBaseAmount = (item: CartItem): number => {
-  const addonsTotal = item.selectedAddons?.reduce((sum, addon) => sum + addon.priceToman, 0)
-    || item.addonsTotalPriceToman
-    || 0;
-  return (item.unitPriceToman + addonsTotal) * item.quantity;
-};
-
 export const CheckoutView: React.FC<CheckoutViewProps> = ({
   items,
   user,
@@ -138,6 +119,69 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [useWallet, setUseWallet] = useState(false);
   const { tokens, isAuthenticated } = useAuth();
 
+  // Real installment plans from the backend — they carry the actual
+  // interestRatePercent / fixedFeeToman the order will be charged. The UI
+  // only ever shows the resulting amounts, never the percent itself.
+  const [backendPlans, setBackendPlans] = useState<
+    { id: string; slug: string; nameFa: string; installmentCount: number; interestRatePercent: number; fixedFeeToman?: number; descriptionFa?: string }[]
+  >([]);
+  useEffect(() => {
+    fetch('/api/payment-plans')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.success && Array.isArray(res.data)) setBackendPlans(res.data);
+      })
+      .catch(() => {
+        // Fallback plans remain in effect until the backend responds.
+      });
+  }, []);
+
+  const getPlansForItem = useCallback((item: CartItem): InstallmentPlanConfig[] => {
+    // Prefer the plan config chosen on the product page (it travels with the
+    // cart item and already matches the backend plan id).
+    if (item.installmentPlan) return [item.installmentPlan];
+    const game = mockGames.find(candidate => candidate.id === item.gameId);
+    const campaign = mockCampaigns.find(candidate => candidate.id === item.campaignId);
+    return game?.installmentPlans || campaign?.installmentPlans || fallbackInstallmentPlans;
+  }, []);
+
+  const getPlanForItem = useCallback((item: CartItem): InstallmentPlanConfig => {
+    const localPlans = getPlansForItem(item);
+    const chosen = localPlans.find(plan => plan.id === item.selectedInstallmentPlanId);
+    if (chosen) {
+      // Overlay the backend's pricing fields so displayed totals match what
+      // the order will actually charge (percent + flat fee stay hidden —
+      // only amounts are rendered anywhere).
+      const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
+        ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
+      if (real) {
+        return { ...chosen, installmentCount: real.installmentCount, interestRatePercent: real.interestRatePercent, fixedFeeToman: real.fixedFeeToman };
+      }
+      return chosen;
+    }
+    // No local match: try mapping the backend plan directly onto the item.
+    const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
+      ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
+    if (real) {
+      return {
+        id: real.id,
+        title: real.nameFa,
+        installmentCount: real.installmentCount,
+        interestRatePercent: real.interestRatePercent,
+        fixedFeeToman: real.fixedFeeToman,
+        descriptionFa: real.descriptionFa || '',
+        stages: Array.from({ length: real.installmentCount }, (_, i) => ({
+          stageNumber: i + 1,
+          stageName: i === 0 ? 'پیش‌پرداخت' : `قسط ${i + 1}`,
+          percentage: 100 / real.installmentCount,
+          dueDateDescription: i === 0 ? 'امروز هنگام ثبت سفارش' : `${i * 30} روز بعد`,
+          isCurrentStage: i === 0,
+        })),
+      };
+    }
+    return cashPlan;
+  }, [backendPlans, getPlansForItem]);
+
   useEffect(() => {
     fetch('/api/shipping/methods/public')
       .then((r) => r.json())
@@ -151,6 +195,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         // No methods → checkout stays blocked until one is selected.
       });
   }, []);
+
+  const getItemBaseAmount = (item: CartItem): number => {
+    const addonsTotal = item.selectedAddons?.reduce((sum, addon) => sum + addon.priceToman, 0)
+      || item.addonsTotalPriceToman
+      || 0;
+    return (item.unitPriceToman + addonsTotal) * item.quantity;
+  };
 
   const itemLines = items.map(item => {
     const plan = getPlanForItem(item);
@@ -578,7 +629,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               </div>
               {hasInstallmentItems && totalInterest > 0 && (
                 <div className="flex justify-between gap-3 text-lime-400">
-                  <span>مجموع کارمزد اقساط:</span>
+                  <span>هزینهٔ پرداخت اقساطی:</span>
                   <span className="shrink-0">+ {formatToman(totalInterest)}</span>
                 </div>
               )}
