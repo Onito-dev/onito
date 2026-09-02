@@ -1,0 +1,29 @@
+# Common
+.git
+.gitignore
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+tsconfig.tsbuildinfo
+next-env.d.ts.bak
+
+# Local state / logs / secrets — never enter a build context
+.freebuff
+*.log
+*.log.*
+.env
+.env.local
+.env*.local
+apps/backend/.env
+apps/admin-panel/.env.local
+apps/publisher-panel/.env.local
+
+# Docs & scratch not needed inside images
+docs
+scripts
+backend-run.log
+metadata.json
+# NOTE: `docker/` must stay in the context — the Dockerfiles live there.

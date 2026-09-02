@@ -8,7 +8,10 @@ import { configuration } from "./config/configuration";
 import { serialize } from "./common/utils/serializer";
 
 async function bootstrap() {
-  const adapter = new FastifyAdapter();
+  // trustProxy: behind Coolify's Traefik (and ArvanCloud) the socket peer is
+  // the proxy, so X-Forwarded-For must be honored — otherwise request.ip (and
+  // therefore the rate limiter's bucket) is shared by every real user.
+  const adapter = new FastifyAdapter({ trustProxy: true });
 
   // Fastify-level concerns (kept off the Nest layer): BigInt-safe serializer,
   // signed cookies, and rate limiting. The adapter's instance type conflicts
