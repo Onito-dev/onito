@@ -1,0 +1,114 @@
+# Onito — plain Docker Compose (4 services on one host)
+#
+#   docker compose up -d --build
+#
+#   storefront  ->  http://localhost:3000   (public: new.onito.ir)
+#   backend     ->  http://localhost:4000   (public: api.onito.ir)
+#   admin       ->  http://localhost:3001   (public: admin.onito.ir)
+#   publisher   ->  http://localhost:3002   (public: publisher.onito.ir)
+#
+# Put your reverse proxy (nginx / Traefik / ArvanCloud origin) in front of
+# these ports with the domains above. Secrets come from a `.env` file next
+# to this compose file (see .env.docker.example):
+#   DATABASE_URL, JWT_SECRET, REFRESH_SECRET, COOKIE_SECRET
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    image: onito/backend
+    <<: *restart
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: ${DATABASE_URL:?set in .env}
+      JWT_SECRET: ${JWT_SECRET:?set in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_SECRET: ${REFRESH_SECRET:?set in .env}
+      REFRESH_EXPIRES_IN: ${REFRESH_EXPIRES_IN:-7d}
+      COOKIE_SECRET: ${COOKIE_SECRET:?set in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://new.onito.ir,https://admin.onito.ir,https://publisher.onito.ir}
+      SMS_API_BASE_URL: ${SMS_API_BASE_URL:-}
+      SMS_API_TOKEN: ${SMS_API_TOKEN:-}
+      SMS_PATTERN_CODE: ${SMS_PATTERN_CODE:-}
+      SMS_FROM_NUMBER: ${SMS_FROM_NUMBER:-+983000505}
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  storefront:
+    build:
+      context: .
+      dockerfile: docker/store.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${STOREFRONT_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}
+    image: onito/storefront
+    <<: *restart
+    depends_on:
+      - backend
+    environment:
+      # Server-side /api/* proxies route inside the docker network.
+      BACKEND_URL: http://backend:4000
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin-panel.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PANELS_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}
+    image: onito/admin-panel
+    <<: *restart
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  publisher:
+    build:
+      context: .
+      dockerfile: docker/publisher-panel.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PANELS_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}
+    image: onito/publisher-panel
+    <<: *restart
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+    ports:
+      - "3002:3002"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3002/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

@@ -10,6 +10,7 @@ coverage/
 next-env.d.ts
 .env*
 !.env.example
+!.env.docker.example
 
 # Local embedded PostgreSQL (removed) + Freebuff thread-local artifacts
 .local-pgdata/
