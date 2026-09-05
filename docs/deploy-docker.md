@@ -20,10 +20,13 @@ cd onito
 
 ```sh
 cp .env.docker.example .env
-nano .env   # fill DATABASE_URL (Aiven), JWT_SECRET, REFRESH_SECRET, COOKIE_SECRET
+nano .env   # fill DATABASE_URL (Coolify Postgres), JWT_SECRET, REFRESH_SECRET, COOKIE_SECRET
 ```
 
-`DATABASE_URL` is your Aiven Postgres URI, keep `?sslmode=require`.
+`DATABASE_URL` now points at the **Postgres running on the same host**
+(the Coolify-created container), not Aiven — see the migration guide in
+[`docs/migrate-db.md`](migrate-db.md). Prefer the internal docker-network
+hostname (the Postgres container/database name in Coolify) over a public URL.
 `CORS_ORIGINS` already defaults to the three public domains.
 
 ## 3. Build & run
