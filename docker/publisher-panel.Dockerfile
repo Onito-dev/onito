@@ -28,14 +28,17 @@ ENV NEXT_OUTPUT=standalone
 RUN npm run build
 
 # ── runner ───────────────────────────────────────────────────────────────────
-FROM node:22-alpine AS runner
+# NOTE: standalone output for a monorepo sub-app KEEPS the workspace layout:
+#   server.js lives at apps/publisher-panel/server.js and node_modules stays at /app.
+# Running from the app dir lets Node resolve deps by walking up to /app.
 WORKDIR /app
 ENV NODE_ENV=production PORT=3002 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 RUN addgroup -S nextjs && adduser -S nextjs -G nextjs
 
 COPY --from=builder --chown=nextjs:nextjs /app/apps/publisher-panel/.next/standalone ./
-COPY --from=builder --chown=nextjs:nextjs /app/apps/publisher-panel/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nextjs /app/apps/publisher-panel/.next/static ./apps/publisher-panel/.next/static
 
 USER nextjs
 EXPOSE 3002
+WORKDIR /app/apps/publisher-panel
 CMD ["node", "server.js"]
