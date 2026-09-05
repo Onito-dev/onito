@@ -28,15 +28,20 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT=standalone
 RUN npm run build
 
+# Assemble the runtime tree in one place so the runner needs a SINGLE
+# COPY --from (newer BuildKit rejects nested/overlapping cross-stage copies).
+RUN mkdir -p /out/.next \
+ && cp -a .next/standalone/. /out/ \
+ && cp -a .next/static /out/.next/static
+
 # ── runner: minimal standalone server ────────────────────────────────────────
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 RUN addgroup -S nextjs && adduser -S nextjs -G nextjs
 
-# NOTE: add `COPY --from=builder /app/public ./public` here if the app gains a public/ dir
-COPY --from=builder --chown=nextjs:nextjs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nextjs /app/.next/static ./.next/static
+# NOTE: add `/out/public` to the /out assembly above if the app gains a public/ dir
+COPY --from=builder --chown=nextjs:nextjs /out ./
 
 USER nextjs
 EXPOSE 3000
