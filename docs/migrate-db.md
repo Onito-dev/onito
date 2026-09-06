@@ -99,7 +99,7 @@ To wipe a non-empty target first: `TRUNCATE_TARGET=1 node scripts/migrate-db.mjs
 Edit the stack `.env` next to `docker-compose.yaml`:
 
 ```sh
-DATABASE_URL=postgres://USER:PASS@<pg-name>:5432/onito
+DATABASE_URL="postgres://USER:PASS@<pg-name>:5432/onito"
 ```
 
 `<pg-name>` is the internal Coolify-network hostname — prefer it over a

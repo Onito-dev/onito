@@ -33,21 +33,20 @@ npm run typecheck:backend   # backend type check
 npm run build:backend       # nest build
 ```
 
-## Local PostgreSQL without Docker
+## Database configuration
 
-No Docker? The repo ships `embedded-postgres` (devDependency) with the
-PostgreSQL binaries, so you can run a local server without installing anything:
+The PostgreSQL address lives **only in environment variables** — there is no
+database bundled with the repo. Set `DATABASE_URL` in the env file for your
+environment:
 
-```bash
-npm run db:local:start   # boots PostgreSQL on 127.0.0.1:15432 (UTF-8), creates the `onito` db
-npm run db:local:stop    # stops it again
-```
+| Environment | Env file | Template |
+|---|---|---|
+| Local backend dev | `apps/backend/.env` | `apps/backend/.env.example` |
+| Docker/Coolify stack | `.env` next to `docker-compose.yaml` | `.env.docker.example` |
 
-The data lives in `.local-pgdata/` (gitignored) and survives restarts. The
-backend's `apps/backend/.env` already points at
-`postgresql://onito:onito@localhost:15432/onito`, so after starting it you can
-run the usual `npm run db:migrate -- onito_init`, `npm run db:seed`, and
-`npm run db:seed:demo`.
+Copy the template, fill in `DATABASE_URL` (and the JWT/cookie secrets), and
+run `npx prisma migrate deploy` once against that database before starting
+the backend.
 
 > Requires **Node.js ≥ 20.9** (Node 22 LTS recommended). The repo uses npm
 > workspaces, so run `npm install` from the root.
