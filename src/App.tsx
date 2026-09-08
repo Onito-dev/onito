@@ -20,6 +20,7 @@ import {
   ClipboardList,
   ShoppingBag,
   Dices,
+  PackageX,
   User as UserIcon
 } from 'lucide-react';
 
@@ -38,12 +39,6 @@ import {
   InstallmentPlanConfig
 } from './types';
 
-import {
-  mockGames as mockBoardGames,
-  mockCampaigns,
-  mockVendors,
-  mockInitialOrders as mockOrders,
-} from './data/mockData';
 import { useAuth } from './context/AuthContext';
 
 import {
@@ -102,11 +97,13 @@ const CART_STORAGE_KEY = 'onito-storefront-cart-v1';
 export default function App({ route = { view: 'home' } }: AppProps) {
   const router = useRouter();
 
-  // App-wide data
-  const [campaigns, setCampaigns] = useState<KickstarterCampaign[]>(mockCampaigns);
-  const [games, setGames] = useState<BoardGame[]>(mockBoardGames);
-  const [vendors, setVendors] = useState<Vendor[]>(mockVendors);
-  const [orders, setOrders] = useState<Order[]>(mockOrders);
+  // App-wide data (initialized empty - fetched from database)
+  const [campaigns, setCampaigns] = useState<KickstarterCampaign[]>([]);
+  const [games, setGames] = useState<BoardGame[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [dbError, setDbError] = useState<boolean>(false);
   const { user: authUser, tokens, isAuthenticated, logout } = useAuth();
   const defaultGuest: User = {
     id: 'guest',
@@ -182,9 +179,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [campaignFilter, setCampaignFilter] = useState<'all' | 'active' | 'ending' | 'funded'>('all');
   const [sortBy, setSortBy] = useState<'bgg' | 'priceAsc' | 'priceDesc' | 'newest'>('bgg');
 
-  // Load from API on mount (with graceful fallback to mock data)
+  // Load from API on mount
   useEffect(() => {
     async function loadData() {
+      setIsLoading(true);
       try {
         const [cRes, gRes, vRes, oRes] = await Promise.allSettled([
           fetch('/api/campaigns').then(r => r.json()),
@@ -195,12 +193,45 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           }).then(r => r.json())
         ]);
 
-        if (cRes.status === 'fulfilled' && cRes.value.success) setCampaigns(cRes.value.data);
-        if (gRes.status === 'fulfilled' && gRes.value.success) setGames(gRes.value.data);
-        if (vRes.status === 'fulfilled' && vRes.value.success) setVendors(vRes.value.data);
-        if (oRes.status === 'fulfilled' && oRes.value.success) setOrders(oRes.value.data);
+        let hasDbError = false;
+
+        if (cRes.status === 'fulfilled' && cRes.value?.success) {
+          setCampaigns(cRes.value.data || []);
+        } else {
+          setCampaigns([]);
+          hasDbError = true;
+        }
+
+        if (gRes.status === 'fulfilled' && gRes.value?.success) {
+          setGames(gRes.value.data || []);
+        } else {
+          setGames([]);
+          hasDbError = true;
+        }
+
+        if (vRes.status === 'fulfilled' && vRes.value?.success) {
+          setVendors(vRes.value.data || []);
+        } else {
+          setVendors([]);
+          hasDbError = true;
+        }
+
+        if (oRes.status === 'fulfilled' && oRes.value?.success) {
+          setOrders(oRes.value.data || []);
+        } else {
+          setOrders([]);
+        }
+
+        setDbError(hasDbError);
       } catch (e) {
-        console.log('Using local mock state fallback', e);
+        console.error('Error loading data from database', e);
+        setCampaigns([]);
+        setGames([]);
+        setVendors([]);
+        setOrders([]);
+        setDbError(true);
+      } finally {
+        setIsLoading(false);
       }
     }
     loadData();
@@ -628,14 +659,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
       const existingDetails = o.cardToCardDetails;
       const firstItem = o.items[0];
-      const fallbackVendor = mockVendors.find(vendor => vendor.id === firstItem?.vendorId) || mockVendors[0];
+      const fallbackVendor = vendors.find(vendor => vendor.id === firstItem?.vendorId);
       const updatedCardToCardDetails = {
-        vendorId: existingDetails?.vendorId || firstItem?.vendorId || fallbackVendor.id,
-        vendorName: existingDetails?.vendorName || firstItem?.vendorName || fallbackVendor.nameFa,
-        bankName: existingDetails?.bankName || fallbackVendor.bankCardInfo.bankName,
-        cardNumber: existingDetails?.cardNumber || fallbackVendor.bankCardInfo.cardNumber,
-        shebaNumber: existingDetails?.shebaNumber || fallbackVendor.bankCardInfo.shebaNumber,
-        accountHolder: existingDetails?.accountHolder || fallbackVendor.bankCardInfo.accountHolderName,
+        vendorId: existingDetails?.vendorId || firstItem?.vendorId || fallbackVendor?.id || '',
+        vendorName: existingDetails?.vendorName || firstItem?.vendorName || fallbackVendor?.nameFa || 'فروشگاه',
+        bankName: existingDetails?.bankName || fallbackVendor?.bankCardInfo?.bankName || 'بانک',
+        cardNumber: existingDetails?.cardNumber || fallbackVendor?.bankCardInfo?.cardNumber || '',
+        shebaNumber: existingDetails?.shebaNumber || fallbackVendor?.bankCardInfo?.shebaNumber || '',
+        accountHolder: existingDetails?.accountHolder || fallbackVendor?.bankCardInfo?.accountHolderName || '',
         ...existingDetails,
         receiptImageUrl: receiptData.receiptImageUrl
       };
@@ -716,7 +747,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     });
   }, [campaigns, campaignFilter]);
 
-  const heroCampaign = campaigns[0] || mockCampaigns[0];
+  const heroCampaign = campaigns[0] || null;
 
   return (
     <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-gray-100 font-sans selection:bg-lime-500 selection:text-black flex flex-col justify-between">
@@ -748,6 +779,24 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       {/* Main Content Area */}
       <main className="w-full min-w-0 overflow-x-clip flex-1 pb-20 lg:pb-0">
 
+        {/* Database Connection Error Notice */}
+        {dbError && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+            <div className="bg-rose-950/40 border border-rose-500/30 text-rose-300 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 shrink-0 text-rose-400" />
+                <span>خطا در برقراری ارتباط با پایگاه داده — داده‌ای یافت نشد.</span>
+              </div>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/30 rounded-xl text-xs font-bold transition-all shrink-0"
+              >
+                تلاش مجدد
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* VIEW 1: Checkout Process */}
         {isCheckingOut ? (
           <CheckoutView
@@ -760,38 +809,104 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           />
         ) : selectedCampaignId ? (
           /* VIEW 2: Single Kickstarter Campaign View */
-          <CampaignDetailView
-            campaign={campaigns.find(c => c.id === selectedCampaignId) || campaigns[0]}
-            onBack={() => router.push('/kickstarter')}
-            onPreorder={handlePreorderProduct}
-            onPledgeTier={handlePledgeCampaign}
-            onSelectPledgeTier={handlePledgeCampaign}
-            onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
-            onViewVendor={handleSelectVendor}
-            onViewGame={handleSelectGame}
-          />
+          (() => {
+            const camp = campaigns.find(c => c.id === selectedCampaignId || c.slug === selectedCampaignId);
+            if (!camp) {
+              return (
+                <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
+                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
+                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-gray-400">
+                    {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'کمپین مورد نظر یافت نشد.'}
+                  </p>
+                  <button
+                    onClick={() => router.push('/kickstarter')}
+                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                  >
+                    بازگشت به پیش‌خریدها
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <CampaignDetailView
+                campaign={camp}
+                onBack={() => router.push('/kickstarter')}
+                onPreorder={handlePreorderProduct}
+                onPledgeTier={handlePledgeCampaign}
+                onSelectPledgeTier={handlePledgeCampaign}
+                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
+                onViewVendor={handleSelectVendor}
+                onViewGame={handleSelectGame}
+              />
+            );
+          })()
         ) : selectedGameId ? (
           /* VIEW 3: Single Board Game Specs View */
-          <GameDetailView
-            game={games.find(g => g.id === selectedGameId) || games[0]}
-            onBack={() => router.push('/shop')}
-            onAddToCart={handleAddGameToCart}
-            onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
-            onViewVendor={handleSelectVendor}
-            onViewCampaign={handleSelectCampaign}
-          />
+          (() => {
+            const gm = games.find(g => g.id === selectedGameId || g.slug === selectedGameId);
+            if (!gm) {
+              return (
+                <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
+                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
+                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-gray-400">
+                    {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'بازی مورد نظر یافت نشد.'}
+                  </p>
+                  <button
+                    onClick={() => router.push('/shop')}
+                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                  >
+                    بازگشت به فروشگاه
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <GameDetailView
+                game={gm}
+                onBack={() => router.push('/shop')}
+                onAddToCart={handleAddGameToCart}
+                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
+                onViewVendor={handleSelectVendor}
+                onViewCampaign={handleSelectCampaign}
+              />
+            );
+          })()
         ) : selectedVendorId ? (
           /* VIEW 4: Publisher / Vendor Profile View */
-          <VendorDetailView
-            vendor={vendors.find(v => v.id === selectedVendorId) || vendors[0]}
-            games={games.filter(g => g.vendorId === selectedVendorId)}
-            campaigns={campaigns.filter(c => c.vendorId === selectedVendorId)}
-            onBack={() => router.push('/vendors')}
-            onSelectGame={handleSelectGame}
-            onSelectCampaign={handleSelectCampaign}
-            onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
-            onAddToCart={handleAddGameToCart}
-          />
+          (() => {
+            const ven = vendors.find(v => v.id === selectedVendorId || v.slug === selectedVendorId);
+            if (!ven) {
+              return (
+                <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
+                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
+                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-gray-400">
+                    {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'ناشر مورد نظر یافت نشد.'}
+                  </p>
+                  <button
+                    onClick={() => router.push('/vendors')}
+                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                  >
+                    بازگشت به ناشران
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <VendorDetailView
+                vendor={ven}
+                games={games.filter(g => g.vendorId === selectedVendorId)}
+                campaigns={campaigns.filter(c => c.vendorId === selectedVendorId)}
+                onBack={() => router.push('/vendors')}
+                onSelectGame={handleSelectGame}
+                onSelectCampaign={handleSelectCampaign}
+                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
+                onAddToCart={handleAddGameToCart}
+              />
+            );
+          })()
         ) : activeTab === 'profile' ? (
           /* VIEW 5: Sign-in (guest) OR Comprehensive User Profile Dashboard (authenticated) */
           isAuthenticated ? (
@@ -853,41 +968,53 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-w-0">
-              {vendors.map((ven) => (
-                <div
-                  key={ven.id}
-                  onClick={() => handleSelectVendor(ven.id)}
-                  className="min-w-0 bg-[var(--cs-surface)] border border-white/5 hover:border-lime-500/40 rounded-3xl p-6 transition-all cursor-pointer group space-y-4 shadow-xl"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[var(--cs-surface-raised)] border border-white/10 shrink-0">
-                      <img src={ven.logo} alt={ven.nameFa} className="w-full h-full object-cover" />
+            {vendors.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-w-0">
+                {vendors.map((ven) => (
+                  <div
+                    key={ven.id}
+                    onClick={() => handleSelectVendor(ven.id)}
+                    className="min-w-0 bg-[var(--cs-surface)] border border-white/5 hover:border-lime-500/40 rounded-3xl p-6 transition-all cursor-pointer group space-y-4 shadow-xl"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[var(--cs-surface-raised)] border border-white/10 shrink-0">
+                        <img src={ven.logo} alt={ven.nameFa} className="w-full h-full object-cover" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-base text-white group-hover:text-lime-400 transition-colors">
+                          {ven.nameFa}
+                        </h3>
+                        <p className="text-xs text-gray-400 font-mono">{ven.nameEn}</p>
+                        <span className="text-[11px] text-lime-400 block mt-1">
+                          شهر {ven.city} • امتیاز {ven.rating.toFixed(1)} / ۵
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-bold text-base text-white group-hover:text-lime-400 transition-colors">
-                        {ven.nameFa}
-                      </h3>
-                      <p className="text-xs text-gray-400 font-mono">{ven.nameEn}</p>
-                      <span className="text-[11px] text-lime-400 block mt-1">
-                        شهر {ven.city} • امتیاز {ven.rating.toFixed(1)} / ۵
+
+                    <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                      {ven.descriptionFa}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/5 text-xs text-gray-400">
+                      <span>شماره کارت رسمی: <strong className="text-lime-400 font-mono">{ven.bankCardInfo.cardNumber}</strong></span>
+                      <span className="text-lime-400 font-bold group-hover:-translate-x-1 transition-transform">
+                        مشاهده بازی‌ها ←
                       </span>
                     </div>
                   </div>
-
-                  <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
-                    {ven.descriptionFa}
-                  </p>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/5 text-xs text-gray-400">
-                    <span>شماره کارت رسمی: <strong className="text-lime-400 font-mono">{ven.bankCardInfo.cardNumber}</strong></span>
-                    <span className="text-lime-400 font-bold group-hover:-translate-x-1 transition-transform">
-                      مشاهده بازی‌ها ←
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8 my-4">
+                <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
+                <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
+                <p className="text-xs text-gray-400 mt-2">
+                  {dbError
+                    ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
+                    : 'در حال حاضر هیچ ناشری در سیستم ثبت نشده است.'}
+                </p>
+              </div>
+            )}
           </div>
         ) : activeTab === 'games' ? (
           /* VIEW 8: Board Games Store Catalog (Only In-Stock Games) */
@@ -966,17 +1093,29 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             </div>
 
             {/* Games Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
-              {filteredGames.map((game) => (
-                <GameCard
-                  key={game.id}
-                  game={game}
-                  onSelect={handleSelectGame}
-                  onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
-                  onAddToCart={(g) => handleAddGameToCart(g)}
-                />
-              ))}
-            </div>
+            {filteredGames.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
+                {filteredGames.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    onSelect={handleSelectGame}
+                    onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
+                    onAddToCart={(g) => handleAddGameToCart(g)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8 my-4">
+                <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
+                <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
+                <p className="text-xs text-gray-400 mt-2">
+                  {dbError
+                    ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
+                    : 'در حال حاضر هیچ محصولی در فروشگاه موجود نیست.'}
+                </p>
+              </div>
+            )}
 
           </div>
         ) : activeTab === 'music' ? (
@@ -985,11 +1124,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         ) : activeTab === 'kickstarter' ? (
           /* VIEW 10: Dedicated Kickstarter Campaigns Page */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 animate-in fade-in py-6">
-            <KickstarterHero
-              campaign={heroCampaign}
-              onViewCampaign={handleSelectCampaign}
-              onQuickPledge={(c) => handlePledgeCampaign(c, c.tiers[0])}
-            />
+            {heroCampaign && (
+              <KickstarterHero
+                campaign={heroCampaign}
+                onViewCampaign={handleSelectCampaign}
+                onQuickPledge={(c) => handlePledgeCampaign(c, c.tiers[0])}
+              />
+            )}
 
             <div className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1042,13 +1183,25 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
               {/* Kickstarter Cards — one compact card per row */}
               <div className="grid grid-cols-1 gap-3 sm:gap-4">
-                {filteredCampaigns.map((camp) => (
-                  <KickstarterCard
-                    key={camp.id}
-                    campaign={camp}
-                    onSelect={handleSelectCampaign}
-                  />
-                ))}
+                {filteredCampaigns.length > 0 ? (
+                  filteredCampaigns.map((camp) => (
+                    <KickstarterCard
+                      key={camp.id}
+                      campaign={camp}
+                      onSelect={handleSelectCampaign}
+                    />
+                  ))
+                ) : (
+                  <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8">
+                    <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
+                    <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
+                    <p className="text-xs text-gray-400 mt-2">
+                      {dbError
+                        ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
+                        : 'در حال حاضر هیچ کمپین فعالی ثبت نشده است.'}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1065,13 +1218,15 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             />
 
             {/* Featured Hero Campaign */}
-            <div className="pt-6 border-t border-white/5">
-              <KickstarterHero
-                campaign={heroCampaign}
-                onViewCampaign={handleSelectCampaign}
-                onQuickPledge={(c) => handlePledgeCampaign(c, c.tiers[0])}
-              />
-            </div>
+            {heroCampaign && (
+              <div className="pt-6 border-t border-white/5">
+                <KickstarterHero
+                  campaign={heroCampaign}
+                  onViewCampaign={handleSelectCampaign}
+                  onQuickPledge={(c) => handlePledgeCampaign(c, c.tiers[0])}
+                />
+              </div>
+            )}
 
             {/* In-Stock Store Highlights */}
             <div className="pt-6 border-t border-white/5 space-y-6">
@@ -1086,25 +1241,39 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   </p>
                 </div>
 
-                <button
-                  onClick={() => handleNavClick('games')}
-                  className="text-xs text-lime-400 font-bold hover:underline"
-                >
-                  مشاهده تمام {games.length} بازی ←
-                </button>
+                {games.length > 0 && (
+                  <button
+                    onClick={() => handleNavClick('games')}
+                    className="text-xs text-lime-400 font-bold hover:underline"
+                  >
+                    مشاهده تمام {games.length} بازی ←
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
-                {games.slice(0, 4).map((game) => (
-                  <GameCard
-                    key={game.id}
-                    game={game}
-                    onSelect={handleSelectGame}
-                    onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
-                    onAddToCart={(g) => handleAddGameToCart(g)}
-                  />
-                ))}
-              </div>
+              {games.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
+                  {games.slice(0, 4).map((game) => (
+                    <GameCard
+                      key={game.id}
+                      game={game}
+                      onSelect={handleSelectGame}
+                      onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
+                      onAddToCart={(g) => handleAddGameToCart(g)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-6">
+                  <PackageX className="w-10 h-10 text-gray-500 mx-auto mb-2" />
+                  <h3 className="text-base font-bold text-gray-200">داده‌ای یافت نشد</h3>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {dbError
+                      ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس را بررسی کنید.'
+                      : 'در حال حاضر هیچ محصولی موجود نیست.'}
+                  </p>
+                </div>
+              )}
             </div>
 
           </div>

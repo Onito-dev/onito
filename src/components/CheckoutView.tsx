@@ -21,7 +21,6 @@ import {
   Vendor
 } from '../types';
 import { formatNumberFa, formatToman, calculateInstallmentBreakdown } from '../lib/utils';
-import { mockCampaigns, mockGames, mockVendors } from '../data/mockData';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useAuth } from '../context/AuthContext';
 
@@ -140,9 +139,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     // Prefer the plan config chosen on the product page (it travels with the
     // cart item and already matches the backend plan id).
     if (item.installmentPlan) return [item.installmentPlan];
-    const game = mockGames.find(candidate => candidate.id === item.gameId);
-    const campaign = mockCampaigns.find(candidate => candidate.id === item.campaignId);
-    return game?.installmentPlans || campaign?.installmentPlans || fallbackInstallmentPlans;
+    return fallbackInstallmentPlans;
   }, []);
 
   const getPlanForItem = useCallback((item: CartItem): InstallmentPlanConfig => {
@@ -246,8 +243,29 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       fullAddress: 'آدرس تحویل ثبت نشده است',
       postalCode: ''
     };
-  const primaryVendorId = items[0]?.vendorId || 'ven_mastophil';
-  const vendor: Vendor = mockVendors.find(candidate => candidate.id === primaryVendorId) || mockVendors[0];
+  const primaryVendorId = items[0]?.vendorId || '';
+  const vendorName = items[0]?.vendorName || 'فروشگاه';
+  const vendor: Vendor = {
+    id: primaryVendorId,
+    slug: primaryVendorId,
+    nameFa: vendorName,
+    nameEn: 'Store',
+    logo: '',
+    banner: '',
+    descriptionFa: '',
+    city: 'تهران',
+    verified: true,
+    rating: 5,
+    gamesCount: 0,
+    campaignsCount: 0,
+    foundedYear: 1400,
+    bankCardInfo: {
+      bankName: 'بانک',
+      cardNumber: '----',
+      shebaNumber: '----',
+      accountHolderName: vendorName
+    }
+  };
 
   const handleCopyCard = () => {
     navigator.clipboard?.writeText(vendor.bankCardInfo.cardNumber.replace(/-/g, ''));

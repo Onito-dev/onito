@@ -17,7 +17,6 @@ import {
   Smartphone
 } from 'lucide-react';
 import { Order, User, InstallmentStage } from '../types';
-import { mockVendors } from '../data/mockData';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 
@@ -47,7 +46,15 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
 
   // Identify the vendor for this order
   const firstItem = order.items[0];
-  const vendor = mockVendors.find(v => v.id === firstItem?.vendorId) || mockVendors[0];
+  const vendor = {
+    nameFa: order.cardToCardDetails?.vendorName || firstItem?.vendorName || 'فروشگاه',
+    bankCardInfo: {
+      bankName: order.cardToCardDetails?.bankName || 'بانک',
+      cardNumber: order.cardToCardDetails?.cardNumber || '----',
+      shebaNumber: order.cardToCardDetails?.shebaNumber || '----',
+      accountHolderName: order.cardToCardDetails?.accountHolder || firstItem?.vendorName || 'فروشگاه',
+    }
+  };
 
   // Normalize installment stages
   const stages: InstallmentStage[] = order.installmentStages && order.installmentStages.length > 0
