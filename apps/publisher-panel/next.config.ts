@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@onito/shared-types", "@onito/api-client"],
   // Docker builds set NEXT_OUTPUT=standalone to emit .next/standalone
   // (self-contained server.js); local dev/build stays unchanged.
+  // (The backend proxy lives in src/app/backend-api/[...path]/route.ts so its
+  // target stays a RUNTIME env var — standalone rewrites would freeze it.)
   ...(process.env.NEXT_OUTPUT === "standalone"
     ? { output: "standalone" as const }
     : {}),

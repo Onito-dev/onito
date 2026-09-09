@@ -35,6 +35,9 @@ ENV NODE_ENV=production
 ENV PORT=3002
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
+# Runtime (not build-time) address of the backend for the /backend-api proxy
+# rewrite. Defaults to the docker-compose service name; override per env.
+ENV BACKEND_INTERNAL_URL=http://backend:4000
 RUN addgroup -S nextjs && adduser -S nextjs -G nextjs
 COPY --from=build --chown=nextjs:nextjs /out ./
 USER nextjs

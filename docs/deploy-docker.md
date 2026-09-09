@@ -79,10 +79,16 @@ docker compose exec backend npx prisma migrate deploy   # if schema changed
 
 ## Notes
 
-- `NEXT_PUBLIC_API_URL` (defaults to `https://api.onito.ir/api`) is **baked
-  into the client bundles at build time** — change it via
-  `STOREFRONT_NEXT_PUBLIC_API_URL` / `PANELS_NEXT_PUBLIC_API_URL` in `.env`
-  and rebuild if your API domain differs.
+- **Admin & publisher panels call the API same-origin**: the browser hits
+  `/backend-api/*` on the panel's own domain, and the panel's Next.js server
+  proxies it to `BACKEND_INTERNAL_URL` (default `http://backend:4000`) at
+  **runtime**. No `NEXT_PUBLIC_API_URL` build arg is needed for the panels,
+  no CORS is involved, and the panels keep working even if `api.onito.ir` is
+  unreachable — only the backend container must be up.
+- The storefront's `NEXT_PUBLIC_API_URL` (defaults to `https://api.onito.ir/api`)
+  is still baked into its client bundle at build time — change it via
+  `STOREFRONT_NEXT_PUBLIC_API_URL` in `.env` and rebuild if your API domain
+  differs.
 - The storefront's server-side `/api/*` proxies talk to the backend over the
   internal docker network (`BACKEND_URL=http://backend:4000`) — no public
   exposure needed for those calls.

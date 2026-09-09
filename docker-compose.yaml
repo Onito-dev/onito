@@ -72,6 +72,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
+      # Runtime address of the backend for the /backend-api proxy rewrite
+      BACKEND_INTERNAL_URL: 'http://backend:4000'
     ports:
       - '3001:3001'
     networks:
@@ -98,6 +100,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3002
+      # Runtime address of the backend for the /backend-api proxy rewrite
+      BACKEND_INTERNAL_URL: 'http://backend:4000'
     ports:
       - '3002:3002'
     networks:

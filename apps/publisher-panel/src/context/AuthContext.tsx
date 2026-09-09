@@ -13,8 +13,11 @@ import { useRouter } from "next/navigation";
 import { createClient, type ApiClient } from "@onito/api-client";
 
 const STORAGE_KEY = "onito_publisher_auth_v1";
+// Default: same-origin proxy path (Next.js rewrites /backend-api/* to the
+// backend at runtime — see next.config.ts). An explicit NEXT_PUBLIC_API_URL
+// still overrides it, but no build-time value is required anymore.
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
+  process.env.NEXT_PUBLIC_API_URL ?? "/backend-api";
 
 export interface PublisherMe {
   user: { id: string; displayName?: string | null; phone?: string | null };
