@@ -39,6 +39,8 @@ COPY --from=build --chown=nestjs:nestjs /app/apps/backend/dist ./apps/backend/di
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/package.json ./apps/backend/package.json
 COPY --from=build --chown=nestjs:nestjs /app/packages ./packages
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/prisma ./apps/backend/prisma
+# Helper imported by prisma/seed.ts so the seed runs inside this image.
+COPY --from=build --chown=nestjs:nestjs /app/apps/backend/src/auth/crypto.util.ts ./apps/backend/src/auth/crypto.util.ts
 WORKDIR /app/apps/backend
 USER nestjs
 EXPOSE 4000
