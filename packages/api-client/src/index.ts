@@ -22,6 +22,7 @@ import type {
   Settlement,
   Shipment,
   ShippingMethod,
+  SystemHealth,
   UpdateCampaignBody,
   UpdateCouponBody,
   UpdateShipmentBody,
@@ -295,6 +296,14 @@ export function createClient(options: ClientOptions) {
 
     reports: {
       dashboard: () => request<DashboardStats>("/v1/reports/dashboard"),
+    },
+
+    health: {
+      /** Public liveness probe. */
+      basic: () => request<{ status: string; version: string; timestamp: string }>("/health"),
+      /** Authenticated deep check: live DB ping, version, uptime. */
+      system: () =>
+        request<SystemHealth>("/health/system"),
     },
 
     notifications: {

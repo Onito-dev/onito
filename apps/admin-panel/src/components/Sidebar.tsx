@@ -15,6 +15,7 @@ import {
   Ticket,
   Truck,
   Bell,
+  Settings,
   LogOut,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -32,6 +33,7 @@ const NAV_ITEMS = [
   { href: "/notifications", label: "اعلان‌ها", icon: Bell },
   { href: "/customers", label: "مشتریان", icon: Users },
   { href: "/publishers", label: "ناشران", icon: Store },
+  { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
 export default function Sidebar() {

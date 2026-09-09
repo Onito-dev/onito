@@ -867,6 +867,23 @@ export const dashboardStatsSchema = z.object({
 });
 export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
 
+// ─── System health ─────────────────────────────────────────────────────
+
+export const systemHealthSchema = z.object({
+  status: z.enum(["ok", "degraded"]),
+  service: z.string(),
+  version: z.string(),
+  nodeVersion: z.string(),
+  uptimeSeconds: z.number().nonnegative(),
+  timestamp: z.string(),
+  database: z.object({
+    status: z.enum(["ok", "unreachable"]),
+    latencyMs: z.number().nonnegative(),
+    error: z.string().nullable(),
+  }),
+});
+export type SystemHealth = z.infer<typeof systemHealthSchema>;
+
 // ─── Pagination ─────────────────────────────────────────────────────────
 
 export const paginationQuerySchema = z.object({
