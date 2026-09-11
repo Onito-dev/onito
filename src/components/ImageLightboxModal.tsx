@@ -118,7 +118,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
           {zoomLevel !== 1 && (
             <button
               onClick={handleResetZoom}
-              className="p-2 rounded-xl bg-lime-500/20 hover:bg-lime-500/30 text-lime-400 border border-lime-500/30 transition-colors text-xs font-bold"
+              className="p-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 text-violet-600 dark:text-violet-400 border border-violet-500/30 transition-colors text-xs font-bold"
               title="اندازه اصلی (0)"
             >
               <RotateCcw className="w-4 h-4" />
@@ -161,7 +161,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               e.stopPropagation();
               handlePrev();
             }}
-            className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 p-3 sm:p-4 rounded-2xl bg-black/60 hover:bg-lime-500 hover:text-black text-[var(--cs-white)] border border-white/10 transition-all shadow-2xl z-10 group"
+            className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 p-3 sm:p-4 rounded-2xl bg-black/60 hover:bg-violet-600 hover:text-black text-[var(--cs-white)] border border-white/10 transition-all shadow-2xl z-10 group"
             title="تصویر قبلی"
           >
             <ChevronRight className="w-6 h-6 group-hover:scale-110 transition-transform" />
@@ -172,7 +172,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               e.stopPropagation();
               handleNext();
             }}
-            className="absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 p-3 sm:p-4 rounded-2xl bg-black/60 hover:bg-lime-500 hover:text-black text-[var(--cs-white)] border border-white/10 transition-all shadow-2xl z-10 group"
+            className="absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 p-3 sm:p-4 rounded-2xl bg-black/60 hover:bg-violet-600 hover:text-black text-[var(--cs-white)] border border-white/10 transition-all shadow-2xl z-10 group"
             title="تصویر بعدی"
           >
             <ChevronLeft className="w-6 h-6 group-hover:scale-110 transition-transform" />
@@ -195,7 +195,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
               }}
               className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition-all bg-black/50 ${
                 idx === currentIndex
-                  ? 'border-lime-500 scale-105 shadow-lg shadow-lime-500/30'
+                  ? 'border-violet-500 scale-105 shadow-lg shadow-violet-500/30'
                   : 'border-white/20 opacity-60 hover:opacity-100'
               }`}
             >

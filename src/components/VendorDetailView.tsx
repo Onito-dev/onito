@@ -61,21 +61,21 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
       <button
         id="vendor-back-btn"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-400 hover:text-green-400 transition-colors bg-slate-900/60 px-3 py-1.5 rounded-xl border border-slate-800"
+        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)] shadow-xs"
       >
         <ChevronRight className="w-4 h-4" />
         <span>بازگشت به لیست ناشران</span>
       </button>
 
       {/* Vendor Profile Header Banner */}
-      <div className="relative rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl">
+      <div className="relative rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-xl">
         <div className="h-48 sm:h-64 relative">
           <img
             src={vendor.banner}
             alt={vendor.nameFa}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-transparent" />
         </div>
 
         {/* Profile Info Overlay */}
@@ -83,28 +83,28 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
 
             <div className="flex flex-wrap items-end gap-4 min-w-0">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-slate-900 border-4 border-slate-950 shadow-2xl shrink-0">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[var(--cs-surface)] border-4 border-[var(--cs-surface)] shadow-2xl shrink-0">
                 <img src={vendor.logo} alt={vendor.nameFa} className="w-full h-full object-cover" />
               </div>
 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-black text-white">{vendor.nameFa}</h1>
+                  <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">{vendor.nameFa}</h1>
                   {vendor.verified && (
-                    <span className="bg-emerald-500/20 text-emerald-400 p-1 rounded-full border border-emerald-500/30" title="ناشر تایید شده">
+                    <span className="bg-purple-500/15 text-purple-700 dark:text-purple-300 p-1 rounded-full border border-purple-500/30" title="ناشر تایید شده">
                       <ShieldCheck className="w-4 h-4" />
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-400 font-mono mt-0.5">{vendor.nameEn}</p>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-2">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-green-400" />
+                <p className="text-xs text-[var(--cs-text-muted)] font-mono mt-0.5">{vendor.nameEn}</p>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--cs-text-secondary)] mt-2">
+                  <span className="flex items-center gap-1 font-medium">
+                    <MapPin className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                     {vendor.city} (تاسیس {vendor.foundedYear})
                   </span>
                   <span>•</span>
-                  <span className="flex items-center gap-1">
-                    <Star className="w-3.5 h-3.5 text-green-400 fill-green-400" />
+                  <span className="flex items-center gap-1 font-medium">
+                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                     رضایت: {vendor.rating.toFixed(1)} / ۵
                   </span>
                 </div>
@@ -118,14 +118,14 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
                   href={vendor.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="p-2.5 bg-slate-800/80 hover:bg-slate-700 rounded-xl text-slate-300 hover:text-white transition-colors"
+                  className="p-2.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] rounded-xl text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 border border-[var(--cs-border-subtle)] transition-colors"
                   title="وبسایت رسمی"
                 >
                   <Globe className="w-4 h-4" />
                 </a>
               )}
               {vendor.telegram && (
-                <span className="px-3 py-1.5 bg-sky-500/10 text-sky-400 text-xs font-bold rounded-xl border border-sky-500/20 flex items-center gap-1">
+                <span className="px-3 py-1.5 bg-purple-500/10 text-purple-700 dark:text-purple-300 text-xs font-bold rounded-xl border border-purple-500/20 flex items-center gap-1 font-mono">
                   <Send className="w-3.5 h-3.5" />
                   {vendor.telegram}
                 </span>
@@ -134,54 +134,54 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
 
           </div>
 
-          <p className="text-xs sm:text-sm text-slate-300 max-w-4xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--cs-text-secondary)] max-w-4xl leading-relaxed">
             {vendor.descriptionFa}
           </p>
 
           {/* Official Bank Account Transparency Box */}
-          <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800/80 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-green-400">
-              <CreditCard className="w-4 h-4" />
+          <div className="bg-[var(--cs-surface-raised)] p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-purple-700 dark:text-purple-300">
+              <CreditCard className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span>اطلاعات حساب بانکی رسمی جهت واریز و کارت به کارت مستقیم:</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
+              <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-slate-400 block">نام بانک و صاحب حساب:</span>
-                  <strong className="text-white font-bold">{vendor.bankCardInfo.bankName} - {vendor.bankCardInfo.accountHolderName}</strong>
+                  <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">نام بانک و صاحب حساب:</span>
+                  <strong className="text-[var(--cs-text)] font-bold">{vendor.bankCardInfo.bankName} - {vendor.bankCardInfo.accountHolderName}</strong>
                 </div>
               </div>
 
-              <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
+              <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-slate-400 block">شماره کارت بانکی:</span>
-                  <strong className="text-green-400 font-mono text-sm font-bold dir-ltr block text-right">
+                  <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره کارت بانکی:</span>
+                  <strong className="text-purple-700 dark:text-purple-400 font-mono text-sm font-bold dir-ltr block text-right">
                     {vendor.bankCardInfo.cardNumber}
                   </strong>
                 </div>
                 <button
                   onClick={handleCopyCard}
-                  className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors"
                   title="کپی شماره کارت"
                 >
-                  {copiedCard ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedCard ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
 
-              <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex items-center justify-between">
+              <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-slate-400 block">شماره شبا (IBAN):</span>
-                  <strong className="text-slate-300 font-mono text-[11px] dir-ltr block text-right">
+                  <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره شبا (IBAN):</span>
+                  <strong className="text-[var(--cs-text-secondary)] font-mono text-[11px] dir-ltr block text-right">
                     {vendor.bankCardInfo.shebaNumber}
                   </strong>
                 </div>
                 <button
                   onClick={handleCopySheba}
-                  className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors"
                   title="کپی شماره شبا"
                 >
-                  {copiedSheba ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSheba ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
@@ -194,8 +194,8 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
       {campaigns.length > 0 && (
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <Flame className="w-5 h-5 text-green-500" />
-            <h2 className="text-lg font-bold text-white">کمپین‌های فعال کیک‌استارتر این ناشر</h2>
+            <Flame className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+            <h2 className="text-lg font-bold text-[var(--cs-text)]">کمپین‌های فعال کیک‌استارتر این ناشر</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {campaigns.map((camp) => (
@@ -212,8 +212,8 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
       {/* Published Games Catalog */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <Layers className="w-5 h-5 text-green-400" />
-          <h2 className="text-lg font-bold text-white">بازی‌های منتشر شده و موجود در انبار ({games.length})</h2>
+          <Layers className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+          <h2 className="text-lg font-bold text-[var(--cs-text)]">بازی‌های منتشر شده و موجود در انبار ({games.length})</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {games.map((game) => (

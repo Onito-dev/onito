@@ -97,19 +97,19 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in">
       <div className="max-w-md mx-auto">
         {/* Header Card */}
-        <div className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-72 h-72 bg-lime-500/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-72 h-72 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="relative z-10 space-y-6">
             {/* Logo + Title */}
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-lime-600 to-green-400 text-black flex items-center justify-center font-black text-2xl shadow-xl shadow-lime-950/50">
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 to-purple-500 text-white flex items-center justify-center font-black text-2xl shadow-xl shadow-violet-600/25">
                 <ShieldCheck className="w-7 h-7" />
               </div>
               <div>
-                <h1 className="text-xl font-black text-white">
+                <h1 className="text-xl font-black text-[var(--cs-text)]">
                   {needsRegister ? 'ثبت‌نام در اونیتو' : 'ورود به حساب اونیتو'}
                 </h1>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
                   ورود سریع با کد تایید پیامکی — بدون نیاز به رمز عبور
                 </p>
               </div>
@@ -117,7 +117,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
             {/* Error */}
             {error && (
-              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-bold px-4 py-3 rounded-2xl flex items-center gap-2">
+              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold px-4 py-3 rounded-2xl flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -127,11 +127,11 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
             {step === 'phone' && (
               <form onSubmit={handleRequestCode} className="space-y-4">
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
                     شماره موبایل
                   </label>
                   <div className="relative">
-                    <Smartphone className="w-4 h-4 text-lime-400 absolute right-3.5 top-3.5" />
+                    <Smartphone className="w-4 h-4 text-purple-600 dark:text-purple-400 absolute right-3.5 top-3.5" />
                     <input
                       type="tel"
                       dir="ltr"
@@ -139,10 +139,10 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="09123456789"
-                      className="w-full bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-lime-500 font-mono text-right"
+                      className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 font-mono text-right shadow-xs"
                     />
                   </div>
-                  <p className="text-[11px] text-gray-500 mt-1.5">
+                  <p className="text-[11px] text-[var(--cs-text-muted)] mt-1.5">
                     کد تایید به این شماره پیامک می‌شود
                   </p>
                 </div>
@@ -150,7 +150,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-gradient-to-r from-lime-600 to-green-500 hover:from-lime-500 hover:to-green-400 disabled:opacity-50 text-black font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-lime-950/40 transition-transform active:scale-[0.98]"
+                  className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"
                 >
                   {loading ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -165,10 +165,10 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
             {/* STEP 2: OTP code */}
             {step === 'code' && (
               <form onSubmit={handleVerify} className="space-y-4">
-                <div className="bg-[var(--cs-surface-deep)] border border-lime-500/20 rounded-2xl px-4 py-3 flex items-center justify-between">
+                <div className="bg-[var(--cs-surface-raised)] border border-violet-500/30 rounded-2xl px-4 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-lime-400" />
-                    <span className="text-xs text-gray-300 font-mono" dir="ltr">
+                    <Smartphone className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                    <span className="text-xs text-[var(--cs-text)] font-mono font-bold" dir="ltr">
                       {normalizePhone(phone)}
                     </span>
                   </div>
@@ -179,7 +179,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                       setOtp('');
                       setError(null);
                     }}
-                    className="text-[11px] text-lime-400 hover:text-lime-300 font-bold"
+                    className="text-[11px] text-violet-600 dark:text-violet-400 hover:underline font-bold"
                   >
                     تغییر شماره
                   </button>
@@ -187,28 +187,28 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
                 {needsRegister && (
                   <div>
-                    <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                    <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
                       نام نمایشی (اختیاری)
                     </label>
                     <div className="relative">
-                      <UserIcon className="w-4 h-4 text-lime-400 absolute right-3.5 top-3.5" />
+                      <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute right-3.5 top-3.5" />
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="مثلاً: سارا محمدی"
-                        className="w-full bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-lime-500"
+                        className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 shadow-xs"
                       />
                     </div>
                   </div>
                 )}
 
                 <div>
-                  <label className="text-xs font-bold text-gray-300 block mb-1.5">
+                  <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
                     کد تایید ۶ رقمی
                   </label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-lime-400 absolute right-3.5 top-3.5" />
+                    <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute right-3.5 top-3.5" />
                     <input
                       type="text"
                       dir="ltr"
@@ -217,14 +217,14 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                       value={otp}
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                       placeholder="••••••"
-                      className="w-full bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-lime-500 font-mono text-center tracking-[0.5em]"
+                      className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 font-mono text-center tracking-[0.5em] shadow-xs"
                     />
                   </div>
                 </div>
 
                 {devCode && (
-                  <div className="bg-lime-500/10 border border-lime-500/20 text-lime-300 text-[11px] font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <div className="bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-[11px] font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
                     <span>
                       حالت توسعه: کد به پیامک ارسال نشد — کد نمونه{' '}
                       <span className="font-mono" dir="ltr">{devCode}</span>
@@ -235,7 +235,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                 <button
                   type="submit"
                   disabled={loading || otp.length !== 6}
-                  className="w-full bg-gradient-to-r from-lime-600 to-green-500 hover:from-lime-500 hover:to-green-400 disabled:opacity-50 text-black font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-lime-950/40 transition-transform active:scale-[0.98]"
+                  className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"
                 >
                   {loading ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -251,7 +251,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                   type="button"
                   onClick={handleRequestCode}
                   disabled={countdown > 0 || loading}
-                  className="w-full text-center text-xs font-bold text-gray-400 hover:text-lime-300 disabled:opacity-40 disabled:cursor-not-allowed py-1"
+                  className="w-full text-center text-xs font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-300 disabled:opacity-40 disabled:cursor-not-allowed py-1 transition-colors"
                 >
                   {countdown > 0 ? (
                     <>ارسال مجدد کد تا {countdown} ثانیه دیگر</>
@@ -262,9 +262,9 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
               </form>
             )}
 
-            <div className="border-t border-white/5 pt-4 text-center">
-              <p className="text-[11px] text-gray-500 leading-relaxed">
-                با ورود به حساب، <strong className="text-gray-300">قوانین و حریم خصوصی</strong> اونیتو
+            <div className="border-t border-[var(--cn-200)]/60 dark:border-white/5 pt-4 text-center">
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
+                با ورود به حساب، <strong className="text-[var(--cs-text)]">قوانین و حریم خصوصی</strong> اونیتو
                 را می‌پذیرید. سفارش‌ها، اقساط و کیف پول شما با این شماره ذخیره می‌شود.
               </p>
             </div>

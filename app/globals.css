@@ -71,142 +71,126 @@
 /* ═══ SURFACE PALETTE (light = default / dark) ═══ */
 :root, [data-mode="light"] {
   color-scheme: light;
-  /* Warm cream surfaces — board-game/paper feel, no violet tint */
-  --cs-canvas: #faf8f4; --cs-surface-deep: #f1ede5; --cs-surface: #ffffff;
-  --cs-surface-raised: #ffffff; --cs-surface-high: #f5f1ea; --cs-header: rgba(255,255,255,.95);
-  --cs-text: #2b241b; --cs-text-secondary: #4f463a; --cs-text-muted: #7d7264;
-  --cs-border-subtle: rgba(43,36,27,.07); --cs-border-medium: rgba(43,36,27,.12); --cs-border-strong: rgba(43,36,27,.18);
-  --cs-white: #ffffff; --cs-black: #2b241b;
-  /* Hero image-fade overlay stops — dark scrim (cream veils washed photos
-     out); text on media uses the .on-media utilities */
-  --cs-hero-from: rgb(12 10 19 / .72); --cs-hero-via: rgb(12 10 19 / .24); --cs-hero-side: rgb(12 10 19 / .32);
-  /* Neutral ramp — light mode (same slots, warm-tinted). Text weights
-     (200–600) are darkened enough for AA readability on cream; heavy
-     weights (800–950) stay light for fills/borders. */
-  --cn-50: #f8f5ef; --cn-100: #f0ebe1; --cn-200: #4a4335; --cn-300: #6f6753;
-  --cn-400: #6f6753; --cn-500: #615a4b; --cn-600: #524b3d; --cn-700: #484135;
-  --cn-800: #e4ded2; --cn-900: #ffffff; --cn-950: #f3efe8;
-  /* Shadows — soft, diffuse, warm-tinted for light surfaces */
-  --shadow-sm: 0 1px 2px 0 rgb(43 36 27 / .06), 0 1px 3px 0 rgb(43 36 27 / .08);
-  --shadow-md: 0 2px 4px -1px rgb(43 36 27 / .07), 0 4px 12px -2px rgb(43 36 27 / .1);
-  --shadow-lg: 0 4px 8px -2px rgb(43 36 27 / .08), 0 12px 28px -6px rgb(43 36 27 / .14);
-  --shadow-xl: 0 8px 16px -4px rgb(43 36 27 / .1), 0 24px 48px -12px rgb(43 36 27 / .18);
+  /* Crystal radiant surfaces with subtle purple aura */
+  --cs-canvas: #f8f7fd; --cs-surface-deep: #f1effa; --cs-surface: #ffffff;
+  --cs-surface-raised: #ffffff; --cs-surface-high: #ede8fc; --cs-header: rgba(255,255,255,0.92);
+  /* High contrast readable text tokens (WCAG AAA compliant, never washed-out lilac) */
+  --cs-text: #120c2b; --cs-text-secondary: #352a55; --cs-text-muted: #4e4370;
+  --cs-border-subtle: rgba(124, 58, 237, 0.12); --cs-border-medium: rgba(124, 58, 237, 0.22); --cs-border-strong: rgba(124, 58, 237, 0.38);
+  --cs-white: #ffffff; --cs-black: #120a26;
+  /* Hero image-fade overlay stops */
+  --cs-hero-from: rgba(18, 11, 42, 0.88); --cs-hero-via: rgba(18, 11, 42, 0.45); --cs-hero-side: rgba(18, 11, 42, 0.55);
+  /* Neutral ramp — light mode: 50 is lightest background, 950 is deepest dark text */
+  --cn-50: #faf9fd; --cn-100: #f2eefa; --cn-200: #e3dcf4; --cn-300: #b5a8d4;
+  --cn-400: #584a7e; --cn-500: #433566; --cn-600: #322652; --cn-700: #241940;
+  --cn-800: #190f30; --cn-900: #100822; --cn-950: #080314;
+  /* Shadows — soft, elegant, subtle purple elevation */
+  --shadow-sm: 0 1px 3px 0 rgba(109, 40, 217, 0.06), 0 1px 2px -1px rgba(109, 40, 217, 0.06);
+  --shadow-md: 0 4px 16px -2px rgba(109, 40, 217, 0.1), 0 2px 6px -2px rgba(109, 40, 217, 0.06);
+  --shadow-lg: 0 10px 30px -4px rgba(109, 40, 217, 0.14), 0 4px 12px -4px rgba(109, 40, 217, 0.08);
+  --shadow-xl: 0 20px 40px -6px rgba(109, 40, 217, 0.2);
 }
 [data-mode="dark"] {
   color-scheme: dark;
-  --cs-canvas: #0c0a13; --cs-surface-deep: #12101d; --cs-surface: #14111f;
-  --cs-surface-raised: #1a1728; --cs-surface-high: #201c30; --cs-header: rgba(20,17,31,.95);
-  --cs-text: #f1eefb; --cs-text-secondary: #cec8e5; --cs-text-muted: #968fb3;
-  --cs-border-subtle: rgba(255,255,255,.05); --cs-border-medium: rgba(255,255,255,.10); --cs-border-strong: rgba(255,255,255,.15);
-  --cs-white: #ffffff; --cs-black: #060509;
+  /* Deep obsidian cosmic space surfaces */
+  --cs-canvas: #090614; --cs-surface-deep: #0f0a20; --cs-surface: #140e29;
+  --cs-surface-raised: #1b1338; --cs-surface-high: #241a4a; --cs-header: rgba(20, 14, 41, 0.88);
+  --cs-text: #f7f5ff; --cs-text-secondary: #d3cceb; --cs-text-muted: #a69bc9;
+  --cs-border-subtle: rgba(255, 255, 255, 0.08); --cs-border-medium: rgba(168, 85, 247, 0.25); --cs-border-strong: rgba(168, 85, 247, 0.45);
+  --cs-white: #ffffff; --cs-black: #06040e;
   /* Hero image-fade overlay stops — canvas-tinted */
-  --cs-hero-from: rgb(12 10 19 / .96); --cs-hero-via: rgb(12 10 19 / .62); --cs-hero-side: rgb(12 10 19 / .78);
-  /* Neutral ramp — dark mode (slate/gray utilities read these) */
-  --cn-50: #241f38; --cn-100: #201c30; --cn-200: #cec8e5; --cn-300: #a9a2c9;
-  --cn-400: #968fb3; --cn-500: #837ba5; --cn-600: #6e6791; --cn-700: #504975;
-  --cn-800: #2a2540; --cn-900: #16131f; --cn-950: #0e0b16;
-  /* Shadows — deep, tight, high-contrast for dark surfaces */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / .45);
-  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / .5);
-  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / .6);
-  --shadow-xl: 0 20px 48px -12px rgb(0 0 0 / .65);
+  --cs-hero-from: rgba(9, 6, 20, 0.95); --cs-hero-via: rgba(9, 6, 20, 0.65); --cs-hero-side: rgba(9, 6, 20, 0.78);
+  /* Neutral ramp — dark mode */
+  --cn-50: #251b47; --cn-100: #20173e; --cn-200: #f3effc; --cn-300: #d8ceee;
+  --cn-400: #b5a7d6; --cn-500: #9385b8; --cn-600: #716298; --cn-700: #493b6e;
+  --cn-800: #2a204d; --cn-900: #171030; --cn-950: #0a0717;
+  /* Shadows — deep neon glow shadows */
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 16px -2px rgba(0, 0, 0, 0.6), 0 0 15px -3px rgba(139, 92, 246, 0.15);
+  --shadow-lg: 0 12px 32px -6px rgba(0, 0, 0, 0.7), 0 0 25px -4px rgba(139, 92, 246, 0.25);
+  --shadow-xl: 0 20px 48px -10px rgba(0, 0, 0, 0.8), 0 0 35px -5px rgba(139, 92, 246, 0.35);
 }
 
-/* ═══ DEFAULT ACCENT SCALES (preset = royal — unified purple family) ═══ */
+/* ═══ DEFAULT ACCENT SCALES (preset = royal — ONE unified royal purple family, NO blue) ═══ */
 :root:not([data-accent]),
 [data-accent="royal"] {
   --cap-50:#f5f3ff;--cap-100:#ede9fe;--cap-200:#ddd6fe;--cap-300:#c4b5fd;--cap-400:#a78bfa;--cap-500:#8b5cf6;--cap-600:#7c3aed;--cap-700:#6d28d9;--cap-800:#5b21b6;--cap-900:#4c1d95;--cap-950:#2e1065;
-  --caw-50:#faf5ff;--caw-100:#f3e8ff;--caw-200:#e9d5ff;--caw-300:#d8b4fe;--caw-400:#c084fc;--caw-500:#a855f7;--caw-600:#9333ea;--caw-700:#7e22ce;--caw-800:#6b21a8;--caw-900:#581c87;--caw-950:#3b0764;
-  --cac-50:#eef2ff;--cac-100:#e0e7ff;--cac-200:#c7d2fe;--cac-300:#a5b4fc;--cac-400:#818cf8;--cac-500:#6366f1;--cac-600:#4f46e5;--cac-700:#4338ca;--cac-800:#3730a3;--cac-900:#312e81;--cac-950:#1e1b4b;
+  /* warm & cool map to the SAME purple family to prevent blue contamination */
+  --caw-50:#f5f3ff;--caw-100:#ede9fe;--caw-200:#ddd6fe;--caw-300:#c4b5fd;--caw-400:#a78bfa;--caw-500:#8b5cf6;--caw-600:#7c3aed;--caw-700:#6d28d9;--caw-800:#5b21b6;--caw-900:#4c1d95;--caw-950:#2e1065;
+  --cac-50:#f5f3ff;--cac-100:#ede9fe;--cac-200:#ddd6fe;--cac-300:#c4b5fd;--cac-400:#a78bfa;--cac-500:#8b5cf6;--cac-600:#7c3aed;--cac-700:#6d28d9;--cac-800:#5b21b6;--cac-900:#4c1d95;--cac-950:#2e1065;
   --cas-50:#ecfdf5;--cas-100:#d1fae5;--cas-200:#a7f3d0;--cas-300:#6ee7b7;--cas-400:#34d399;--cas-500:#10b981;--cas-600:#059669;--cas-700:#047857;--cas-800:#065f46;--cas-900:#064e3b;--cas-950:#022c22;
   --cad-50:#fef2f2;--cad-100:#fee2e2;--cad-200:#fecaca;--cad-300:#fca5a5;--cad-400:#f87171;--cad-500:#ef4444;--cad-600:#dc2626;--cad-700:#b91c1c;--cad-800:#991b1b;--cad-900:#7f1d1d;--cad-950:#450a0a;
 }
-/* Extended colours (violet, blue, teal, purple) fall back to primary */
+/* Extended colours (violet, blue, indigo, sky, teal, purple) all fall back to royal purple */
 [data-accent="royal"],
 :root:not([data-accent]) {
   --cx-50:var(--cap-50);--cx-100:var(--cap-100);--cx-200:var(--cap-200);--cx-300:var(--cap-300);--cx-400:var(--cap-400);--cx-500:var(--cap-500);--cx-600:var(--cap-600);--cx-700:var(--cap-700);--cx-800:var(--cap-800);--cx-900:var(--cap-900);--cx-950:var(--cap-950);
 }
 
-/* Alternative presets — same structure, different hex values */
-[data-accent="warm"] {
-  --cap-50:#fffbeb;--cap-100:#fef3c7;--cap-200:#fde68a;--cap-300:#fcd34d;--cap-400:#fbbf24;--cap-500:#f59e0b;--cap-600:#d97706;--cap-700:#b45309;--cap-800:#92400e;--cap-900:#78350f;--cap-950:#451a03;
-  --caw-50:#fff7ed;--caw-100:#ffedd5;--caw-200:#fed7aa;--caw-300:#fdba74;--caw-400:#fb923c;--caw-500:#f97316;--caw-600:#ea580c;--caw-700:#c2410c;--caw-800:#9a3412;--caw-900:#7c2d12;--caw-950:#431407;
-  --cac-50:#f0fdfa;--cac-100:#ccfbf1;--cac-200:#99f6e4;--cac-300:#5eead4;--cac-400:#2dd4bf;--cac-500:#14b8a6;--cac-600:#0d9488;--cac-700:#0f766e;--cac-800:#115e59;--cac-900:#134e4a;--cac-950:#042f2e;
-  --cas-50:#ecfdf5;--cas-100:#d1fae5;--cas-200:#a7f3d0;--cas-300:#6ee7b7;--cas-400:#34d399;--cas-500:#10b981;--cas-600:#059669;--cas-700:#047857;--cas-800:#065f46;--cas-900:#064e3b;--cas-950:#022c22;
-  --cad-50:#fef2f2;--cad-100:#fee2e2;--cad-200:#fecaca;--cad-300:#fca5a5;--cad-400:#f87171;--cad-500:#ef4444;--cad-600:#dc2626;--cad-700:#b91c1c;--cad-800:#991b1b;--cad-900:#7f1d1d;--cad-950:#450a0a;
-  --cx-50:var(--cap-50);--cx-100:var(--cap-100);--cx-200:var(--cap-200);--cx-300:var(--cap-300);--cx-400:var(--cap-400);--cx-500:var(--cap-500);--cx-600:var(--cap-600);--cx-700:var(--cap-700);--cx-800:var(--cap-800);--cx-900:var(--cap-900);--cx-950:var(--cap-950);
-}
-[data-accent="ocean"] {
-  --cap-50:#eff6ff;--cap-100:#dbeafe;--cap-200:#bfdbfe;--cap-300:#93c5fd;--cap-400:#60a5fa;--cap-500:#3b82f6;--cap-600:#2563eb;--cap-700:#1d4ed8;--cap-800:#1e40af;--cap-900:#1e3a8a;--cap-950:#172554;
-  --caw-50:#fefce8;--caw-100:#fef9c3;--caw-200:#fef08a;--caw-300:#fde047;--caw-400:#facc15;--caw-500:#eab308;--caw-600:#ca8a04;--caw-700:#a16207;--caw-800:#854d0e;--caw-900:#713f12;--caw-950:#422006;
-  --cac-50:#f0f9ff;--cac-100:#e0f2fe;--cac-200:#bae6fd;--cac-300:#7dd3fc;--cac-400:#38bdf8;--cac-500:#0ea5e9;--cac-600:#0284c7;--cac-700:#0369a1;--cac-800:#075985;--cac-900:#0c4a6e;--cac-950:#082f49;
-  --cas-50:#ecfdf5;--cas-100:#d1fae5;--cas-200:#a7f3d0;--cas-300:#6ee7b7;--cas-400:#34d399;--cas-500:#10b981;--cas-600:#059669;--cas-700:#047857;--cas-800:#065f46;--cas-900:#064e3b;--cas-950:#022c22;
-  --cad-50:#fef2f2;--cad-100:#fee2e2;--cad-200:#fecaca;--cad-300:#fca5a5;--cad-400:#f87171;--cad-500:#ef4444;--cad-600:#dc2626;--cad-700:#b91c1c;--cad-800:#991b1b;--cad-900:#7f1d1d;--cad-950:#450a0a;
-  --cx-50:var(--cap-50);--cx-100:var(--cap-100);--cx-200:var(--cap-200);--cx-300:var(--cap-300);--cx-400:var(--cap-400);--cx-500:var(--cap-500);--cx-600:var(--cap-600);--cx-700:var(--cap-700);--cx-800:var(--cap-800);--cx-900:var(--cap-900);--cx-950:var(--cap-950);
-}
-[data-accent="onito"] {
-  --cap-50:#f7fee7;--cap-100:#ecfccb;--cap-200:#d9f99d;--cap-300:#bef264;--cap-400:#a3e635;--cap-500:#84cc16;--cap-600:#65a30d;--cap-700:#4d7c0f;--cap-800:#3f6212;--cap-900:#365314;--cap-950:#1a2e05;
-  --caw-50:#fffbeb;--caw-100:#fef3c7;--caw-200:#fde68a;--caw-300:#fcd34d;--caw-400:#fbbf24;--caw-500:#f59e0b;--caw-600:#d97706;--caw-700:#b45309;--caw-800:#92400e;--caw-900:#78350f;--caw-950:#451a03;
-  --cac-50:#f0f9ff;--cac-100:#e0f2fe;--cac-200:#bae6fd;--cac-300:#7dd3fc;--cac-400:#38bdf8;--cac-500:#0ea5e9;--cac-600:#0284c7;--cac-700:#0369a1;--cac-800:#075985;--cac-900:#0c4a6e;--cac-950:#082f49;
-  --cas-50:#ecfdf5;--cas-100:#d1fae5;--cas-200:#a7f3d0;--cas-300:#6ee7b7;--cas-400:#34d399;--cas-500:#10b981;--cas-600:#059669;--cas-700:#047857;--cas-800:#065f46;--cas-900:#064e3b;--cas-950:#022c22;
-  --cad-50:#fff1f2;--cad-100:#ffe4e6;--cad-200:#fecdd3;--cad-300:#fda4af;--cad-400:#fb7185;--cad-500:#f43f5e;--cad-600:#e11d48;--cad-700:#be123c;--cad-800:#9f1239;--cad-900:#881337;--cad-950:#4c0519;
-  --cx-50:var(--cap-50);--cx-100:var(--cap-100);--cx-200:var(--cap-200);--cx-300:var(--cap-300);--cx-400:var(--cap-400);--cx-500:var(--cap-500);--cx-600:var(--cap-600);--cx-700:var(--cap-700);--cx-800:var(--cap-800);--cx-900:var(--cap-900);--cx-950:var(--cap-950);
-}
-
-/* ═══ REMAP: Tailwind colour slots → semantic family vars ═══ */
+/* ═══ REMAP: Tailwind colour slots → ONE unified purple family ═══ */
 [data-theme] {
-  /* Gray / Slate → per-mode neutral ramp (--cn-*): text weights keep a sane
-     hierarchy (100 brightest → 600 dimmest in dark mode, mirrored in light)
-     and heavy weights work as both fills and visible borders */
-  --color-gray-50:var(--cn-50);--color-gray-100:var(--cn-200);--color-gray-200:var(--cn-200);--color-gray-300:var(--cn-300);
+  --color-gray-50:var(--cn-50);--color-gray-100:var(--cn-100);--color-gray-200:var(--cn-200);--color-gray-300:var(--cn-300);
   --color-gray-400:var(--cn-400);--color-gray-500:var(--cn-500);--color-gray-600:var(--cn-600);
   --color-gray-700:var(--cn-700);--color-gray-800:var(--cn-800);--color-gray-900:var(--cn-900);--color-gray-950:var(--cn-950);
   --color-slate-50:var(--cn-50);--color-slate-100:var(--cn-100);--color-slate-200:var(--cn-200);--color-slate-300:var(--cn-300);
   --color-slate-400:var(--cn-400);--color-slate-500:var(--cn-500);--color-slate-600:var(--cn-600);
   --color-slate-700:var(--cn-700);--color-slate-800:var(--cn-800);--color-slate-900:var(--cn-900);--color-slate-950:var(--cn-950);
-  /* White adapts to the text token: most `text-white` usages are canvas
-     headings/surface text that must flip per mode. Buttons on accent colors
-     use `text-[color:var(--cs-white)]` (literal white) — see --cs-white.
-     Black stays near-black for hover:text-black accents. */
-  --color-white:var(--cs-text); --color-black:var(--cs-black);
 }
 
-/* ── Primary family → lime + green ── */
+/* ── Primary, Lime, Green → Royal Purple ── */
 [data-theme] {
   --color-lime-50:var(--cap-50);--color-lime-100:var(--cap-100);--color-lime-200:var(--cap-200);--color-lime-300:var(--cap-300);--color-lime-400:var(--cap-400);--color-lime-500:var(--cap-500);--color-lime-600:var(--cap-600);--color-lime-700:var(--cap-700);--color-lime-800:var(--cap-800);--color-lime-900:var(--cap-900);--color-lime-950:var(--cap-950);
   --color-green-50:var(--cap-50);--color-green-100:var(--cap-100);--color-green-200:var(--cap-200);--color-green-300:var(--cap-300);--color-green-400:var(--cap-400);--color-green-500:var(--cap-500);--color-green-600:var(--cap-600);--color-green-700:var(--cap-700);--color-green-800:var(--cap-800);--color-green-900:var(--cap-900);--color-green-950:var(--cap-950);
 }
 
-/* ── Warm family → amber ── */
+/* ── Sky, Blue, Indigo, Teal, Violet, Purple → ALL mapped to Royal Purple (zero blue) ── */
 [data-theme] {
-  --color-amber-50:var(--caw-50);--color-amber-100:var(--caw-100);--color-amber-200:var(--caw-200);--color-amber-300:var(--caw-300);--color-amber-400:var(--caw-400);--color-amber-500:var(--caw-500);--color-amber-600:var(--caw-600);--color-amber-700:var(--caw-700);--color-amber-800:var(--caw-800);--color-amber-900:var(--caw-900);--color-amber-950:var(--caw-950);
+  --color-sky-50:var(--cap-50);--color-sky-100:var(--cap-100);--color-sky-200:var(--cap-200);--color-sky-300:var(--cap-300);--color-sky-400:var(--cap-400);--color-sky-500:var(--cap-500);--color-sky-600:var(--cap-600);--color-sky-700:var(--cap-700);--color-sky-800:var(--cap-800);--color-sky-900:var(--cap-900);--color-sky-950:var(--cap-950);
+  --color-blue-50:var(--cap-50);--color-blue-100:var(--cap-100);--color-blue-200:var(--cap-200);--color-blue-300:var(--cap-300);--color-blue-400:var(--cap-400);--color-blue-500:var(--cap-500);--color-blue-600:var(--cap-600);--color-blue-700:var(--cap-700);--color-blue-800:var(--cap-800);--color-blue-900:var(--cap-900);--color-blue-950:var(--cap-950);
+  --color-indigo-50:var(--cap-50);--color-indigo-100:var(--cap-100);--color-indigo-200:var(--cap-200);--color-indigo-300:var(--cap-300);--color-indigo-400:var(--cap-400);--color-indigo-500:var(--cap-500);--color-indigo-600:var(--cap-600);--color-indigo-700:var(--cap-700);--color-indigo-800:var(--cap-800);--color-indigo-900:var(--cap-900);--color-indigo-950:var(--cap-950);
+  --color-teal-50:var(--cap-50);--color-teal-100:var(--cap-100);--color-teal-200:var(--cap-200);--color-teal-300:var(--cap-300);--color-teal-400:var(--cap-400);--color-teal-500:var(--cap-500);--color-teal-600:var(--cap-600);--color-teal-700:var(--cap-700);--color-teal-800:var(--cap-800);--color-teal-900:var(--cap-900);--color-teal-950:var(--cap-950);
+  --color-violet-50:var(--cap-50);--color-violet-100:var(--cap-100);--color-violet-200:var(--cap-200);--color-violet-300:var(--cap-300);--color-violet-400:var(--cap-400);--color-violet-500:var(--cap-500);--color-violet-600:var(--cap-600);--color-violet-700:var(--cap-700);--color-violet-800:var(--cap-800);--color-violet-900:var(--cap-900);--color-violet-950:var(--cap-950);
+  --color-purple-50:var(--cap-50);--color-purple-100:var(--cap-100);--color-purple-200:var(--cap-200);--color-purple-300:var(--cap-300);--color-purple-400:var(--cap-400);--color-purple-500:var(--cap-500);--color-purple-600:var(--cap-600);--color-purple-700:var(--cap-700);--color-purple-800:var(--cap-800);--color-purple-900:var(--cap-900);--color-purple-950:var(--cap-950);
 }
 
-/* ── Cool family → sky ── */
-[data-theme] {
-  --color-sky-50:var(--cac-50);--color-sky-100:var(--cac-100);--color-sky-200:var(--cac-200);--color-sky-300:var(--cac-300);--color-sky-400:var(--cac-400);--color-sky-500:var(--cac-500);--color-sky-600:var(--cac-600);--color-sky-700:var(--cac-700);--color-sky-800:var(--cac-800);--color-sky-900:var(--cac-900);--color-sky-950:var(--cac-950);
-}
-
-/* ── Success family → emerald ── */
+/* ── Success & Danger ── */
 [data-theme] {
   --color-emerald-50:var(--cas-50);--color-emerald-100:var(--cas-100);--color-emerald-200:var(--cas-200);--color-emerald-300:var(--cas-300);--color-emerald-400:var(--cas-400);--color-emerald-500:var(--cas-500);--color-emerald-600:var(--cas-600);--color-emerald-700:var(--cas-700);--color-emerald-800:var(--cas-800);--color-emerald-900:var(--cas-900);--color-emerald-950:var(--cas-950);
-}
-
-/* ── Danger family → rose ── */
-[data-theme] {
   --color-rose-50:var(--cad-50);--color-rose-100:var(--cad-100);--color-rose-200:var(--cad-200);--color-rose-300:var(--cad-300);--color-rose-400:var(--cad-400);--color-rose-500:var(--cad-500);--color-rose-600:var(--cad-600);--color-rose-700:var(--cad-700);--color-rose-800:var(--cad-800);--color-rose-900:var(--cad-900);--color-rose-950:var(--cad-950);
 }
 
-/* ── Extended → violet / blue / teal / purple ── */
-[data-theme] {
-  --color-violet-50:var(--cx-50);--color-violet-100:var(--cx-100);--color-violet-200:var(--cx-200);--color-violet-300:var(--cx-300);--color-violet-400:var(--cx-400);--color-violet-500:var(--cx-500);--color-violet-600:var(--cx-600);--color-violet-700:var(--cx-700);--color-violet-800:var(--cx-800);--color-violet-900:var(--cx-900);--color-violet-950:var(--cx-950);
-  --color-blue-50:var(--cx-50);--color-blue-100:var(--cx-100);--color-blue-200:var(--cx-200);--color-blue-300:var(--cx-300);--color-blue-400:var(--cx-400);--color-blue-500:var(--cx-500);--color-blue-600:var(--cx-600);--color-blue-700:var(--cx-700);--color-blue-800:var(--cx-800);--color-blue-900:var(--cx-900);--color-blue-950:var(--cx-950);
-  --color-teal-50:var(--cx-50);--color-teal-100:var(--cx-100);--color-teal-200:var(--cx-200);--color-teal-300:var(--cx-300);--color-teal-400:var(--cx-400);--color-teal-500:var(--cx-500);--color-teal-600:var(--cx-600);--color-teal-700:var(--cx-700);--color-teal-800:var(--cx-800);--color-teal-900:var(--cx-900);--color-teal-950:var(--cx-950);
-  --color-purple-50:var(--cx-50);--color-purple-100:var(--cx-100);--color-purple-200:var(--cx-200);--color-purple-300:var(--cx-300);--color-purple-400:var(--cx-400);--color-purple-500:var(--cx-500);--color-purple-600:var(--cx-600);--color-purple-700:var(--cx-700);--color-purple-800:var(--cx-800);--color-purple-900:var(--cx-900);--color-purple-950:var(--cx-950);
+/* ── Crisp White Text on Buttons & Colored Badges (Both Light & Dark) ── */
+button[class*="bg-violet-"], button[class*="bg-purple-"], button[class*="from-violet-"], button[class*="from-purple-"],
+a[class*="bg-violet-"], a[class*="bg-purple-"], a[class*="from-violet-"], a[class*="from-purple-"],
+span[class*="bg-violet-600"], span[class*="bg-purple-600"], div[class*="bg-violet-600"], div[class*="bg-purple-600"],
+.btn-solid-purple {
+  color: #ffffff !important;
+}
+button[class*="bg-violet-"] *, button[class*="bg-purple-"] *, button[class*="from-violet-"] *, button[class*="from-purple-"] *,
+a[class*="bg-violet-"] *, a[class*="bg-purple-"] *, a[class*="from-violet-"] *, a[class*="from-purple-"] * {
+  color: #ffffff;
+}
+
+/* ── Crisp Contrast for Purple Text in Light Mode (Zero washed-out lilac) ── */
+[data-mode="light"] .text-purple-600, [data-mode="light"] .text-violet-600,
+[data-mode="light"] .text-purple-500, [data-mode="light"] .text-violet-500 {
+  color: #6d28d9 !important; /* Deep rich royal violet with 6.5:1 contrast */
+}
+[data-mode="light"] .text-purple-400, [data-mode="light"] .text-violet-400,
+[data-mode="light"] .text-purple-300, [data-mode="light"] .text-violet-300 {
+  color: #5b21b6 !important; /* Deep purple in light mode instead of pale white-lilac */
+}
+
+/* Ensure text-gray-400 and text-gray-300 never look faint in light mode */
+[data-mode="light"] .text-gray-400, [data-mode="light"] .text-slate-400 {
+  color: #584a7e !important;
+}
+[data-mode="light"] .text-gray-300, [data-mode="light"] .text-slate-300 {
+  color: #433566 !important;
 }
 
 /* ── Selection ── */
-[data-theme] ::selection { background: var(--cap-400); color: var(--cs-black); }
+[data-theme] ::selection { background: var(--cap-500); color: #ffffff; }
 
 /* ── Min font size 12 px — tiny arbitrary sizes collapse into xs ── */
 .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--text-xs) !important; }

@@ -42,7 +42,7 @@ async function proxy(
 ) {
   const { path } = await ctx.params;
   const base = (
-    process.env.BACKEND_INTERNAL_URL ?? "http://localhost:4000"
+    process.env.BACKEND_INTERNAL_URL ?? "http://localhost:4200"
   ).replace(/\/+$/, "");
   const url = `${base}/api/${path.map(encodeURIComponent).join("/")}${
     req.nextUrl.search

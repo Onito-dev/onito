@@ -93,7 +93,8 @@ export class InstallmentsService {
   async generateForOrderItems(
     orderId: string,
     items: InstallmentSourceItem[],
-    tx?: Prisma.TransactionClient
+    tx?: Prisma.TransactionClient,
+    numberOffset = 0
   ): Promise<void> {
     const db = tx ?? this.prisma;
 
@@ -123,10 +124,12 @@ export class InstallmentsService {
           orderId,
           orderItemId: item.id,
           paymentPlanId: plan.id,
-          installmentNumber: i + 1,
+          // Continue numbering after any already-settled installments of this
+          // line (plan swaps keep paid rows — see orders.updateItem).
+          installmentNumber: numberOffset + i + 1,
           amountToman: amount,
           dueAt: new Date(now + i * 30 * DAY_MS),
-          dueLabelFa: i === 0 ? "پیش‌پرداخت" : `قسط ${i + 1}`,
+          dueLabelFa: numberOffset + i === 0 ? "پیش‌پرداخت" : `قسط ${numberOffset + i + 1}`,
           status: "pending",
         })),
       });
@@ -215,6 +218,131 @@ export class InstallmentsService {
         data: { amountToman: next > 0n ? next : 0n },
       });
     }
+  }
+
+  /**
+   * Finance / publisher edit of a single installment: adjust the amount or
+   * due date, or settle it manually (mark paid without a receipt). The order's
+   * paymentStatus is recomputed afterwards, mirroring verify().
+   */
+  async update(
+    id: string,
+    body: { amountToman?: number; dueAt?: string; markPaid?: boolean },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const installment = await this.prisma.paymentInstallment.findUnique({
+      where: { id },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            orderStatus: true,
+            items: { select: { product: { select: { publisherId: true } } } },
+          },
+        },
+      },
+    });
+    if (!installment) throw new NotFoundException("قسط یافت نشد.");
+
+    if (isPublisher(user)) {
+      const hasOwnProduct = installment.order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException(
+          "دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست."
+        );
+      }
+    }
+
+    const wantsAmount = body.amountToman !== undefined;
+    const wantsDueAt = body.dueAt !== undefined;
+    const wantsMarkPaid = body.markPaid === true;
+    const wantsUnmarkPaid = body.markPaid === false;
+    if (!wantsAmount && !wantsDueAt && !wantsMarkPaid && !wantsUnmarkPaid) {
+      throw new BadRequestException("تغییری برای اعمال ارسال نشده است.");
+    }
+    // Only unpaid installments can be edited or manually settled.
+    if (
+      (wantsAmount || wantsDueAt || wantsMarkPaid) &&
+      !["pending", "overdue", "under_review", "rejected"].includes(installment.status)
+    ) {
+      throw new BadRequestException("فقط اقساط پرداخت‌نشده قابل ویرایش هستند.");
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.paymentInstallment.update({
+        where: { id },
+        data: {
+          ...(wantsAmount ? { amountToman: BigInt(body.amountToman!) } : {}),
+          ...(wantsDueAt ? { dueAt: new Date(body.dueAt!) } : {}),
+          ...(wantsMarkPaid
+            ? { status: "paid", paidAt: new Date() }
+            : wantsUnmarkPaid
+              ? { status: "pending", paidAt: null }
+              : {}),
+        },
+      });
+
+      // Recompute the parent order's payment status (same rule as verify()).
+      const all = await tx.paymentInstallment.findMany({
+        where: { orderId: installment.orderId },
+        select: { status: true },
+      });
+      const allPaid = all.length > 0 && all.every((i) => i.status === "paid");
+      const anyPaid = all.some((i) => i.status === "paid");
+      const order = await tx.order.update({
+        where: { id: installment.orderId },
+        data: {
+          paymentStatus: allPaid
+            ? "paid"
+            : anyPaid
+              ? "partially_paid"
+              : installment.order.orderStatus === "pending_payment"
+                ? "pending"
+                : undefined,
+        },
+        select: { paymentStatus: true },
+      });
+
+      const notes: string[] = [];
+      if (wantsAmount) notes.push(`مبلغ قسط به ${Number(updated.amountToman).toLocaleString("fa-IR")} تومان تغییر کرد`);
+      if (wantsDueAt) notes.push("سررسید قسط به‌روزرسانی شد");
+      if (wantsMarkPaid) notes.push("قسط به‌صورت دستی تسویه شد");
+      if (wantsUnmarkPaid) notes.push("تسویهٔ دستی قسط لغو شد");
+      await tx.orderEvent.create({
+        data: {
+          orderId: installment.orderId,
+          actorId: user.id,
+          fromStatus: installment.status,
+          toStatus: updated.status,
+          note: notes.join(" — "),
+        },
+      });
+
+      return { updated, order };
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "UPDATE_INSTALLMENT",
+      entityKind: "PaymentInstallment",
+      entityId: id,
+      previousValue: {
+        amountToman: Number(installment.amountToman),
+        status: installment.status,
+      },
+      newValue: {
+        amountToman: Number(result.updated.amountToman),
+        status: result.updated.status,
+        orderPaymentStatus: result.order.paymentStatus,
+      },
+    });
+
+    return result.updated;
   }
 
   /** Where-clause scoping installments to the caller's own data. */

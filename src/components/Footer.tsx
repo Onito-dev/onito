@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import {
   Dices,
@@ -16,22 +18,20 @@ interface FooterProps {
   onSelectCampaign: (id: string) => void;
 }
 
-/** Small value-prop tile used in the top strip */
 const ValueItem: React.FC<{ icon: React.ReactNode; title: string; sub: string }> = ({ icon, title, sub }) => (
   <div className="flex items-center gap-3.5 min-w-0">
-    <div className="w-10 h-10 rounded-2xl bg-[var(--cs-surface-high)] text-lime-500 flex items-center justify-center shrink-0">
+    <div className="w-10 h-10 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
       {icon}
     </div>
     <div className="min-w-0">
-      <strong className="text-[var(--cs-text)] text-sm block">{title}</strong>
+      <strong className="text-[var(--cs-text)] text-sm block font-bold">{title}</strong>
       <span className="text-[11px] text-[var(--cs-text-muted)]">{sub}</span>
     </div>
   </div>
 );
 
-/** Footer link with shared hover behavior */
 const FLink: React.FC<{ onClick?: () => void; children: React.ReactNode }> = ({ onClick, children }) => (
-  <button onClick={onClick} className="text-start text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors">
+  <button onClick={onClick} className="text-start text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
     {children}
   </button>
 );
@@ -41,11 +41,11 @@ export const Footer: React.FC<FooterProps> = ({
   onSelectCampaign
 }) => {
   return (
-    <footer className="bg-[var(--cs-surface-deep)] border-t border-[var(--cs-border-subtle)] text-[var(--cs-text-muted)] text-xs mt-16">
+    <footer className="bg-[var(--cs-surface-deep)] border-t border-[var(--cs-border-subtle)] text-[var(--cs-text-muted)] text-xs mt-12 sm:mt-16">
 
       {/* Top Value Badges */}
       <div className="border-b border-[var(--cs-border-subtle)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
           <ValueItem
             icon={<Flame className="w-5 h-5" />}
             title="پیش‌ثبت‌نام و تولید بردگیم"
@@ -70,17 +70,18 @@ export const Footer: React.FC<FooterProps> = ({
       </div>
 
       {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-4 gap-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10">
 
         {/* Brand Col */}
-        <div className="space-y-4 md:col-span-1">
+        <div className="space-y-3.5 md:col-span-1">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-lime-600 to-green-400 flex items-center justify-center shadow-md shadow-lime-950/20">
-              <Dices className="w-5 h-5 text-[color:var(--cs-white)] stroke-[2.5]" />
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-fuchsia-500 flex items-center justify-center shadow-md shadow-purple-500/20">
+              <Dices className="w-5 h-5 text-white stroke-[2.5]" />
             </div>
-            <span className="font-black text-lg text-[var(--cs-text)] tracking-tighter">
-              ONITO<span className="text-lime-500">STORE</span>
-            </span>
+            <div className="text-lg font-black tracking-tight flex items-center gap-1">
+              <span className="text-purple-600 dark:text-purple-400">ONITO</span>
+              <span className="text-[var(--cs-text)]">STORE</span>
+            </div>
           </div>
           <p className="text-xs text-[var(--cs-text-muted)] leading-relaxed">
             اونیتو پلتفرم تخصصی پیش‌خرید، کراودفاندینگ و خرید بازی‌های رومیزی و بردگیم‌های اختصاصی در ایران با پایگاه داده استاندارد بین‌المللی BGG.
@@ -90,7 +91,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Quick Navigation */}
         <div className="space-y-3">
           <strong className="text-[var(--cs-text)] text-xs block font-bold">بخش‌های اصلی پلتفرم</strong>
-          <ul className="space-y-2.5 text-xs">
+          <ul className="space-y-2 text-xs">
             <li><FLink onClick={() => onNavigate('kickstarter')}>کمپین‌های فعال پیش‌خرید</FLink></li>
             <li><FLink onClick={() => onNavigate('shop')}>فروشگاه بازی‌های موجود در انبار</FLink></li>
             <li><FLink onClick={() => onNavigate('vendors')}>فهرست ناشران و تولیدکنندگان ایرانی</FLink></li>
@@ -101,7 +102,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Special Projects */}
         <div className="space-y-3">
           <strong className="text-[var(--cs-text)] text-xs block font-bold">پروژه‌های ویژه</strong>
-          <ul className="space-y-2.5 text-xs">
+          <ul className="space-y-2 text-xs">
             <li>
               <FLink onClick={() => onSelectCampaign('cmp_blood_rage_reprint')}>
                 بلاد ریج (Blood Rage Deluxe)
@@ -124,31 +125,31 @@ export const Footer: React.FC<FooterProps> = ({
               href="https://music.ontio.ir"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-3 bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)] transition-colors group"
+              className="flex items-center gap-3 bg-[var(--cs-surface)] p-2.5 rounded-2xl border border-[var(--cs-border-subtle)] hover:border-purple-500/30 transition-colors group"
             >
-              <div className="w-8 h-8 rounded-lg bg-[var(--cs-surface-high)] text-lime-500 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                 <Music className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[var(--cs-text)] font-bold text-xs">سامانه موزیک</div>
                 <div className="text-[10px] text-[var(--cs-text-muted)]" dir="ltr">music.ontio.ir</div>
               </div>
-              <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-lime-500 transition-colors" />
+              <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-purple-600 transition-colors" />
             </a>
             <a
               href="https://baordgame.onito.ir"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-3 bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)] transition-colors group"
+              className="flex items-center gap-3 bg-[var(--cs-surface)] p-2.5 rounded-2xl border border-[var(--cs-border-subtle)] hover:border-purple-500/30 transition-colors group"
             >
-              <div className="w-8 h-8 rounded-lg bg-[var(--cs-surface-high)] text-lime-500 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                 <BookOpen className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[var(--cs-text)] font-bold text-xs">مرجع بردگیم‌ها</div>
                 <div className="text-[10px] text-[var(--cs-text-muted)]" dir="ltr">baordgame.onito.ir</div>
               </div>
-              <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-lime-500 transition-colors" />
+              <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-purple-600 transition-colors" />
             </a>
           </div>
         </div>
@@ -156,18 +157,18 @@ export const Footer: React.FC<FooterProps> = ({
       </div>
 
       {/* Bottom Bar */}
-      <div className="border-t border-[var(--cs-border-subtle)] py-4 px-4 sm:px-6 lg:px-8 bg-[var(--cs-surface)] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[var(--cs-text-muted)] gap-3">
+      <div className="border-t border-[var(--cs-border-subtle)] py-4 px-4 sm:px-6 lg:px-8 bg-[var(--cs-surface)] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[var(--cs-text-muted)] gap-2">
         <div className="flex items-center gap-4 flex-wrap">
-          <span className="flex items-center gap-1.5 text-emerald-500 font-bold">
+          <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             سیستم آنلاین
           </span>
-          <span>کاتالوگ BGG: <code className="text-[var(--cs-text-secondary)] font-mono">v4.2-Live</code></span>
+          <span>کاتالوگ: <code className="text-[var(--cs-text-secondary)] font-mono">v4.2-Live</code></span>
         </div>
 
         <p className="flex items-center gap-1">
           <span>تمامی حقوق متعلق به پلتفرم اونیتو است • ساخته‌شده با</span>
-          <Heart className="w-3.5 h-3.5 text-lime-500 fill-lime-500" />
+          <Heart className="w-3.5 h-3.5 text-purple-600 fill-purple-600" />
           <span>در ایران</span>
         </p>
       </div>

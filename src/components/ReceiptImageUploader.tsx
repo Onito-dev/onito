@@ -107,7 +107,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <label className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
-          <Camera className="w-3.5 h-3.5 text-lime-400" />
+          <Camera className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
           <span>{label}</span>
         </label>
 
@@ -137,18 +137,18 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
       {!receiptImage ? (
         <div
           onClick={handleTriggerInput}
-          className="cursor-pointer border-2 border-dashed border-white/20 hover:border-lime-500/60 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] rounded-2xl p-4 sm:p-5 text-center transition-all group flex flex-col items-center justify-center gap-2.5 min-h-[110px]"
+          className="cursor-pointer border-2 border-dashed border-white/20 hover:border-violet-500/60 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] rounded-2xl p-4 sm:p-5 text-center transition-all group flex flex-col items-center justify-center gap-2.5 min-h-[110px]"
         >
-          <div className="w-11 h-11 rounded-2xl bg-lime-500/10 group-hover:bg-lime-500/20 text-lime-400 flex items-center justify-center transition-colors">
+          <div className="w-11 h-11 rounded-2xl bg-violet-500/10 group-hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center transition-colors">
             {isProcessing ? (
-              <div className="w-5 h-5 border-2 border-lime-400 border-t-transparent rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-violet-400 border-t-transparent rounded-full animate-spin" />
             ) : (
               <UploadCloud className="w-6 h-6 group-hover:scale-110 transition-transform" />
             )}
           </div>
 
           <div>
-            <span className="text-xs font-bold text-white group-hover:text-lime-400 transition-colors block">
+            <span className="text-xs font-bold text-white group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors block">
               {isProcessing ? 'در حال بارگذاری و بهینه‌سازی تصویر...' : 'لمس کنید تا عکس فیش را از گالری یا دوربین انتخاب کنید'}
             </span>
             <p className="text-[11px] text-gray-400 mt-0.5">
@@ -222,7 +222,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
           <div className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-white/20 rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <span className="text-xs font-bold text-white flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-lime-400" />
+                <FileCheck className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>پیش‌نمایش فیش واریز</span>
               </span>
               <button

@@ -15,6 +15,8 @@ import {
   Ticket,
   Truck,
   Bell,
+  BarChart3,
+  Puzzle,
   Settings,
   LogOut,
 } from "lucide-react";
@@ -28,11 +30,13 @@ const NAV_ITEMS = [
   { href: "/payments", label: "پرداخت‌ها", icon: CreditCard },
   { href: "/inventory", label: "انبار", icon: Warehouse },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
+  { href: "/payment-plans", label: "طرح‌های اقساطی", icon: Puzzle },
   { href: "/coupons", label: "کدهای تخفیف", icon: Ticket },
   { href: "/shipping", label: "ارسال", icon: Truck },
-  { href: "/notifications", label: "اعلان‌ها", icon: Bell },
   { href: "/customers", label: "مشتریان", icon: Users },
   { href: "/publishers", label: "ناشران", icon: Store },
+  { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3 },
+  { href: "/notifications", label: "اعلان‌ها", icon: Bell },
   { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 

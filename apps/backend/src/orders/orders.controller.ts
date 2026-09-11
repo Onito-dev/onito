@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -15,12 +16,18 @@ import type {
   UploadReceiptBody,
   VerifyReceiptBody,
   AddOrderItemBody,
+  UpdateOrderBody,
+  UpdateOrderItemBody,
+  UpdateOrderStatusBody,
 } from "@onito/shared-types";
 import {
   createOrderBodySchema,
   uploadReceiptBodySchema,
   verifyReceiptBodySchema,
   addOrderItemBodySchema,
+  updateOrderBodySchema,
+  updateOrderItemBodySchema,
+  updateOrderStatusBodySchema,
 } from "@onito/shared-types";
 import { OrdersService } from "./orders.service";
 import { AuthGuard } from "../common/guards/auth.guard";
@@ -136,6 +143,19 @@ export class OrdersController {
     return { success: true, data: await this.orders.addItem(id, body, user, req.ip) };
   }
 
+  /** Admin/publisher: update a line's quantity/addons/plan on a pending order. */
+  @Patch(":id/items/:itemId")
+  @Permissions("orders.update")
+  async updateItem(
+    @Param("id") id: string,
+    @Param("itemId") itemId: string,
+    @Body(new ZodValidationPipe(updateOrderItemBodySchema)) body: UpdateOrderItemBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.updateItem(id, itemId, body, user, req.ip) };
+  }
+
   /** Admin/publisher: remove a line from a pending order. */
   @Delete(":id/items/:itemId")
   @Permissions("orders.update")
@@ -146,5 +166,40 @@ export class OrdersController {
     @Req() req: FastifyRequest
   ) {
     return { success: true, data: await this.orders.removeItem(id, itemId, user, req.ip) };
+  }
+
+  /** Admin/publisher: order lifecycle management (statuses + internal note). */
+  @Patch(":id/status")
+  @Permissions("orders.update")
+  async updateStatus(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(updateOrderStatusBodySchema)) body: UpdateOrderStatusBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.updateStatus(id, body, user, req.ip) };
+  }
+
+  /** Admin/publisher: update general order details (recipient, address, notes, statuses). */
+  @Patch(":id")
+  @Permissions("orders.update")
+  async update(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(updateOrderBodySchema)) body: UpdateOrderBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.update(id, body, user, req.ip) };
+  }
+
+  /** Admin/manager: delete or cancel an order. */
+  @Delete(":id")
+  @Permissions("orders.update")
+  async remove(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.remove(id, user, req.ip) };
   }
 }

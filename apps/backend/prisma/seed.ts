@@ -19,6 +19,7 @@ const ALL_PERMISSIONS = [
   "users_roles.read", "users_roles.manage",
   "audit.read",
   "reports.read",
+  "payment_plans.manage",
 ] as const;
 
 /** Role → permissions per the RBAC matrix in docs/architecture.md. */
@@ -68,8 +69,8 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
   publisher: [
     "dashboard.read",
-    "products.read",
-    "orders.read",
+    "products.read", "products.update", // addons management for own products
+    "orders.read", "orders.update", // scoped to orders containing their own products
     "campaigns.read",
     "payments.read",
     "payments.verify", // scoped to orders containing their own products

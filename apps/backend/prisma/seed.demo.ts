@@ -320,6 +320,32 @@ async function main() {
     }
   }
 
+  // ── Product addons (افزونه‌ها) ─────────────────────────────────────
+  const addonDefs: Array<{ productSlug: string; titleFa: string; price: number; description?: string }> = [
+    { productSlug: "catan", titleFa: "افزونه ۵–۶ نفره کاتان", price: 690000, description: "امکان بازی کاتان تا ۶ نفر" },
+    { productSlug: "catan", titleFa: "دسته کارت اکسترا", price: 150000, description: "حافظ کارت منابع" },
+    { productSlug: "kingdomino", titleFa: "کیف چوبی نگهداری", price: 320000 },
+    { productSlug: "persian-premier", titleFa: "پک تیم‌های لیگ آزادگان", price: 450000, description: "۱۸ تیم اضافه" },
+  ];
+  const addonsByProduct: Record<string, { id: string; titleFa: string; price: number }[]> = {};
+  for (const a of addonDefs) {
+    const created = await prisma.productAddon.create({
+      data: {
+        productId: productIds[a.productSlug],
+        titleFa: a.titleFa,
+        description: a.description ?? null,
+        priceToman: T(a.price),
+        isActive: true,
+        sortOrder: 0,
+      },
+    });
+    (addonsByProduct[a.productSlug] ??= []).push({
+      id: created.id,
+      titleFa: created.titleFa,
+      price: a.price,
+    });
+  }
+
   // ── Customers ─────────────────────────────────────────────────────────
   const customerSpecs: Array<{
     phone: string;
@@ -418,6 +444,7 @@ async function main() {
     coupon?: string;
     payment?: { method: string; status: string; receiptImageUrl?: string; trackingCode?: string; senderCardLast4?: string };
     installments?: { plan: string; count: number; amounts: number[] };
+    addons?: boolean;
   };
 
   const orderSpecs: OrderSpec[] = [
@@ -425,6 +452,7 @@ async function main() {
       number: "ON-1001", customer: "09121111111", createdDaysAgo: 0,
       items: [["kingdomino", 1], ["catan", 1]],
       paymentStatus: "paid", orderStatus: "delivered", shipping: 80000,
+      addons: true, // Catan با افزونهٔ ۵-۶ نفره
       payment: { method: "card_to_card", status: "succeeded", receiptImageUrl: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80" },
     },
     {
@@ -461,6 +489,7 @@ async function main() {
       number: "ON-1007", customer: "09122222222", createdDaysAgo: 25,
       items: [["catan", 1]],
       paymentStatus: "paid", orderStatus: "delivered", shipping: 80000,
+      addons: true, // کاتان با افزونه و دستهٔ کارت
       payment: { method: "card_to_card", status: "succeeded", receiptImageUrl: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80" },
     },
     {
@@ -567,6 +596,45 @@ async function main() {
           : undefined,
       },
     });
+
+    // Attach demo addons to the marked line (کاتان) and roll totals up.
+    if (spec.addons) {
+      const item = await prisma.orderItem.findFirst({
+        where: { orderId: order.id, productId: productIds["catan"] },
+      });
+      const lines = addonsByProduct["catan"] ?? [];
+      if (item && lines.length) {
+        const addonsTotal = lines.reduce((s, a) => s + a.price, 0);
+        await prisma.orderedItemAddon.createMany({
+          data: lines.map((a) => ({
+            orderItemId: item.id,
+            addonId: a.id,
+            titleFa: a.titleFa,
+            priceToman: T(a.price),
+            quantity: 1,
+          })),
+        });
+        await prisma.orderItem.update({
+          where: { id: item.id },
+          data: {
+            addonsTotalToman: T(addonsTotal),
+            lineTotalToman: item.lineTotalToman + T(addonsTotal),
+            hasAddons: true,
+          },
+        });
+        await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            totalItemsToman: order.totalItemsToman + T(addonsTotal),
+            finalPayableToman: order.finalPayableToman + T(addonsTotal),
+          },
+        });
+        await prisma.payment.updateMany({
+          where: { orderId: order.id },
+          data: { amountToman: { increment: T(addonsTotal) } },
+        });
+      }
+    }
 
     // Installments for the partially-paid order
     if (spec.installments) {
@@ -765,6 +833,7 @@ async function main() {
   });
 
   console.log("✅ Demo seed complete.");
+  console.log(`   Addons: ${addonDefs.length} افزونه روی محصولات دمو`);
   console.log(`   Publishers: 3 · Products: ${productSpecs.length} · Customers: ${customerSpecs.length} · Orders: ${orderSpecs.length}`);
   console.log(`   Sample customer login: phone=09121111111 password=Demo-1234`);
   console.log(`   Sample publisher login: phone=09130000000 password=Demo-1234 (ایران گیمز)`);

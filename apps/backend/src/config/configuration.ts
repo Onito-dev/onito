@@ -1,11 +1,7 @@
-const rawPort = parseInt(process.env.PORT || "4000", 10);
-
-/**
- * Typed configuration, loaded by @nestjs/config. Some hosts inject PORT=0
- * ("use a random port"); treat that as unset so local dev stays predictable.
- */
-export const configuration = () => ({
-  port: Number.isFinite(rawPort) && rawPort > 0 ? rawPort : 4000,
+export const configuration = () => {
+  const rawPort = parseInt(process.env.PORT || "4200", 10);
+  return {
+    port: Number.isFinite(rawPort) && rawPort > 0 ? rawPort : 4200,
   nodeEnv: process.env.NODE_ENV || "development",
   databaseUrl: process.env.DATABASE_URL || "",
   jwtSecret: process.env.JWT_SECRET || "change-me-in-production",
@@ -26,6 +22,7 @@ export const configuration = () => ({
   smsApiToken: process.env.SMS_API_TOKEN || "",
   smsPatternCode: process.env.SMS_PATTERN_CODE || "",
   smsFromNumber: process.env.SMS_FROM_NUMBER || "+983000505",
-});
+  };
+};
 
 export type AppConfig = ReturnType<typeof configuration>;

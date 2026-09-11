@@ -26,7 +26,12 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter);
   app.setGlobalPrefix("api");
-  app.enableCors({ origin: configuration().corsOrigins, credentials: true });
+  app.enableCors({
+    origin: configuration().corsOrigins,
+    credentials: true,
+    methods: ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
+  });
 
   const port = configuration().port;
   await app.listen(port, "0.0.0.0");

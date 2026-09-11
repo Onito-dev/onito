@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw } from "lucide-react";
+import type { OrderStatus } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import {
   formatToman,
@@ -16,12 +17,22 @@ import {
 } from "@/lib/format";
 import { Badge, Spinner, ErrorBox } from "@/components/ui";
 
+interface OrderItemAddonLine {
+  id: string;
+  titleFa: string;
+  priceToman: number;
+  quantity: number;
+}
+
 interface OrderItem {
   id: string;
   titleFa: string;
   unitPriceToman: number;
   quantity: number;
   lineTotalToman: number;
+  addonsTotalToman?: number;
+  hasAddons?: boolean;
+  addonLines?: OrderItemAddonLine[];
   product?: {
     id: string;
     titleFa: string;
@@ -43,6 +54,19 @@ interface OrderPayment {
   reviewerName?: string | null;
   createdAt: string;
 }
+
+const ORDER_STATUS_OPTIONS = [
+  "pending_payment",
+  "in_review",
+  "processing",
+  "preparing",
+  "ready_to_ship",
+  "shipped",
+  "delivered",
+  "completed",
+  "cancelled",
+  "refunded",
+];
 
 interface OrderEvent {
   id: string;
@@ -103,6 +127,16 @@ export default function OrderDetailPage() {
   const [itemBusy, setItemBusy] = useState(false);
   const [itemError, setItemError] = useState<string | null>(null);
 
+  // ── Order status management ──
+  const [nextStatus, setNextStatus] = useState("");
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusNote, setStatusNote] = useState("");
+
+  // ── Installment editing ──
+  const [editingInstallment, setEditingInstallment] = useState<string | null>(null);
+  const [instAmount, setInstAmount] = useState("");
+  const [instBusy, setInstBusy] = useState(false);
+
   const fetchOrder = useCallback(() => {
     let cancelled = false;
     setLoading(true);
@@ -126,7 +160,13 @@ export default function OrderDetailPage() {
 
   useEffect(() => fetchOrder(), [fetchOrder]);
 
-  const canEditItems = order?.paymentStatus === "pending";
+  // Reset the status selector whenever the order changes.
+  useEffect(() => {
+    setNextStatus("");
+    setStatusNote("");
+  }, [order?.id, order?.orderStatus]);
+
+  const canEditItems = order?.paymentStatus === "pending" || order?.paymentStatus === "partially_paid";
 
   // Load product options once for the add-item form.
   useEffect(() => {
@@ -198,6 +238,59 @@ export default function OrderDetailPage() {
       }
     },
     [api, id, fetchOrder]
+  );
+
+  const applyStatus = useCallback(async () => {
+    if (!nextStatus && !statusNote.trim()) return;
+    setStatusBusy(true);
+    setError(null);
+    try {
+      await api.orders.updateStatus(id, {
+        ...(nextStatus ? { orderStatus: nextStatus as OrderStatus } : {}),
+        ...(statusNote.trim() ? { internalNote: statusNote.trim() } : {}),
+      });
+      setStatusNote("");
+      fetchOrder();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "خطا در تغییر وضعیت سفارش");
+    } finally {
+      setStatusBusy(false);
+    }
+  }, [api, id, nextStatus, statusNote, fetchOrder]);
+
+  const saveInstallment = useCallback(
+    async (instId: string) => {
+      setInstBusy(true);
+      setError(null);
+      try {
+        await api.installments.update(instId, {
+          ...(instAmount ? { amountToman: Number(instAmount) } : {}),
+        });
+        setEditingInstallment(null);
+        fetchOrder();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "خطا در ویرایش قسط");
+      } finally {
+        setInstBusy(false);
+      }
+    },
+    [api, instAmount, fetchOrder]
+  );
+
+  const markInstallmentPaid = useCallback(
+    async (instId: string) => {
+      setInstBusy(true);
+      setError(null);
+      try {
+        await api.installments.update(instId, { markPaid: true });
+        fetchOrder();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "خطا در تسویهٔ دستی قسط");
+      } finally {
+        setInstBusy(false);
+      }
+    },
+    [api, fetchOrder]
   );
 
   if (loading) {
@@ -327,41 +420,58 @@ export default function OrderDetailPage() {
             </div>
             <div className="divide-y divide-slate-100">
               {order.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-slate-800">
-                      {item.titleFa}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
-                      {item.campaign ? (
-                        <span className="text-violet-500">
-                          {item.campaign.titleFa}
+                <div key={item.id} className="py-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-medium text-slate-800">
+                          {item.titleFa}
                         </span>
+                        {item.hasAddons ? <Puzzle className="h-3.5 w-3.5 shrink-0 text-violet-500" /> : null}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                        {item.campaign ? (
+                          <span className="text-violet-500">
+                            {item.campaign.titleFa}
+                          </span>
+                        ) : null}
+                        <span>{item.product?.publisher?.nameFa}</span>
+                      </div>
+                      {item.addonLines && item.addonLines.length > 0 ? (
+                        <ul className="mt-1.5 space-y-0.5 border-s-2 border-violet-100 ps-2.5">
+                          {item.addonLines.map((a) => (
+                            <li key={a.id} className="flex items-center gap-1.5 text-[11px] text-violet-700">
+                              <Puzzle className="h-3 w-3 shrink-0" />
+                              <span>{a.titleFa}{a.quantity > 1 ? ` × ${formatNumberFa(a.quantity)}` : ""}</span>
+                              <span className="tabular-nums text-slate-400">{formatToman(a.priceToman * a.quantity)}</span>
+                            </li>
+                          ))}
+                        </ul>
                       ) : null}
-                      <span>{item.product?.publisher?.nameFa}</span>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div className="text-left">
-                      <div className="text-sm font-semibold text-slate-900 tabular-nums">
-                        {formatToman(item.lineTotalToman)}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <div className="text-left">
+                        <div className="text-sm font-semibold text-slate-900 tabular-nums">
+                          {formatToman(item.lineTotalToman)}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {formatNumberFa(item.unitPriceToman)} × {formatNumberFa(item.quantity)}
+                          {item.addonsTotalToman ? ` + ${formatToman(item.addonsTotalToman)} افزونه` : ""}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-400">
-                        {formatNumberFa(item.unitPriceToman)} × {formatNumberFa(item.quantity)}
-                      </div>
+                      {canEditItems && order.items.length > 1 ? (
+                        <button
+                          type="button"
+                          disabled={itemBusy}
+                          onClick={() => removeItem(item.id)}
+                          title="حذف آیتم"
+                          aria-label={`حذف ${item.titleFa}`}
+                          className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : null}
                     </div>
-                    {canEditItems && order.items.length > 1 ? (
-                      <button
-                        type="button"
-                        disabled={itemBusy}
-                        onClick={() => removeItem(item.id)}
-                        title="حذف آیتم"
-                        aria-label={`حذف ${item.titleFa}`}
-                        className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    ) : null}
                   </div>
                 </div>
               ))}
@@ -427,6 +537,40 @@ export default function OrderDetailPage() {
             ) : null}
           </section>
 
+          {/* Order lifecycle management */}
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-sm font-bold text-slate-900">مدیریت وضعیت سفارش</h2>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-52 flex-1">
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500">تغییر وضعیت سفارش</label>
+                <select
+                  value={nextStatus}
+                  onChange={(e) => setNextStatus(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-sky-400"
+                >
+                  <option value="">— بدون تغییر —</option>
+                  {ORDER_STATUS_OPTIONS.filter((s) => s && s !== order.orderStatus).map((s) => (
+                    <option key={s} value={s}>{statusMeta(ORDER_STATUS, s).label}</option>
+                  ))}
+                </select>
+              </div>
+              <input
+                value={statusNote}
+                onChange={(e) => setStatusNote(e.target.value)}
+                placeholder="یادداشت داخلی (اختیاری)"
+                className="min-w-40 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-sky-400"
+              />
+              <button
+                type="button"
+                disabled={statusBusy || (!nextStatus && !statusNote.trim())}
+                onClick={applyStatus}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
+              >
+                <RefreshCcw className="h-3.5 w-3.5" />اعمال
+              </button>
+            </div>
+          </section>
+
           {/* Payments */}
           {order.payments.length > 0 ? (
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -476,14 +620,17 @@ export default function OrderDetailPage() {
           {/* Installments grouped per product */}
           {order.installments.length > 0 ? (
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="mb-3 text-sm font-bold text-slate-900">اقساط به تفکیک محصول</h2>
+              <h2 className="mb-3 flex items-center justify-between text-sm font-bold text-slate-900">
+                <span>اقساط به تفکیک محصول</span>
+                <span className="text-[11px] font-normal text-slate-400">مبلغ و تسویهٔ دستی هر قسط قابل ویرایش است</span>
+              </h2>
               <div className="space-y-4">
                 {Object.entries(groupedInstallments).map(([itemTitle, insts]) => (
                   <div key={itemTitle}>
                     <div className="mb-1.5 text-xs font-semibold text-sky-600">{itemTitle}</div>
                     <div className="divide-y divide-slate-100">
                       {insts.map((inst) => (
-                        <div key={inst.id} className="flex items-center justify-between py-2 text-sm">
+                        <div key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                           <div className="text-slate-700">
                             {inst.dueLabelFa ?? `قسط ${formatNumberFa(inst.installmentNumber)}`}
                             <span className="ms-2 text-[11px] text-slate-400">
@@ -491,12 +638,60 @@ export default function OrderDetailPage() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="tabular-nums text-slate-800">
-                              {formatToman(inst.amountToman)}
-                            </span>
-                            <Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>
-                              {statusMeta(PAYMENT_STATUS, inst.status).label}
-                            </Badge>
+                            {editingInstallment === inst.id ? (
+                              <span className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={instAmount}
+                                  onChange={(e) => setInstAmount(e.target.value)}
+                                  aria-label="مبلغ قسط"
+                                  className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs tabular-nums outline-none focus:border-sky-400"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={instBusy}
+                                  onClick={() => saveInstallment(inst.id)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-sky-700 disabled:opacity-60"
+                                >
+                                  <Save className="h-3.5 w-3.5" />ذخیره
+                                </button>
+                                <button type="button" onClick={() => setEditingInstallment(null)} className="px-1.5 text-xs text-slate-400 hover:text-slate-600">انصراف</button>
+                              </span>
+                            ) : (
+                              <>
+                                <span className="tabular-nums text-slate-800">
+                                  {formatToman(inst.amountToman)}
+                                </span>
+                                <Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>
+                                  {statusMeta(PAYMENT_STATUS, inst.status).label}
+                                </Badge>
+                                {inst.status !== "paid" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      title="ویرایش مبلغ قسط"
+                                      onClick={() => {
+                                        setEditingInstallment(inst.id);
+                                        setInstAmount(String(inst.amountToman));
+                                      }}
+                                      className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-sky-50 hover:text-sky-600"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={instBusy}
+                                      title="تسویهٔ دستی (بدون رسید)"
+                                      onClick={() => markInstallmentPaid(inst.id)}
+                                      className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-40"
+                                    >
+                                      <CheckCircle2 className="h-4 w-4" />
+                                    </button>
+                                  </>
+                                )}
+                              </>
+                            )}
                           </div>
                         </div>
                       ))}

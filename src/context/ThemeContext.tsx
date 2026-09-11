@@ -34,7 +34,7 @@ export interface AccentPresetConfig {
 export const ACCENT_PRESETS: AccentPresetConfig[] = [
   {
     id: 'royal', nameFa: 'رویال', nameEn: 'Royal', descriptionFa: 'خانواده یکپارچه بنفش — تم اصلی سایت',
-    primary: '#8b5cf6', warm: '#a855f7', cool: '#6366f1', success: '#10b981', danger: '#ef4444', tag: 'پیش‌فرض',
+    primary: '#7c3aed', warm: '#8b5cf6', cool: '#7c3aed', success: '#10b981', danger: '#ef4444', tag: 'پیش‌فرض',
   },
   {
     id: 'onito', nameFa: 'اونیتو اصلی', nameEn: 'Onito', descriptionFa: 'سبز لیمویی + کهربایی + آبی + زمردی — هویت برند',
@@ -50,7 +50,7 @@ export const ACCENT_PRESETS: AccentPresetConfig[] = [
   },
   {
     id: 'custom', nameFa: 'سفارشی', nameEn: 'Custom', descriptionFa: 'پالت رنگی که خودت ساختی',
-    primary: '#8b5cf6', warm: '#a855f7', cool: '#6366f1', success: '#10b981', danger: '#ef4444',
+    primary: '#7c3aed', warm: '#8b5cf6', cool: '#7c3aed', success: '#10b981', danger: '#ef4444',
   },
 ];
 
@@ -74,6 +74,7 @@ interface ThemeContextType {
   mode: ThemeMode; accent: AccentPreset; isCustom: boolean; isThemePickerOpen: boolean;
   customAccents: CustomAccent;
   setMode: (mode: ThemeMode) => void;
+  toggleMode: () => void;
   setAccent: (accent: AccentPreset) => void;
   setIsThemePickerOpen: (open: boolean) => void;
   updateAccentSlot: (slot: AccentSlot, hex: string) => void;
@@ -168,6 +169,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => { applyToDOM(); }, [applyToDOM]);
 
   const setMode = useCallback((m: ThemeMode) => setModeS(m), []);
+  const toggleMode = useCallback(() => setModeS(prev => prev === 'dark' ? 'light' : 'dark'), []);
   const setAccent = useCallback((a: AccentPreset) => { setAccentS(a); if (a !== 'custom') setCustom({}); }, []);
   const updateAccentSlot = useCallback((slot: AccentSlot, hex: string) => {
     setCustom(prev => ({ ...prev, [slot]: hex }));
@@ -183,7 +185,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ThemeContext.Provider value={{
       mode, accent, isCustom, isThemePickerOpen: open, customAccents,
-      setMode, setAccent, setIsThemePickerOpen: setOpen,
+      setMode, toggleMode, setAccent, setIsThemePickerOpen: setOpen,
       updateAccentSlot, resetToPreset, getAccentHex,
     }}>
       {children}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Search, Plus, Pencil } from "lucide-react";
+import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle } from "lucide-react";
 import type { Product } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -14,6 +14,8 @@ import {
   PRODUCT_TYPE,
 } from "@/lib/format";
 import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, Field, inputCls, primaryBtn, ghostBtn } from "@/components/ui";
+import AddonsManager from "@/components/AddonsManager";
+import GameSalesExportModal from "@/components/GameSalesExportModal";
 
 type ProductRow = Product & {
   publisher?: { id: string; nameFa: string; slug: string } | null;
@@ -97,6 +99,12 @@ export default function ProductsPage() {
     };
   }
 
+  // ── Addons (افزونه‌ها) manager ──
+  const [addonsFor, setAddonsFor] = useState<ProductRow | null>(null);
+
+  // ── Sales & Customers PDF Export Modal ──
+  const [exportFor, setExportFor] = useState<ProductRow | null>(null);
+
   // ── Create / edit product form ──
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRow | null>(null);
@@ -114,11 +122,43 @@ export default function ProductsPage() {
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // ── Delete product state ──
+  const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await api.products.remove(deleteTarget.id);
+      setDeleteTarget(null);
+      fetchPage(page);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "خطا در حذف/بایگانی محصول");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const openCreate = useCallback(() => {
     setEditing(null);
-    setForm({ titleFa: "", titleEn: "", slug: "", priceToman: "", originalPriceToman: "", status: "draft", productType: "regular", publisherId: "" });
+    setForm({
+      titleFa: "",
+      titleEn: "",
+      slug: "",
+      priceToman: "",
+      originalPriceToman: "",
+      status: "draft",
+      productType: "regular",
+      publisherId: publishers[0]?.id ?? "",
+    });
     setFormError(null);
     setFormOpen(true);
+  }, [publishers]);
+
+  useEffect(() => {
     if (!publishers.length) {
       api.publishers
         .list({ pageSize: 100 })
@@ -136,8 +176,8 @@ export default function ProductsPage() {
       titleFa: row.titleFa ?? "",
       titleEn: row.titleEn ?? "",
       slug: row.slug ?? "",
-      priceToman: row.priceToman ? String(row.priceToman) : "",
-      originalPriceToman: row.originalPriceToman ? String(row.originalPriceToman) : "",
+      priceToman: row.priceToman !== undefined && row.priceToman !== null ? String(row.priceToman) : "",
+      originalPriceToman: row.originalPriceToman !== undefined && row.originalPriceToman !== null ? String(row.originalPriceToman) : "",
       status: row.status ?? "draft",
       productType: row.productType ?? "regular",
       publisherId: row.publisher?.id ?? row.publisherId ?? "",
@@ -154,10 +194,10 @@ export default function ProductsPage() {
       setFormError(null);
       const body: Record<string, unknown> = {
         titleFa: form.titleFa.trim(),
-        ...(form.titleEn.trim() ? { titleEn: form.titleEn.trim() } : {}),
-        ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
-        ...(form.priceToman ? { priceToman: Number(form.priceToman) } : {}),
-        ...(form.originalPriceToman ? { originalPriceToman: Number(form.originalPriceToman) } : {}),
+        titleEn: form.titleEn.trim() || undefined,
+        slug: form.slug.trim() || undefined,
+        priceToman: form.priceToman ? Number(form.priceToman) : 0,
+        originalPriceToman: form.originalPriceToman ? Number(form.originalPriceToman) : undefined,
         status: form.status,
         productType: form.productType,
         ...(!editing && form.publisherId ? { publisherId: form.publisherId } : {}),
@@ -295,14 +335,46 @@ export default function ProductsPage() {
                       {formatDateFa(row.createdAt)}
                     </td>
                     <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(row)}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-50"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        ویرایش
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(row)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          ویرایش
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAddonsFor(row)}
+                          title="مدیریت افزونه‌ها"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-violet-600 transition-colors hover:bg-violet-50"
+                        >
+                          <Puzzle className="h-3.5 w-3.5" />
+                          افزونه‌ها
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExportFor(row)}
+                          title="خروجی آمار و لیست خریداران (PDF)"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 transition-colors hover:bg-emerald-100 border border-emerald-200 shadow-xs"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          آمار و PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteTarget(row);
+                            setDeleteError(null);
+                          }}
+                          title="حذف و بایگانی محصول"
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 transition-colors hover:bg-rose-100 border border-rose-200 shadow-xs cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          حذف
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -318,6 +390,27 @@ export default function ProductsPage() {
           </div>
         </>
       )}
+
+      {/* Game Sales & Customers PDF Export Modal */}
+      {exportFor && (
+        <GameSalesExportModal
+          product={exportFor}
+          onClose={() => setExportFor(null)}
+          panelTitle="پنل مدیریت اونیتو"
+        />
+      )}
+
+      {/* Addons manager modal */}
+      <Modal
+        open={addonsFor !== null}
+        onClose={() => setAddonsFor(null)}
+        title="مدیریت افزونه‌ها"
+        wide
+      >
+        {addonsFor ? (
+          <AddonsManager api={api} productId={addonsFor.id} productTitle={addonsFor.titleFa} />
+        ) : null}
+      </Modal>
 
       {/* Create / edit modal */}
       <Modal
@@ -376,6 +469,48 @@ export default function ProductsPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => !deleteBusy && setDeleteTarget(null)}
+        title="تأیید حذف و بایگانی محصول"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-amber-800 border border-amber-200">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">آیا از حذف محصول «{deleteTarget?.titleFa}» اطمینان دارید؟</p>
+              <p className="text-amber-700">
+                جهت حفظ تاریخچه و سوابق خریداران، این محصول به وضعیت «بایگانی‌شده» منتقل و از فروشگاه برداشته می‌شود.
+              </p>
+            </div>
+          </div>
+
+          {deleteError && (
+            <p className="rounded-lg bg-red-50 p-2 text-xs text-red-600">{deleteError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => setDeleteTarget(null)}
+              className={ghostBtn}
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={handleDeleteConfirm}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {deleteBusy ? "در حال انجام…" : "تأیید و حذف محصول"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

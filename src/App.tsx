@@ -750,14 +750,20 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const heroCampaign = campaigns[0] || null;
 
   return (
-    <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-gray-100 font-sans selection:bg-lime-500 selection:text-black flex flex-col justify-between">
+    <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-[var(--cs-text)] font-sans selection:bg-purple-600 selection:text-white flex flex-col justify-between">
 
       {/* Toast Notification Alert */}
       {toastMessage && (
-        <div className={`fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl shadow-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in slide-in-from-bottom ${
-          toastMessage.type === 'error' ? 'bg-rose-950/90 text-rose-200 border-rose-800' : 'bg-[var(--cs-surface)]/95 text-lime-300 border-lime-500/40 shadow-lime-950/30'
+        <div className={`fixed bottom-20 sm:bottom-6 left-4 sm:left-6 z-50 px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl shadow-2xl border text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-in slide-in-from-bottom backdrop-blur-xl ${
+          toastMessage.type === 'error'
+            ? 'bg-rose-950/90 text-rose-200 border-rose-800 shadow-rose-950/30'
+            : 'bg-[var(--cs-surface)]/95 text-violet-700 dark:text-violet-300 border-violet-500/30 shadow-violet-950/20'
         }`}>
-          {toastMessage.type === 'error' ? <AlertCircle className="w-5 h-5 text-rose-400" /> : <Sparkles className="w-5 h-5 text-lime-400" />}
+          {toastMessage.type === 'error' ? (
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+          ) : (
+            <Sparkles className="w-5 h-5 text-violet-600 dark:text-violet-400 shrink-0" />
+          )}
           <span>{toastMessage.text}</span>
         </div>
       )}
@@ -814,14 +820,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!camp) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
-                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
-                  <p className="text-xs text-gray-400">
+                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'کمپین مورد نظر یافت نشد.'}
                   </p>
                   <button
                     onClick={() => router.push('/kickstarter')}
-                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به پیش‌خریدها
                   </button>
@@ -848,14 +854,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!gm) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
-                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
-                  <p className="text-xs text-gray-400">
+                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'بازی مورد نظر یافت نشد.'}
                   </p>
                   <button
                     onClick={() => router.push('/shop')}
-                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به فروشگاه
                   </button>
@@ -880,14 +886,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!ven) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-500 mx-auto" />
-                  <h2 className="text-xl font-bold text-white">داده‌ای یافت نشد</h2>
-                  <p className="text-xs text-gray-400">
+                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
+                  <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'ناشر مورد نظر یافت نشد.'}
                   </p>
                   <button
                     onClick={() => router.push('/vendors')}
-                    className="px-4 py-2 rounded-xl bg-lime-500 text-black text-xs font-bold hover:bg-lime-400 transition-colors"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به ناشران
                   </button>
@@ -912,8 +918,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           isAuthenticated ? (
             <div className="space-y-4">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-                <p className="text-xs text-gray-400">
-                  شما با شماره <strong className="text-lime-400 font-mono" dir="ltr">{currentUser.phone}</strong> وارد شده‌اید
+                <p className="text-xs text-[var(--cs-text-muted)]">
+                  شما با شماره <strong className="text-violet-600 dark:text-violet-400 font-mono" dir="ltr">{currentUser.phone}</strong> وارد شده‌اید
                 </p>
                 <button
                   onClick={() => logout()}
@@ -958,46 +964,46 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           /* VIEW 8: Publishers Directory */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
             <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-lime-400 bg-lime-500/10 px-3 py-1 rounded-lg border border-lime-500/20 mb-2">
-                <Building2 className="w-4 h-4" />
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 px-3 py-1 rounded-xl border border-violet-500/20 mb-2">
+                <Building2 className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>تولیدکنندگان و استودیوهای نشر بازی‌های رومیزی</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white">ناشران و تولیدکنندگان تاییدشده</h1>
-              <p className="text-xs sm:text-sm text-gray-400 mt-1">
+              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">ناشران و تولیدکنندگان تاییدشده</h1>
+              <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
                 مشاهده بیوگرافی، سوابق تولید، بازی‌های چاپ‌شده و شماره حساب‌های مستقیم بانکی هر استودیو.
               </p>
             </div>
 
             {vendors.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-w-0">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 min-w-0">
                 {vendors.map((ven) => (
                   <div
                     key={ven.id}
                     onClick={() => handleSelectVendor(ven.id)}
-                    className="min-w-0 bg-[var(--cs-surface)] border border-white/5 hover:border-lime-500/40 rounded-3xl p-6 transition-all cursor-pointer group space-y-4 shadow-xl"
+                    className="min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 hover:border-violet-500/50 rounded-3xl p-5 sm:p-6 transition-all cursor-pointer group space-y-4 shadow-sm hover:shadow-xl hover:shadow-violet-500/5"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[var(--cs-surface-raised)] border border-white/10 shrink-0">
+                      <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/60 dark:border-white/10 shrink-0">
                         <img src={ven.logo} alt={ven.nameFa} className="w-full h-full object-cover" />
                       </div>
                       <div>
-                        <h3 className="font-bold text-base text-white group-hover:text-lime-400 transition-colors">
+                        <h3 className="font-bold text-base text-[var(--cs-text)] group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
                           {ven.nameFa}
                         </h3>
-                        <p className="text-xs text-gray-400 font-mono">{ven.nameEn}</p>
-                        <span className="text-[11px] text-lime-400 block mt-1">
+                        <p className="text-xs text-[var(--cs-text-muted)] font-mono">{ven.nameEn}</p>
+                        <span className="text-[11px] text-violet-600 dark:text-violet-400 font-bold block mt-1">
                           شهر {ven.city} • امتیاز {ven.rating.toFixed(1)} / ۵
                         </span>
                       </div>
                     </div>
 
-                    <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[var(--cs-text-muted)] line-clamp-2 leading-relaxed">
                       {ven.descriptionFa}
                     </p>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/5 text-xs text-gray-400">
-                      <span>شماره کارت رسمی: <strong className="text-lime-400 font-mono">{ven.bankCardInfo.cardNumber}</strong></span>
-                      <span className="text-lime-400 font-bold group-hover:-translate-x-1 transition-transform">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--cn-200)]/60 dark:border-white/5 text-xs text-[var(--cs-text-muted)]">
+                      <span>شماره کارت رسمی: <strong className="text-violet-600 dark:text-violet-400 font-mono">{ven.bankCardInfo.cardNumber}</strong></span>
+                      <span className="text-violet-600 dark:text-violet-400 font-bold group-hover:-translate-x-1 transition-transform">
                         مشاهده بازی‌ها ←
                       </span>
                     </div>
@@ -1022,18 +1028,18 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             {/* Catalog Header */}
             <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-lime-400 bg-lime-500/10 px-3 py-1 rounded-lg border border-lime-500/20 mb-2">
-                <Layers className="w-4 h-4" />
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 px-3 py-1 rounded-xl border border-violet-500/20 mb-2">
+                <Layers className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>فروشگاه بازی‌های آماده ارسال (موجود در انبار)</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-white">فروشگاه بردگیم‌های موجود در انبار</h1>
-              <p className="text-xs sm:text-sm text-gray-400 mt-1">
+              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">فروشگاه بردگیم‌های موجود در انبار</h1>
+              <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
                 کلیه بازی‌های این بخش به صورت فیزیکی در انبار موجود بوده و بلافاصله پس از ثبت سفارش ارسال خواهند شد.
               </p>
             </div>
 
             {/* Filters Bar */}
-            <div className="bg-[var(--cs-surface)] p-4 sm:p-6 rounded-3xl border border-white/5 space-y-4">
+            <div className="bg-[var(--cs-surface)] p-4 sm:p-6 rounded-3xl border border-[var(--cn-200)]/70 dark:border-white/5 space-y-4 shadow-sm">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Search Bar */}
                 <div className="relative">
@@ -1043,7 +1049,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجوی عنوان بازی یا ناشر..."
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-white placeholder:text-gray-500 focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                   />
                 </div>
 
@@ -1051,7 +1057,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-gray-200 focus:outline-none focus:border-lime-500"
+                  className="bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 >
                   <option value="همه">تمام دسته‌بندی‌ها</option>
                   <option value="استراتژی">استراتژی</option>
@@ -1064,7 +1070,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-xs text-gray-200 focus:outline-none focus:border-lime-500"
+                  className="bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 >
                   <option value="bgg">مرتب‌سازی بر اساس رتبه BGG</option>
                   <option value="priceAsc">ارزان‌ترین به گران‌ترین</option>
@@ -1075,15 +1081,15 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
               {/* Mechanism Quick Chips */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-                <span className="text-gray-400 text-[11px] shrink-0">مکانیزم‌های داغ:</span>
+                <span className="text-[var(--cs-text-muted)] text-[11px] shrink-0 font-medium">مکانیزم‌های داغ:</span>
                 {['همه', 'Area Control', 'Engine Building', 'Hidden Roles', 'Dice Rolling', 'Modular Board'].map((m) => (
                   <button
                     key={m}
                     onClick={() => setSelectedMechanism(m)}
                     className={`px-3 py-1 rounded-xl shrink-0 transition-all font-bold ${
                       selectedMechanism === m
-                        ? 'bg-lime-600 text-[color:var(--cs-white)] shadow-sm'
-                        : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-white border border-white/5'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
+                        : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] border border-[var(--cn-200)]/60 dark:border-white/5'
                     }`}
                   >
                     {m}
@@ -1136,44 +1142,52 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Flame className="w-5 h-5 text-lime-500" />
-                    <h2 className="text-xl sm:text-2xl font-black text-white">کمپین‌های پیش‌فروش و تامین مالی جمعی</h2>
+                    <Flame className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">کمپین‌های پیش‌فروش و تامین مالی جمعی</h2>
                   </div>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-[var(--cs-text-muted)] mt-1">
                     از تولید نسخه‌های لوکس و کالکتور بردگیم حمایت کنید و با پرداخت اقساطی یا کارت‌به‌کارت مستقیم سهیم شوید.
                   </p>
                 </div>
 
                 {/* Filter Pills */}
-                <div className="flex items-center gap-2 bg-[var(--cs-surface)] p-1.5 rounded-2xl border border-white/5 text-xs">
+                <div className="flex items-center gap-1.5 sm:gap-2 bg-[var(--cs-surface)] p-1.5 rounded-2xl border border-[var(--cn-200)]/70 dark:border-white/5 text-xs overflow-x-auto">
                   <button
                     onClick={() => setCampaignFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                      campaignFilter === 'all' ? 'bg-lime-600 text-[color:var(--cs-white)] shadow-sm' : 'text-gray-400 hover:text-[color:var(--cs-white)]'
+                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                      campaignFilter === 'all'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
+                        : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
                     همه کمپین‌ها
                   </button>
                   <button
                     onClick={() => setCampaignFilter('active')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                      campaignFilter === 'active' ? 'bg-lime-600 text-[color:var(--cs-white)] shadow-sm' : 'text-gray-400 hover:text-[color:var(--cs-white)]'
+                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                      campaignFilter === 'active'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
+                        : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
                     در حال جمع‌آوری
                   </button>
                   <button
                     onClick={() => setCampaignFilter('ending')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                      campaignFilter === 'ending' ? 'bg-lime-600 text-[color:var(--cs-white)] shadow-sm' : 'text-gray-400 hover:text-[color:var(--cs-white)]'
+                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                      campaignFilter === 'ending'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
+                        : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
                     روزهای پایانی
                   </button>
                   <button
                     onClick={() => setCampaignFilter('funded')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                      campaignFilter === 'funded' ? 'bg-lime-600 text-[color:var(--cs-white)] shadow-sm' : 'text-gray-400 hover:text-[color:var(--cs-white)]'
+                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                      campaignFilter === 'funded'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
+                        : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
                     }`}
                   >
                     تکمیل ظرفیت ۱۰۰٪
@@ -1192,10 +1206,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     />
                   ))
                 ) : (
-                  <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8">
-                    <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
-                    <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
-                    <p className="text-xs text-gray-400 mt-2">
+                  <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-[var(--cn-200)]/70 dark:border-white/5 p-8">
+                    <PackageX className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+                    <h3 className="text-lg font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h3>
+                    <p className="text-xs text-[var(--cs-text-muted)] mt-2">
                       {dbError
                         ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
                         : 'در حال حاضر هیچ کمپین فعالی ثبت نشده است.'}
@@ -1207,7 +1221,37 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           </div>
         ) : (
           /* VIEW 11: Homepage Landing with Interactive Graphic Grid */
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 animate-in fade-in py-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12 animate-in fade-in py-4 sm:py-6">
+
+            {/* Mobile Category Quick Bar */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-xs">
+              <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-1 rounded-xl shrink-0">
+                دسته‌بندی‌ها:
+              </span>
+              {[
+                { name: 'همه بازی‌ها', tab: 'games' },
+                { name: 'پیش‌خریدها', tab: 'kickstarter' },
+                { name: 'استراتژیک', tab: 'games' },
+                { name: 'دورهمی و پارتی', tab: 'games' },
+                { name: 'کارت‌بازی', tab: 'games' },
+                { name: 'محاسبه‌گر کاور', modal: true },
+                { name: 'موسیقی زمینه', tab: 'music' },
+              ].map((item, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => {
+                    if (item.modal && games[0]) {
+                      setSleeveAdvisorGame(games[0]);
+                    } else if (item.tab) {
+                      handleNavClick(item.tab as any);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl shrink-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-500/40 text-xs font-bold transition-all shadow-xs"
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
 
             {/* Bento Graphic Grid Navigation Hub */}
             <HomeGraphicGrid
@@ -1219,7 +1263,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             {/* Featured Hero Campaign */}
             {heroCampaign && (
-              <div className="pt-6 border-t border-white/5">
+              <div className="pt-6 border-t border-[var(--cn-200)]/60 dark:border-white/5">
                 <KickstarterHero
                   campaign={heroCampaign}
                   onViewCampaign={handleSelectCampaign}
@@ -1229,14 +1273,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             )}
 
             {/* In-Stock Store Highlights */}
-            <div className="pt-6 border-t border-white/5 space-y-6">
+            <div className="pt-6 border-t border-[var(--cn-200)]/60 dark:border-white/5 space-y-6">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-lime-400" />
-                    <h2 className="text-xl sm:text-2xl font-black text-white">بازی‌های موجود در انبار (تحویل فوری)</h2>
+                    <Layers className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+                    <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">بازی‌های موجود در انبار (تحویل فوری)</h2>
                   </div>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-xs text-[var(--cs-text-muted)] mt-1">
                     نسخه‌های چاپ‌شده و موجود در انبار با قابلیت ارسال فوری پست پیشتاز و تسویه با کارت یا کیف‌پول.
                   </p>
                 </div>
@@ -1244,7 +1288,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 {games.length > 0 && (
                   <button
                     onClick={() => handleNavClick('games')}
-                    className="text-xs text-lime-400 font-bold hover:underline"
+                    className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
                   >
                     مشاهده تمام {games.length} بازی ←
                   </button>

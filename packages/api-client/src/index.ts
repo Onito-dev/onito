@@ -7,6 +7,10 @@ import type {
   CreateCouponBody,
   CreateOrderBody,
   AddOrderItemBody,
+  AdjustOrderCostBody,
+  UpdateOrderBody,
+  UpdateOrderItemBody,
+  UpdateOrderStatusBody,
   CreateShippingMethodBody,
   Customer,
   DashboardStats,
@@ -18,13 +22,21 @@ import type {
   Payment,
   PaymentInstallment,
   Product,
+  ProductAddon,
+  ProductSalesReport,
   Publisher,
+  PublisherCredentials,
+  UpdatePublisherCredentialsBody,
+  PaymentPlan,
+  SavePaymentPlanBody,
+  SaveProductAddonBody,
   Settlement,
   Shipment,
   ShippingMethod,
   SystemHealth,
   UpdateCampaignBody,
   UpdateCouponBody,
+  UpdateInstallmentBody,
   UpdateShipmentBody,
   UpdateShippingMethodBody,
   UploadReceiptBody,
@@ -117,11 +129,28 @@ export function createClient(options: ClientOptions) {
     const body = await res.json().catch(() => null);
 
     if (!res.ok) {
-      const err = body?.error as ApiError | undefined;
-      throw new OnitoApiError(
-        res.status,
-        err ?? { code: "UNKNOWN", message: "خطای ناشناخته سرویس" }
-      );
+      let code = "UNKNOWN";
+      let message = "خطای سرور. لطفاً دوباره تلاش کنید.";
+      let details: unknown = undefined;
+
+      if (body && typeof body === "object") {
+        if (typeof body.error === "object" && body.error !== null) {
+          code = body.error.code || code;
+          message = body.error.message || message;
+          details = body.error.details;
+        } else if (typeof body.message === "string" && body.message.trim()) {
+          message = body.message;
+          code = typeof body.error === "string" ? body.error : String(body.statusCode || code);
+        } else if (Array.isArray(body.message)) {
+          message = body.message.join(" - ");
+          code = typeof body.error === "string" ? body.error : "VALIDATION_ERROR";
+        } else if (typeof body.error === "string" && body.error.trim()) {
+          message = body.error;
+          code = String(body.statusCode || code);
+        }
+      }
+
+      throw new OnitoApiError(res.status, { code, message, details });
     }
 
     return (body?.data ?? body) as T;
@@ -152,16 +181,44 @@ export function createClient(options: ClientOptions) {
       update: (id: string, body: Partial<Product>) =>
         request<Product>(`/v1/products/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       remove: (id: string) => request<void>(`/v1/products/${id}`, { method: "DELETE" }),
+      // ── Addons (افزونه‌ها) ──
+      addons: {
+        list: (productId: string) =>
+          request<ProductAddon[]>(`/v1/products/${productId}/addons`),
+        create: (productId: string, body: SaveProductAddonBody) =>
+          request<ProductAddon>(`/v1/products/${productId}/addons`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        update: (productId: string, addonId: string, body: SaveProductAddonBody) =>
+          request<ProductAddon>(`/v1/products/${productId}/addons/${addonId}`, {
+            method: "PUT",
+            body: JSON.stringify(body),
+          }),
+        remove: (productId: string, addonId: string) =>
+          request<{ id: string }>(`/v1/products/${productId}/addons/${addonId}`, {
+            method: "DELETE",
+          }),
+      },
     },
 
     publishers: {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Publisher>>("/v1/publishers", {}, params),
-      get: (id: string) => request<Publisher>(`/v1/publishers/${id}`),
+      get: (id: string) => request<Publisher & { credentials?: PublisherCredentials }>(`/v1/publishers/${id}`),
       create: (body: Partial<Publisher>) =>
         request<Publisher>("/v1/publishers", { method: "POST", body: JSON.stringify(body) }),
-      update: (id: string, body: Partial<Publisher>) =>
+      update: (id: string, body: Partial<Publisher> & { panelPassword?: string; panelPhone?: string }) =>
         request<Publisher>(`/v1/publishers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      remove: (id: string) =>
+        request<{ id: string }>(`/v1/publishers/${id}`, { method: "DELETE" }),
+      getCredentials: (id: string) =>
+        request<PublisherCredentials>(`/v1/publishers/${id}/credentials`),
+      updateCredentials: (id: string, body: UpdatePublisherCredentialsBody) =>
+        request<PublisherCredentials>(`/v1/publishers/${id}/credentials`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
     },
 
     campaigns: {
@@ -194,8 +251,30 @@ export function createClient(options: ClientOptions) {
         request<Order>(`/v1/orders/${id}/receipt/verify`, { method: "POST", body: JSON.stringify(body) }),
       addItem: (id: string, body: AddOrderItemBody) =>
         request<Order>(`/v1/orders/${id}/items`, { method: "POST", body: JSON.stringify(body) }),
+      updateItem: (id: string, itemId: string, body: UpdateOrderItemBody) =>
+        request<Order>(`/v1/orders/${id}/items/${itemId}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
       removeItem: (id: string, itemId: string) =>
         request<Order>(`/v1/orders/${id}/items/${itemId}`, { method: "DELETE" }),
+      remove: (id: string) =>
+        request<{ id: string }>(`/v1/orders/${id}`, { method: "DELETE" }),
+      adjustCost: (id: string, body: AdjustOrderCostBody) =>
+        request<Order>(`/v1/orders/${id}/adjustments`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      updateStatus: (id: string, body: UpdateOrderStatusBody) =>
+        request<Order>(`/v1/orders/${id}/status`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      update: (id: string, body: UpdateOrderBody) =>
+        request<Order>(`/v1/orders/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
     },
 
     payments: {
@@ -227,6 +306,29 @@ export function createClient(options: ClientOptions) {
         request<PaymentInstallment>(`/v1/installments/${id}/verify`, {
           method: "POST",
           body: JSON.stringify(body),
+        }),
+      update: (id: string, body: UpdateInstallmentBody) =>
+        request<PaymentInstallment>(`/v1/installments/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+    },
+
+    paymentPlans: {
+      list: () => request<PaymentPlan[]>("/v1/payment-plans"),
+      create: (body: SavePaymentPlanBody) =>
+        request<PaymentPlan>("/v1/payment-plans", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id: string, body: SavePaymentPlanBody) =>
+        request<PaymentPlan>(`/v1/payment-plans/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      remove: (id: string) =>
+        request<PaymentPlan | { id: string }>(`/v1/payment-plans/${id}`, {
+          method: "DELETE",
         }),
     },
 
@@ -296,6 +398,8 @@ export function createClient(options: ClientOptions) {
 
     reports: {
       dashboard: () => request<DashboardStats>("/v1/reports/dashboard"),
+      productSales: (params: { publisherId?: string; productId?: string } = {}) =>
+        request<ProductSalesReport>("/v1/reports/product-sales", {}, params),
     },
 
     health: {

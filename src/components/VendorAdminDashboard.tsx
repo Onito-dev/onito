@@ -441,7 +441,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-black text-white">{inst.campaignTitle}</span>
-                              <span className="bg-lime-500/20 text-lime-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-lime-500/30">
+                              <span className="bg-violet-500/20 text-violet-600 dark:text-violet-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-violet-500/30">
                                 {inst.stageName}
                               </span>
                             </div>

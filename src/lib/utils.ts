@@ -25,10 +25,10 @@ export function getDaysLeft(endDateString: string): number {
 }
 
 export function getComplexityLabel(weight: number): { label: string; color: string; desc: string } {
-  if (weight <= 1.5) return { label: 'بسیار ساده / مهمانی', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30', desc: 'مناسب همه رده‌های سنی، یادگیری زیر ۵ دقیقه' };
-  if (weight <= 2.5) return { label: 'متوسط / خانوادگی', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30', desc: 'استراتژی روان و جذاب برای جمع‌های دوستانه' };
-  if (weight <= 3.5) return { label: 'استراتژیک متوسط رو به بالا', color: 'bg-green-500/20 text-green-400 border-green-500/30', desc: 'تصمیم‌گیری‌های عمیق و تفکر تاکتیکی' };
-  return { label: 'سنگین و پیچیده (Hardcore)', color: 'bg-rose-500/20 text-rose-400 border-rose-500/30', desc: 'مخصوص بردگیمرهای حرفه‌ای با ساعت‌ها تحلیل و نبرد فکری' };
+  if (weight <= 1.5) return { label: 'بسیار ساده / مهمانی', color: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30', desc: 'مناسب همه رده‌های سنی، یادگیری زیر ۵ دقیقه' };
+  if (weight <= 2.5) return { label: 'متوسط / خانوادگی', color: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30', desc: 'استراتژی روان و جذاب برای جمع‌های دوستانه' };
+  if (weight <= 3.5) return { label: 'استراتژیک متوسط رو به بالا', color: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30', desc: 'تصمیم‌گیری‌های عمیق و تفکر تاکتیکی' };
+  return { label: 'سنگین و پیچیده (Hardcore)', color: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30', desc: 'مخصوص بردگیمرهای حرفه‌ای با ساعت‌ها تحلیل و نبرد فکری' };
 }
 
 // Generate JSON-LD Structured Data for SEO

@@ -58,7 +58,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
       bestForGames: ['Gloomhaven', 'Catan', 'افسانه تهماسب', 'Clank!'],
       coverImage: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=800&auto=format&fit=crop&q=80',
       bpm: 110,
-      moodColor: 'from-green-600 to-lime-500',
+      moodColor: 'from-violet-600 to-purple-600',
       baseFreq: 220,
       ambientSound: 'صدای آتش شومینه و همهمه مهمان‌خانه'
     },
@@ -82,7 +82,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
       bestForGames: ['Nemesis', 'Eclipse', 'Terraforming Mars', 'Dune'],
       coverImage: 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=800&auto=format&fit=crop&q=80',
       bpm: 90,
-      moodColor: 'from-cyan-600 to-blue-600',
+      moodColor: 'from-violet-700 to-purple-800',
       baseFreq: 146.83,
       ambientSound: 'صدای موتور سفینه و امواج کیهانی'
     },
@@ -340,7 +340,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
               <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                 <button
                   onClick={togglePlay}
-                  className={`w-16 h-16 rounded-full ${isPlaying ? 'bg-lime-500 text-black' : 'bg-[var(--cs-white)]/90 text-black hover:scale-110'} flex items-center justify-center shadow-2xl transition-transform active:scale-95`}
+                  className={`w-16 h-16 rounded-full ${isPlaying ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white' : 'bg-[var(--cs-white)]/90 text-black hover:scale-110'} flex items-center justify-center shadow-2xl transition-transform active:scale-95`}
                 >
                   {isPlaying ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current translate-x-0.5" />}
                 </button>
@@ -348,8 +348,8 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
 
               {/* Animated Music Indicator */}
               {isPlaying && (
-                <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full text-[10px] font-bold text-lime-400 flex items-center gap-1.5 border border-lime-500/30">
-                  <span className="w-2 h-2 rounded-full bg-lime-500 animate-ping" />
+                <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-full text-[10px] font-bold text-violet-600 dark:text-violet-400 flex items-center gap-1.5 border border-violet-500/30">
+                  <span className="w-2 h-2 rounded-full bg-violet-600 animate-ping" />
                   <span>در حال پخش زنده</span>
                 </div>
               )}
@@ -375,7 +375,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
               <span className="text-[11px] text-gray-400 font-bold block">مناسب برای بردگیم‌های:</span>
               <div className="flex flex-wrap items-center gap-2">
                 {currentTrack.bestForGames.map(game => (
-                  <span key={game} className="text-xs font-bold bg-[var(--cs-surface-raised)] text-lime-300 border border-lime-500/20 px-3 py-1 rounded-xl">
+                  <span key={game} className="text-xs font-bold bg-[var(--cs-surface-raised)] text-violet-600 dark:text-violet-300 border border-violet-500/20 px-3 py-1 rounded-xl">
                     🎲 {game}
                   </span>
                 ))}
@@ -401,7 +401,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                       height: isPlaying ? `${Math.max(15, (h * (Math.sin(Date.now() / 200 + i) * 0.3 + 0.7)))}%` : '15%',
                       transition: 'height 0.15s ease'
                     }}
-                    className={`flex-1 rounded-full ${isPlaying ? 'bg-gradient-to-t from-lime-500 to-green-300' : 'bg-gray-700'}`}
+                    className={`flex-1 rounded-full ${isPlaying ? 'bg-gradient-to-t from-violet-600 to-purple-400' : 'bg-gray-700'}`}
                   />
                 ))}
               </div>
@@ -412,7 +412,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                   onClick={() => setIsMuted(!isMuted)}
                   className="text-gray-400 hover:text-white p-1"
                 >
-                  {isMuted || volume === 0 ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-lime-400" />}
+                  {isMuted || volume === 0 ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
                 </button>
                 <input
                   type="range"
@@ -424,7 +424,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                     setVolume(parseFloat(e.target.value));
                     setIsMuted(false);
                   }}
-                  className="flex-1 accent-lime-500 h-1.5 bg-gray-700 rounded-lg cursor-pointer"
+                  className="flex-1 accent-purple-600 h-1.5 bg-gray-700 rounded-lg cursor-pointer"
                 />
                 <span className="text-[11px] text-gray-400 font-mono w-10 text-left">
                   {Math.round((isMuted ? 0 : volume) * 100)}٪
@@ -451,8 +451,8 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             onClick={() => triggerSfx('dice')}
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'dice'
-                ? 'bg-lime-500 text-black border-lime-400 scale-95'
-                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-lime-400 border-white/5 hover:border-lime-500/30'
+                ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white border-violet-400 scale-95'
+                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-violet-600 dark:hover:text-violet-400 border-white/5 hover:border-violet-500/30'
             }`}
           >
             <Dices className="w-4 h-4" />
@@ -500,7 +500,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
       {/* Playlist Grid */}
       <div className="space-y-4">
         <h3 className="text-lg font-black text-white flex items-center gap-2">
-          <Disc className="w-5 h-5 text-lime-400 animate-spin" style={{ animationDuration: '8s' }} />
+          <Disc className="w-5 h-5 text-violet-600 dark:text-violet-400 animate-spin" style={{ animationDuration: '8s' }} />
           <span>تمام فضاسازی‌ها و تم‌های صوتی شب بازی</span>
         </h3>
 
@@ -522,7 +522,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                     <img src={track.coverImage} alt={track.titleFa} className="w-full h-full object-cover" />
                     {isSelected && isPlaying && (
                       <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <span className="w-3 h-3 rounded-full bg-lime-500 animate-ping" />
+                        <span className="w-3 h-3 rounded-full bg-violet-600 animate-ping" />
                       </div>
                     )}
                   </div>
@@ -531,7 +531,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                     <span className="text-[10px] font-bold text-purple-400 block truncate">
                       {track.genre}
                     </span>
-                    <h4 className="text-sm font-bold text-white group-hover:text-lime-400 transition-colors truncate mt-0.5">
+                    <h4 className="text-sm font-bold text-white group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors truncate mt-0.5">
                       {track.titleFa}
                     </h4>
                     <span className="text-[11px] text-gray-400 mt-1 block">
@@ -557,7 +557,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                     }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
                       isSelected && isPlaying
-                        ? 'bg-lime-500 text-black'
+                        ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white'
                         : 'bg-white/5 text-gray-300 hover:text-white hover:bg-white/10'
                     }`}
                   >

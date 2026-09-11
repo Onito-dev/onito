@@ -10,6 +10,7 @@ import {
   Wallet,
   Megaphone,
   CalendarClock,
+  BarChart3,
   LogOut,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
   { href: "/settlements", label: "تسویه‌ها", icon: Wallet },
+  { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3 },
 ];
 
 export default function Sidebar() {

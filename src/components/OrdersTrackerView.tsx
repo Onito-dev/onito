@@ -147,7 +147,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         );
       case 'installments_active':
         return (
-          <span className="inline-flex items-center gap-1 bg-lime-500/10 text-lime-400 border border-lime-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <Calendar className="w-3.5 h-3.5" /> اقساط فعال
           </span>
         );
@@ -177,7 +177,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       case 'in_review':
         return <span className="text-green-400 text-xs font-semibold">بررسی مالی و تایید اولیه</span>;
       case 'processing':
-        return <span className="text-blue-400 text-xs font-semibold">آماده‌سازی در انبار</span>;
+        return <span className="text-purple-700 dark:text-purple-400 text-xs font-semibold">آماده‌سازی در انبار</span>;
       case 'production':
         return <span className="text-purple-400 text-xs font-semibold">در خط چاپ و تولید ناشر</span>;
       case 'shipped':
@@ -211,7 +211,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       <div className="min-w-0 bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-lime-400 bg-lime-500/10 px-2.5 py-1 rounded-lg border border-lime-500/20 mb-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-2.5 py-1 rounded-lg border border-violet-500/20 mb-2">
               <ClipboardList className="w-3.5 h-3.5" />
               <span>پنل اختصاصی کاربر و پیگیری اقساط</span>
             </div>
@@ -227,7 +227,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             {onNavigateToKickstarter && (
               <button
                 onClick={onNavigateToKickstarter}
-                className="px-3.5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>پیش‌خریدهای جدید</span>
@@ -243,14 +243,14 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             onClick={() => setActiveSubTab('installments')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'installments'
-                ? 'bg-lime-500 text-black shadow-md font-black'
+                ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
                 : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
             }`}
           >
             <Calendar className="w-4 h-4" />
             <span>مدیریت اقساط من</span>
             {totalPendingCount > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'installments' ? 'bg-black/20 text-black' : 'bg-lime-500/20 text-lime-400'}`}>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'installments' ? 'bg-white/20 text-white' : 'bg-violet-500/20 text-violet-600 dark:text-violet-400'}`}>
                 {formatNumberFa(totalPendingCount)}
               </span>
             )}
@@ -261,13 +261,13 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             onClick={() => setActiveSubTab('all_orders')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'all_orders'
-                ? 'bg-lime-500 text-black shadow-md font-black'
+                ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
                 : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
             }`}
           >
             <Package className="w-4 h-4" />
             <span>همه خریدها و پیش‌خریدها</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'all_orders' ? 'bg-black/20 text-black' : 'bg-white/10 text-gray-400'}`}>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'all_orders' ? 'bg-white/20 text-white' : 'bg-white/10 text-gray-400'}`}>
               {formatNumberFa(orders.length)}
             </span>
           </button>
@@ -277,7 +277,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             onClick={() => setActiveSubTab('profile')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'profile'
-                ? 'bg-lime-500 text-black shadow-md font-black'
+                ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
                 : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
             }`}
           >
@@ -297,7 +297,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
               <span className="text-[11px] text-gray-400 block mb-1">مجموع کل تعهد اقساطی</span>
               <div className="text-lg font-black text-white">{formatToman(totalInstallmentsAmount)}</div>
               <div className="w-full bg-[var(--cs-surface-raised)] h-1.5 rounded-full mt-2 overflow-hidden">
-                <div className="bg-lime-500 h-full rounded-full transition-all" style={{ width: `${paidPercent}%` }} />
+                <div className="bg-violet-600 h-full rounded-full transition-all" style={{ width: `${paidPercent}%` }} />
               </div>
               <span className="text-[10px] text-gray-500 mt-1 block">{formatNumberFa(paidPercent)}٪ پرداخت شده</span>
             </div>
@@ -308,27 +308,27 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
               <span className="text-[10px] text-gray-400 mt-1 block">تایید شده توسط بخش مالی</span>
             </div>
 
-            <div className="bg-[var(--cs-surface-deep)] border border-lime-500/20 p-4 rounded-2xl bg-lime-500/[0.02]">
-              <span className="text-[11px] text-lime-400 block mb-1">مانده اقساط در نوبت</span>
-              <div className="text-lg font-black text-lime-400">{formatToman(remainingInstallmentAmount)}</div>
+            <div className="bg-[var(--cs-surface-deep)] border border-violet-500/20 p-4 rounded-2xl bg-violet-500/[0.02]">
+              <span className="text-[11px] text-violet-600 dark:text-violet-400 block mb-1">مانده اقساط در نوبت</span>
+              <div className="text-lg font-black text-violet-600 dark:text-violet-400">{formatToman(remainingInstallmentAmount)}</div>
               <span className="text-[10px] text-gray-400 mt-1 block">{formatNumberFa(totalPendingCount)} قسط باقیمانده</span>
             </div>
           </div>
 
           {/* Next Due Alert Banner */}
           {nextDueInstallment && (
-            <div className="bg-gradient-to-r from-lime-950/40 via-[var(--cs-surface-raised)] to-[var(--cs-surface-deep)] border border-lime-500/30 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-gradient-to-r from-purple-950/40 via-[var(--cs-surface-raised)] to-[var(--cs-surface-deep)] border border-violet-500/30 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse" />
-                  <span className="text-xs font-bold text-lime-400">نزدیک‌ترین قسط سررسید شده:</span>
+                  <span className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
+                  <span className="text-xs font-bold text-violet-600 dark:text-violet-400">نزدیک‌ترین قسط سررسید شده:</span>
                   <span className="text-xs font-bold text-white font-mono">سفارش {nextDueInstallment.order.orderNumber}</span>
                 </div>
                 <h3 className="text-sm font-bold text-gray-100">
                   {nextDueInstallment.item.title} ({nextDueInstallment.order.items[0]?.gameTitleFa})
                 </h3>
                 <div className="text-xs text-gray-400 flex items-center gap-3">
-                  <span>موعد سررسید: <strong className="text-lime-300">{nextDueInstallment.item.dueDateFa}</strong></span>
+                  <span>موعد سررسید: <strong className="text-violet-600 dark:text-violet-300">{nextDueInstallment.item.dueDateFa}</strong></span>
                   <span>•</span>
                   <span>مبلغ قسط: <strong className="text-white font-bold">{formatToman(nextDueInstallment.item.amountToman)}</strong></span>
                 </div>
@@ -344,7 +344,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                   nextDueInstallment!.item.cartItemId,
                   nextDueInstallment!.item.receiptImageUrl
                 )}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-lime-500 hover:bg-lime-400 text-black font-black text-xs transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-lime-500/20"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black text-xs transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-violet-500/20"
               >
                 <CreditCard className="w-4 h-4" />
                 <span>واریز کارت‌به‌کارت و ثبت فیش</span>
@@ -381,7 +381,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
                     <div className="text-left sm:text-right">
                       <span className="text-[10px] text-gray-400 block">کل مبلغ اقساطی:</span>
-                      <strong className="text-sm text-lime-400 font-bold">{formatToman(order.finalPayableToman)}</strong>
+                      <strong className="text-sm text-violet-600 dark:text-violet-400 font-bold">{formatToman(order.finalPayableToman)}</strong>
                     </div>
                   </div>
 
@@ -413,7 +413,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           </div>
 
                           <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
-                            <span className="text-xs font-bold text-lime-400 font-mono">{formatToman(inst.amountToman)}</span>
+                            <span className="text-xs font-bold text-violet-600 dark:text-violet-400 font-mono">{formatToman(inst.amountToman)}</span>
 
                             {isPaid ? (
                               <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
@@ -422,7 +422,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                             ) : (
                               <button
                                 onClick={() => handleOpenReceiptModal(order.id, inst.installmentNumber, inst.amountToman, order.items[0]?.vendorName, inst.cartItemId, inst.receiptImageUrl)}
-                                className="px-3 py-1.5 rounded-lg bg-lime-500 hover:bg-lime-400 text-black font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm"
+                                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm"
                               >
                                 <span>واریز / ارسال رسید</span>
                               </button>
@@ -449,19 +449,19 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             <span className="text-gray-500 text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
             <button
               onClick={() => setOrderFilter('all')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               همه ({formatNumberFa(orders.length)})
             </button>
             <button
               onClick={() => setOrderFilter('kickstarter')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-lime-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               پیش‌خریدهای کیک‌استارتر
             </button>
             <button
               onClick={() => setOrderFilter('cash')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-lime-500 text-black shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
             >
               خریدهای نقدی
             </button>
@@ -506,7 +506,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           <span>•</span>
                           <span>وضعیت: {getOrderStatusBadge(order.orderStatus)}</span>
                           {order.items.some(i => i.isKickstarter) && (
-                            <span className="bg-lime-500/20 text-lime-400 text-[10px] px-1.5 py-0.5 rounded font-bold">
+                            <span className="bg-violet-500/20 text-violet-600 dark:text-violet-400 text-[10px] px-1.5 py-0.5 rounded font-bold">
                               🔥 پیش‌خرید کیک‌استارتر
                             </span>
                           )}
@@ -516,7 +516,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                       <div className="flex items-center justify-between sm:justify-end gap-4">
                         <div className="text-right sm:text-left">
                           <span className="text-[10px] text-gray-400 block">مبلغ کل فاکتور:</span>
-                          <span className="text-sm sm:text-base font-black text-lime-400 font-mono">
+                          <span className="text-sm sm:text-base font-black text-violet-600 dark:text-violet-400 font-mono">
                             {formatToman(order.finalPayableToman)}
                           </span>
                         </div>
@@ -540,7 +540,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                 <img src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0" />
                                 <div className="overflow-hidden text-xs">
                                   <h5 className="font-bold text-white truncate">{item.gameTitleFa}</h5>
-                                  {item.tierTitle && <span className="text-[10px] text-lime-400 block">⭐ {item.tierTitle}</span>}
+                                  {item.tierTitle && <span className="text-[10px] text-violet-600 dark:text-violet-400 block">⭐ {item.tierTitle}</span>}
                                   <span className="text-[10px] text-gray-500 block">ناشر: {item.vendorName}</span>
                                   <span className="text-gray-300 font-bold text-[11px] block mt-0.5">
                                     {formatNumberFa(item.quantity)} عدد × {formatToman(item.unitPriceToman)}
@@ -554,7 +554,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                         {/* Production / Shipping Timeline for Kickstarter */}
                         {order.items.some(i => i.isKickstarter) && (
                           <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-2">
-                            <span className="text-xs font-bold text-lime-400 flex items-center gap-1">
+                            <span className="text-xs font-bold text-violet-600 dark:text-violet-400 flex items-center gap-1">
                               <Truck className="w-3.5 h-3.5" /> وضعیت خط تولید و تحویل پیش‌خرید
                             </span>
                             <p className="text-[11px] text-gray-400">
@@ -568,12 +568,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
-                                <Receipt className="w-3.5 h-3.5 text-lime-400" />
+                                <Receipt className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                                 <span>رسید کارت‌به‌کارت مستقیم به حساب ناشر ({order.cardToCardDetails.vendorName})</span>
                               </span>
                               <button
                                 onClick={() => handleOpenReceiptModal(order.id, undefined, order.finalPayableToman, order.cardToCardDetails?.vendorName, undefined, order.cardToCardDetails?.receiptImageUrl)}
-                                className="text-xs text-lime-400 font-bold hover:underline"
+                                className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
                               >
                                 ویرایش فیش
                               </button>
@@ -610,7 +610,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                               </div>
                               <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
                                 <span className="text-[10px] text-gray-400 block">کارت مقصد:</span>
-                                <strong className="text-lime-400 font-mono text-[11px] block">{order.cardToCardDetails.cardNumber}</strong>
+                                <strong className="text-violet-600 dark:text-violet-400 font-mono text-[11px] block">{order.cardToCardDetails.cardNumber}</strong>
                               </div>
                               <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
                                 <span className="text-[10px] text-gray-400 block">زمان واریز:</span>
@@ -642,7 +642,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         <div className="space-y-6 animate-in fade-in">
           <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <UserIcon className="w-4 h-4 text-lime-400" />
+              <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>مشخصات حساب کاربری</span>
             </h3>
 
@@ -665,7 +665,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
           <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-lime-400" />
+                <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>آدرس‌های ذخیره شده جهت ارسال سفارشات</span>
               </h3>
             </div>
@@ -675,7 +675,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                 <div key={addr.id} className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 text-xs space-y-1">
                   <div className="flex items-center justify-between">
                     <strong className="text-white font-bold">{addr.title}</strong>
-                    <span className="text-[10px] bg-lime-500/10 text-lime-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
+                    <span className="text-[10px] bg-violet-500/10 text-violet-600 dark:text-violet-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
                   </div>
                   <p className="text-gray-300">{addr.fullAddress}</p>
                   <div className="flex items-center gap-4 text-gray-400 text-[11px] pt-1">
@@ -695,7 +695,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
           <div className="bg-[var(--cs-surface-raised)] border border-white/10 rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-lime-400" />
+                <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>{selectedPayTarget.installmentNumber ? `پرداخت قسط شماره ${formatNumberFa(selectedPayTarget.installmentNumber)}` : 'ثبت فیش واریز بانکی'}</span>
               </h3>
               <button
@@ -707,9 +707,9 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             </div>
 
             {selectedPayTarget.amount > 0 && (
-              <div className="bg-lime-500/10 border border-lime-500/20 p-3 rounded-xl flex items-center justify-between text-xs">
+              <div className="bg-violet-500/10 border border-violet-500/20 p-3 rounded-xl flex items-center justify-between text-xs">
                 <span className="text-gray-300">مبلغ واریزی:</span>
-                <strong className="text-lime-400 font-black text-sm">{formatToman(selectedPayTarget.amount)}</strong>
+                <strong className="text-violet-600 dark:text-violet-400 font-black text-sm">{formatToman(selectedPayTarget.amount)}</strong>
               </div>
             )}
 
@@ -733,7 +733,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmReceiptUpload}
-                className="flex-1 bg-lime-500 hover:bg-lime-400 text-black py-2.5 rounded-xl text-xs font-black shadow-lg shadow-lime-500/20 transition-colors"
+                className="flex-1 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white py-2.5 rounded-xl text-xs font-black shadow-lg shadow-violet-500/20 transition-colors"
               >
                 تایید و ثبت فیش
               </button>

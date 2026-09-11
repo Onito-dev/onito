@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import type { VerifyReceiptBody } from "@onito/shared-types";
+import type { UpdateOrderBody, VerifyReceiptBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { InstallmentsService } from "../installments/installments.service";
@@ -20,6 +20,16 @@ function isPublisher(user: AuthUser): boolean {
   return Boolean(user.publisherId && user.roles.includes("publisher"));
 }
 
+/** A resolved purchased-addon line to attach to an order item. */
+interface ResolvedAddonLine {
+  addonId: string | null;
+  titleFa: string;
+  priceToman: bigint;
+  quantity: number;
+}
+
+const EDITABLE_PAYMENT_STATUSES = ["pending", "partially_paid"];
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -30,6 +40,42 @@ export class OrdersService {
     private readonly shipping: ShippingService,
     private readonly notifications: NotificationsService
   ) {}
+
+  // ── Addon resolution (server-side pricing) ─────────────────────────
+
+  /**
+   * Validate addon selections against the product's active addons and
+   * compute their total (server-side — client-sent prices are ignored).
+   */
+  private async resolveAddonLines(
+    productId: string,
+    inputs: { addonId: string; quantity: number }[] | undefined,
+    db: Prisma.TransactionClient | PrismaService
+  ): Promise<{ lines: ResolvedAddonLine[]; total: bigint }> {
+    if (!inputs?.length) return { lines: [], total: 0n };
+    const ids = [...new Set(inputs.map((a) => a.addonId))];
+    const addons = await db.productAddon.findMany({
+      where: { id: { in: ids }, productId, isActive: true },
+    });
+    if (addons.length !== ids.length) {
+      throw new BadRequestException("افزونهٔ نامعتبر برای این محصول.");
+    }
+    const byId = new Map(addons.map((a) => [a.id, a]));
+    const lines: ResolvedAddonLine[] = inputs.map((a) => {
+      const addon = byId.get(a.addonId)!;
+      return {
+        addonId: addon.id,
+        titleFa: addon.titleFa,
+        priceToman: addon.priceToman,
+        quantity: Math.max(1, a.quantity),
+      };
+    });
+    const total = lines.reduce(
+      (sum, l) => sum + l.priceToman * BigInt(l.quantity),
+      0n
+    );
+    return { lines, total };
+  }
 
   async list(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
@@ -246,6 +292,7 @@ export class OrdersService {
             },
             variant: true,
             campaign: { select: { id: true, titleFa: true } },
+            addonLines: true,
           },
         },
         payments: { orderBy: { createdAt: "desc" } },
@@ -536,7 +583,7 @@ export class OrdersService {
    */
   async create(
     body: {
-      items: { productId: string; quantity: number; campaignId?: string; campaignTierId?: string; installmentPlanId?: string }[];
+      items: { productId: string; quantity: number; campaignId?: string; campaignTierId?: string; installmentPlanId?: string; addons?: { addonId: string; quantity: number }[] }[];
       shippingFeeToman?: number;
       shippingMethodId?: string;
       paymentMethod?: "card_to_card" | "wallet";
@@ -621,7 +668,20 @@ export class OrdersService {
     }
 
     // Resolve each line's server-side price and title; tie tier↔campaign↔product.
-    const resolvedItems = body.items.map((i) => {
+    // Addons are resolved per line too (server-side pricing, active only).
+    const resolvedItems: Array<{
+      productId: string;
+      quantity: number;
+      campaignId?: string;
+      campaignTierId?: string;
+      installmentPlanId?: string;
+      titleFa: string;
+      unitPriceToman: bigint;
+      addonsTotalToman: bigint;
+      lineTotalToman: bigint;
+      addonLines: ResolvedAddonLine[];
+    }> = [];
+    for (const i of body.items) {
       const product = productById.get(i.productId);
       if (!product) {
         throw new BadRequestException("محصول نامعتبر است.");
@@ -643,13 +703,22 @@ export class OrdersService {
         }
         unitPriceToman = tier.priceToman;
       }
-      return {
-        ...i,
+      const { lines: addonLines, total: addonsTotalToman } =
+        await this.resolveAddonLines(i.productId, i.addons, this.prisma);
+      resolvedItems.push({
+        productId: i.productId,
+        quantity: i.quantity,
+        campaignId: i.campaignId,
+        campaignTierId: i.campaignTierId,
+        installmentPlanId: i.installmentPlanId,
         titleFa: product.titleFa,
         unitPriceToman,
-        lineTotalToman: unitPriceToman * BigInt(i.quantity),
-      };
-    });
+        addonsTotalToman,
+        lineTotalToman:
+          unitPriceToman * BigInt(i.quantity) + addonsTotalToman,
+        addonLines,
+      });
+    }
 
     const totalItemsToman = resolvedItems.reduce(
       (sum, i) => sum + i.lineTotalToman,
@@ -723,10 +792,20 @@ export class OrdersService {
               titleFa: i.titleFa,
               unitPriceToman: i.unitPriceToman,
               quantity: i.quantity,
+              addonsTotalToman: i.addonsTotalToman,
               lineTotalToman: i.lineTotalToman,
+              hasAddons: i.addonLines.length > 0,
               campaignId: i.campaignId,
               campaignTierId: i.campaignTierId,
               installmentPlanId: i.installmentPlanId,
+              addonLines: {
+                create: i.addonLines.map((a) => ({
+                  addonId: a.addonId,
+                  titleFa: a.titleFa,
+                  priceToman: a.priceToman,
+                  quantity: a.quantity,
+                })),
+              },
             })),
           },
         },
@@ -917,6 +996,7 @@ export class OrdersService {
       campaignId?: string;
       campaignTierId?: string;
       installmentPlanId?: string;
+      addons?: { addonId: string; quantity: number }[];
     },
     user: AuthUser,
     ip?: string
@@ -939,7 +1019,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
-    if (!["pending", "partially_paid"].includes(order.paymentStatus)) {
+    if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
       );
@@ -985,7 +1065,10 @@ export class OrdersService {
       }
     }
 
-    const lineTotalToman = unitPriceToman * BigInt(body.quantity);
+    const { lines: addonLines, total: addonsTotalToman } =
+      await this.resolveAddonLines(product.id, body.addons, this.prisma);
+    const lineTotalToman =
+      unitPriceToman * BigInt(body.quantity) + addonsTotalToman;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const item = await tx.orderItem.create({
@@ -995,10 +1078,20 @@ export class OrdersService {
           titleFa: product.titleFa,
           unitPriceToman,
           quantity: body.quantity,
+          addonsTotalToman,
           lineTotalToman,
+          hasAddons: addonLines.length > 0,
           campaignId: body.campaignId,
           campaignTierId: body.campaignTierId,
           installmentPlanId: body.installmentPlanId,
+          addonLines: {
+            create: addonLines.map((a) => ({
+              addonId: a.addonId,
+              titleFa: a.titleFa,
+              priceToman: a.priceToman,
+              quantity: a.quantity,
+            })),
+          },
         },
       });
 
@@ -1039,7 +1132,9 @@ export class OrdersService {
           actorId: user.id,
           fromStatus: order.orderStatus,
           toStatus: order.orderStatus,
-          note: `آیتم «${product.titleFa}» به سفارش افزوده شد`,
+          note: addonLines.length
+            ? `آیتم «${product.titleFa}» با ${addonLines.length} افزونه به سفارش افزوده شد`
+            : `آیتم «${product.titleFa}» به سفارش افزوده شد`,
         },
       });
 
@@ -1105,7 +1200,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
-    if (!["pending", "partially_paid"].includes(order.paymentStatus)) {
+    if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
       );
@@ -1190,5 +1285,536 @@ export class OrdersService {
     });
 
     return updated;
+  }
+
+  // ── Order item editing (admin / publisher) ──────────────────────────
+
+  /**
+   * Update a line of a pending order: change quantity, replace the addon
+   * selection, or swap its installment plan. Totals and installments are
+   * recalculated in a transaction, exactly like add/remove.
+   */
+  async updateItem(
+    id: string,
+    itemId: string,
+    body: {
+      quantity?: number;
+      addons?: { addonId: string; quantity: number }[];
+      installmentPlanId?: string;
+    },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: {
+          select: {
+            id: true,
+            titleFa: true,
+            unitPriceToman: true,
+            quantity: true,
+            addonsTotalToman: true,
+            lineTotalToman: true,
+            installmentPlanId: true,
+            productId: true,
+            product: { select: { publisherId: true } },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+
+    const item = order.items.find((i) => i.id === itemId);
+    if (!item) throw new NotFoundException("آیتم موردنظر در این سفارش نیست.");
+
+    if (isPublisher(user)) {
+      const hasOwnProduct = order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+    if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
+      );
+    }
+
+    // At least one change must be requested.
+    const hasChanges =
+      (body.quantity !== undefined && body.quantity !== item.quantity) ||
+      body.addons !== undefined ||
+      (body.installmentPlanId !== undefined && body.installmentPlanId !== item.installmentPlanId);
+    if (!hasChanges) {
+      throw new BadRequestException("تغییری برای اعمال ارسال نشده است.");
+    }
+
+    // Validate the new installment plan when provided.
+    if (body.installmentPlanId) {
+      const plan = await this.prisma.paymentPlan.findUnique({
+        where: { id: body.installmentPlanId },
+        select: { id: true, isActive: true },
+      });
+      if (!plan || !plan.isActive) {
+        throw new BadRequestException("طرح پرداخت اقساطی نامعتبر است.");
+      }
+    }
+
+    // Server-side addon pricing — same as create/addItem.
+    const { lines: addonLines, total: addonsTotalToman } =
+      await this.resolveAddonLines(item.productId, body.addons, this.prisma);
+
+    const quantity = body.quantity ?? item.quantity;
+    const baseTotal = item.unitPriceToman * BigInt(quantity);
+    const newLineTotal = baseTotal + addonsTotalToman;
+    const delta = newLineTotal - item.lineTotalToman;
+
+    if (delta === 0n && body.installmentPlanId === undefined) {
+      return order; // nothing to recalculate
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Replace the addon lines with the new selection.
+      await tx.orderedItemAddon.deleteMany({ where: { orderItemId: itemId } });
+      if (addonLines.length) {
+        await tx.orderedItemAddon.createMany({
+          data: addonLines.map((a) => ({
+            orderItemId: itemId,
+            addonId: a.addonId,
+            titleFa: a.titleFa,
+            priceToman: a.priceToman,
+            quantity: a.quantity,
+          })),
+        });
+      }
+
+      // Plan swap: retire this line's pending schedule. If the old schedule
+      // was SHARED with other same-plan lines (added via mergeIntoPending),
+      // prorate this line's amount back out of them first; a plan with only
+      // this line's rows gets its pending rows deleted. Paid/under-review rows
+      // are kept untouched and numbering continues after them.
+      const planChanged =
+        body.installmentPlanId !== undefined &&
+        body.installmentPlanId !== item.installmentPlanId;
+      let paidCountForLine = 0;
+      if (planChanged) {
+        if (item.installmentPlanId) {
+          const samePlanOthers = await tx.paymentInstallment.count({
+            where: {
+              orderId: id,
+              paymentPlanId: item.installmentPlanId,
+              status: { in: ["pending", "overdue"] },
+              orderItemId: { not: itemId },
+            },
+          });
+          if (samePlanOthers > 0) {
+            await this.installments.prorateRemoval(
+              id,
+              { installmentPlanId: item.installmentPlanId, lineTotalToman: item.lineTotalToman },
+              tx
+            );
+          }
+        }
+        await tx.paymentInstallment.deleteMany({
+          where: { orderItemId: itemId, status: { in: ["pending", "overdue"] } },
+        });
+        paidCountForLine = await tx.paymentInstallment.count({
+          where: { orderItemId: itemId, status: { in: ["paid", "under_review"] } },
+        });
+      }
+
+      await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          quantity,
+          addonsTotalToman: addonsTotalToman,
+          lineTotalToman: newLineTotal,
+          hasAddons: addonLines.length > 0,
+          installmentPlanId:
+            body.installmentPlanId !== undefined
+              ? body.installmentPlanId
+              : item.installmentPlanId,
+        },
+      });
+
+      // Recompute order totals across all items.
+      const totalItemsToman = order.items.reduce(
+        (sum, i) => sum + (i.id === itemId ? newLineTotal : i.lineTotalToman),
+        0n
+      );
+      const discount =
+        order.discountToman > totalItemsToman
+          ? totalItemsToman
+          : order.discountToman;
+      const finalPayableToman =
+        totalItemsToman + order.shippingFeeToman - discount;
+
+      const o = await tx.order.update({
+        where: { id },
+        data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      });
+
+      // Regenerate installments: full schedule for a plan swap, otherwise
+      // merge the delta into the existing pending schedule of this plan.
+      const effectivePlanId =
+        body.installmentPlanId !== undefined
+          ? body.installmentPlanId
+          : item.installmentPlanId;
+      if (planChanged) {
+        await this.installments.generateForOrderItems(
+          id,
+          [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
+          tx,
+          paidCountForLine
+        );
+      } else if (effectivePlanId) {
+        if (delta > 0n) {
+          await this.installments.mergeIntoPending(
+            id,
+            { installmentPlanId: effectivePlanId, lineTotalToman: delta },
+            tx
+          ).then(async (merged) => {
+            if (!merged) {
+              await this.installments.generateForOrderItems(
+                id,
+                [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
+                tx
+              );
+            }
+          });
+        } else if (delta < 0n) {
+          await this.installments.prorateRemoval(
+            id,
+            { installmentPlanId: effectivePlanId, lineTotalToman: -delta },
+            tx
+          );
+        }
+      }
+
+      const parts: string[] = [];
+      if (body.quantity !== undefined && body.quantity !== item.quantity) {
+        parts.push(`تعداد به ${body.quantity} تغییر کرد`);
+      }
+      if (body.addons !== undefined) {
+        parts.push(
+          addonLines.length
+            ? `افزونه‌ها به ${addonLines.map((a) => a.titleFa).join("، ")} تغییر کرد`
+            : "افزونه‌ها حذف شدند"
+        );
+      }
+      await tx.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: user.id,
+          fromStatus: order.orderStatus,
+          toStatus: order.orderStatus,
+          note: `آیتم «${item.titleFa}» ویرایش شد — ${parts.join("؛ ")}`,
+        },
+      });
+
+      await this.notifications.notifyForOrder(
+        id,
+        {
+          toCustomer: true,
+          type: "order_updated",
+          titleFa: "سفارش شما ویرایش شد",
+          bodyFa: `اقلام سفارش ${order.orderNumber} به‌روزرسانی شد؛ مبلغ قابل پرداخت ${Number(o.finalPayableToman).toLocaleString("fa-IR")} تومان است.`,
+          entityKind: "Order",
+          entityId: id,
+        },
+        tx
+      );
+
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "UPDATE_ORDER_ITEM",
+      entityKind: "Order",
+      entityId: id,
+      previousValue: {
+        orderItemId: itemId,
+        quantity: item.quantity,
+        lineTotalToman: Number(item.lineTotalToman),
+      },
+      newValue: {
+        orderItemId: itemId,
+        quantity,
+        lineTotalToman: Number(newLineTotal),
+        finalPayableToman: Number(updated.finalPayableToman),
+      },
+    });
+
+    return updated;
+  }
+
+  // ── Order status management (admin / publisher) ─────────────────────
+
+  /**
+   * Panel status management: advance the order status (processing → shipped →
+   * delivered…), adjust the payment status, or append an internal note. Every
+   * transition is validated, written to the order timeline, notified and
+   * audited. Publishers may only touch orders containing their products.
+   */
+  async updateStatus(
+    id: string,
+    body: { orderStatus?: string; paymentStatus?: string; internalNote?: string },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: { select: { id: true, product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+
+    if (isPublisher(user)) {
+      const hasOwnProduct = order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+
+    const nextOrderStatus = body.orderStatus;
+    const nextPaymentStatus = body.paymentStatus;
+    if (!nextOrderStatus && !nextPaymentStatus && !body.internalNote) {
+      throw new BadRequestException("تغییری برای اعمال ارسال نشده است.");
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const o = await tx.order.update({
+        where: { id },
+        data: {
+          ...(nextOrderStatus ? { orderStatus: nextOrderStatus } : {}),
+          ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
+        },
+      });
+
+      const notes: string[] = [];
+      if (nextOrderStatus && nextOrderStatus !== order.orderStatus) {
+        notes.push(`وضعیت سفارش: ${order.orderStatus} → ${nextOrderStatus}`);
+      }
+      if (nextPaymentStatus && nextPaymentStatus !== order.paymentStatus) {
+        notes.push(`وضعیت پرداخت: ${order.paymentStatus} → ${nextPaymentStatus}`);
+      }
+      if (body.internalNote) notes.push(body.internalNote);
+      if (notes.length) {
+        await tx.orderEvent.create({
+          data: {
+            orderId: id,
+            actorId: user.id,
+            fromStatus: order.orderStatus,
+            toStatus: nextOrderStatus ?? order.orderStatus,
+            note: notes.join(" — "),
+          },
+        });
+      }
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "UPDATE_ORDER_STATUS",
+      entityKind: "Order",
+      entityId: id,
+      previousValue: {
+        orderStatus: order.orderStatus,
+        paymentStatus: order.paymentStatus,
+      },
+      newValue: {
+        orderStatus: result.orderStatus,
+        paymentStatus: result.paymentStatus,
+        internalNote: body.internalNote ?? null,
+      },
+    });
+
+    // Tell the customer when their order state moved forward.
+    if (nextOrderStatus && nextOrderStatus !== order.orderStatus) {
+      await this.notifications.notifyForOrder(id, {
+        toCustomer: true,
+        type: "order_status_changed",
+        titleFa: "وضعیت سفارش تغییر کرد",
+        bodyFa: `وضعیت سفارش ${order.orderNumber} به‌روزرسانی شد.`,
+        entityKind: "Order",
+        entityId: id,
+      });
+    }
+
+    return result;
+  }
+
+  async update(id: string, body: UpdateOrderBody, actor: AuthUser, ip?: string) {
+    const existing = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        address: true,
+        items: { select: { id: true, product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!existing) throw new NotFoundException("سفارش یافت نشد.");
+
+    if (isPublisher(actor)) {
+      const hasOwnProduct = existing.items.some(
+        (i) => i.product?.publisherId === actor.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+
+    const data: Prisma.OrderUpdateInput = {};
+    if (body.recipientName !== undefined) data.recipientName = body.recipientName;
+    if (body.recipientPhone !== undefined) data.recipientPhone = body.recipientPhone;
+    if (body.customerNotes !== undefined) data.customerNotes = body.customerNotes;
+    if (body.internalNotes !== undefined) data.internalNotes = body.internalNotes;
+    if (body.orderStatus !== undefined) data.orderStatus = body.orderStatus;
+    if (body.paymentStatus !== undefined) data.paymentStatus = body.paymentStatus;
+    if (body.shippingFeeToman !== undefined) data.shippingFeeToman = BigInt(body.shippingFeeToman);
+    if (body.discountToman !== undefined) data.discountToman = BigInt(body.discountToman);
+
+    if (
+      body.fullAddress !== undefined ||
+      body.city !== undefined ||
+      body.province !== undefined ||
+      body.postalCode !== undefined
+    ) {
+      if (existing.addressId) {
+        await this.prisma.customerAddress.update({
+          where: { id: existing.addressId },
+          data: {
+            ...(body.fullAddress ? { fullAddress: body.fullAddress } : {}),
+            ...(body.city ? { city: body.city } : {}),
+            ...(body.province ? { province: body.province } : {}),
+            ...(body.postalCode !== undefined ? { postalCode: body.postalCode } : {}),
+            ...(body.recipientName ? { recipientName: body.recipientName } : {}),
+            ...(body.recipientPhone ? { phone: body.recipientPhone } : {}),
+          },
+        });
+      } else if (body.fullAddress && body.city && body.province) {
+        const newAddr = await this.prisma.customerAddress.create({
+          data: {
+            customerId: existing.customerId,
+            recipientName: body.recipientName || existing.recipientName || "گیرنده",
+            phone: body.recipientPhone || existing.recipientPhone || "",
+            province: body.province,
+            city: body.city,
+            fullAddress: body.fullAddress,
+            postalCode: body.postalCode || null,
+          },
+        });
+        data.address = { connect: { id: newAddr.id } };
+      }
+    }
+
+    const updated = await this.prisma.order.update({
+      where: { id },
+      data,
+      include: {
+        address: true,
+        items: true,
+      },
+    });
+
+    await this.audit.write({
+      actor,
+      ip,
+      action: "UPDATE_ORDER",
+      entityKind: "Order",
+      entityId: id,
+      previousValue: {
+        recipientName: existing.recipientName,
+        recipientPhone: existing.recipientPhone,
+        orderStatus: existing.orderStatus,
+        paymentStatus: existing.paymentStatus,
+      },
+      newValue: {
+        recipientName: updated.recipientName,
+        recipientPhone: updated.recipientPhone,
+        orderStatus: updated.orderStatus,
+        paymentStatus: updated.paymentStatus,
+      },
+    });
+
+    return updated;
+  }
+
+  async remove(id: string, actor: AuthUser, ip?: string) {
+    const existing = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        payments: true,
+        shipments: true,
+      },
+    });
+    if (!existing) throw new NotFoundException("سفارش یافت نشد.");
+
+    if (actor.roles.includes("publisher") && !actor.roles.includes("admin") && !actor.roles.includes("super_admin")) {
+      throw new ForbiddenException("فقط مدیران سیستم مجاز به حذف سفارش هستند.");
+    }
+
+    const hasPaidPayments = existing.payments.some((p) => ["succeeded", "verified", "paid"].includes(p.status));
+
+    if (hasPaidPayments || existing.shipments.length > 0) {
+      await this.prisma.order.update({
+        where: { id },
+        data: {
+          orderStatus: "cancelled",
+          internalNotes: `${existing.internalNotes ?? ""}\n[سیستم] سفارش توسط مدیر لغو و بایگانی شد.`.trim(),
+        },
+      });
+
+      await this.prisma.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: actor.id,
+          fromStatus: existing.orderStatus,
+          toStatus: "cancelled",
+          note: "سفارش توسط مدیر سیستم لغو و بایگانی شد.",
+        },
+      });
+
+      await this.audit.write({
+        actor,
+        ip,
+        action: "CANCEL_ORDER",
+        entityKind: "Order",
+        entityId: id,
+        previousValue: { orderStatus: existing.orderStatus },
+        newValue: { orderStatus: "cancelled" },
+      });
+
+      return { id, cancelled: true, message: "سفارش به دلیل داشتن سابقه پرداخت/ارسال، لغو و بایگانی شد." };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.orderedItemAddon.deleteMany({
+        where: { orderItem: { orderId: id } },
+      });
+      await tx.paymentInstallment.deleteMany({ where: { orderId: id } });
+      await tx.payment.deleteMany({ where: { orderId: id } });
+      await tx.orderEvent.deleteMany({ where: { orderId: id } });
+      await tx.orderItem.deleteMany({ where: { orderId: id } });
+      await tx.order.delete({ where: { id } });
+    });
+
+    await this.audit.write({
+      actor,
+      ip,
+      action: "DELETE_ORDER",
+      entityKind: "Order",
+      entityId: id,
+      previousValue: { orderNumber: existing.orderNumber },
+    });
+
+    return { id, deleted: true, message: "سفارش با موفقیت حذف شد." };
   }
 }

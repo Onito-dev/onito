@@ -299,7 +299,35 @@ export const createPublisherBodySchema = publisherSchema
   .extend({ nameFa: z.string().min(1), slug: slug() });
 export type CreatePublisherBody = z.infer<typeof createPublisherBodySchema>;
 
-export const updatePublisherBodySchema = publisherSchema.partial();
+export const publisherCredentialsSchema = z.object({
+  publisherId: uuid(),
+  publisherName: z.string(),
+  phone: z.string().nullable().optional(),
+  plainPassword: z.string().nullable().optional(),
+  hasPassword: z.boolean(),
+  user: z
+    .object({
+      id: uuid(),
+      phone: z.string().nullable().optional(),
+      displayName: z.string(),
+      status: z.string(),
+      lastLoginAt: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+export type PublisherCredentials = z.infer<typeof publisherCredentialsSchema>;
+
+export const updatePublisherCredentialsSchema = z.object({
+  phone: z.string().optional(),
+  password: z.string().min(4, "رمز عبور باید حداقل ۴ کاراکتر باشد").optional(),
+});
+export type UpdatePublisherCredentialsBody = z.infer<typeof updatePublisherCredentialsSchema>;
+
+export const updatePublisherBodySchema = publisherSchema.partial().extend({
+  panelPassword: z.string().optional(),
+  panelPhone: z.string().optional(),
+});
 export type UpdatePublisherBody = z.infer<typeof updatePublisherBodySchema>;
 
 // ─── Product ────────────────────────────────────────────────────────────
@@ -472,6 +500,44 @@ export const orderItemAddonSchema = z.object({
 });
 export type OrderItemAddon = z.infer<typeof orderItemAddonSchema>;
 
+// ─── Product addons (افزونه‌ها) ─────────────────────────────────────────
+
+export const productAddonSchema = z.object({
+  id: uuid(),
+  productId: uuid(),
+  titleFa: z.string().min(1),
+  description: z.string().optional(),
+  priceToman: tomans(),
+  isActive: z.boolean(),
+  sortOrder: z.number().int(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type ProductAddon = z.infer<typeof productAddonSchema>;
+
+export const saveProductAddonBodySchema = productAddonSchema
+  .omit({ id: true, productId: true, createdAt: true, updatedAt: true })
+  .extend({ titleFa: z.string().min(1, "عنوان افزونه الزامی است") });
+export type SaveProductAddonBody = z.infer<typeof saveProductAddonBodySchema>;
+
+/** Addon selector sent by clients: which product addon + how many. */
+export const orderItemAddonInputSchema = z.object({
+  addonId: uuid(),
+  quantity: z.number().int().positive().default(1),
+});
+export type OrderItemAddonInput = z.infer<typeof orderItemAddonInputSchema>;
+
+/** A purchased addon line stored on an order item. */
+export const orderedItemAddonSchema = z.object({
+  id: uuid(),
+  orderItemId: uuid(),
+  addonId: uuid().optional(),
+  titleFa: z.string(),
+  priceToman: tomans(),
+  quantity: z.number().int().positive(),
+});
+export type OrderedItemAddon = z.infer<typeof orderedItemAddonSchema>;
+
 export const orderItemSchema = z.object({
   id: uuid(),
   productId: uuid(),
@@ -481,6 +547,7 @@ export const orderItemSchema = z.object({
   addonsTotalToman: tomans(),
   lineTotalToman: tomans(),
   installmentPlanId: uuid().optional(),
+  hasAddons: z.boolean().optional(),
   addons: z.array(orderItemAddonSchema),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
@@ -522,6 +589,7 @@ export const createOrderBodySchema = z.object({
         campaignTierId: uuid().optional(),
         quantity: z.number().int().positive(),
         installmentPlanId: uuid().optional(),
+        addons: z.array(orderItemAddonInputSchema).optional(),
       })
     )
     .min(1),
@@ -542,8 +610,50 @@ export const addOrderItemBodySchema = z.object({
   campaignTierId: uuid().optional(),
   quantity: z.number().int().positive().max(99),
   installmentPlanId: uuid().optional(),
+  addons: z.array(orderItemAddonInputSchema).optional(),
 });
 export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
+
+/** Update an existing pending order line: quantity and/or addon selection. */
+export const updateOrderItemBodySchema = z.object({
+  quantity: z.number().int().positive().max(99).optional(),
+  addons: z.array(orderItemAddonInputSchema).optional(),
+  installmentPlanId: uuid().optional(),
+});
+export type UpdateOrderItemBody = z.infer<typeof updateOrderItemBodySchema>;
+
+/** Panel action on an order: advance orderStatus, paymentStatus, or a note. */
+export const updateOrderStatusBodySchema = z.object({
+  orderStatus: orderStatusEnum.optional(),
+  paymentStatus: orderPaymentStatusEnum.optional(),
+  internalNote: z.string().max(500).optional(),
+});
+export type UpdateOrderStatusBody = z.infer<typeof updateOrderStatusBodySchema>;
+
+export const updateOrderBodySchema = z.object({
+  recipientName: z.string().optional(),
+  recipientPhone: z.string().optional(),
+  customerNotes: z.string().optional(),
+  internalNotes: z.string().optional(),
+  orderStatus: orderStatusEnum.optional(),
+  paymentStatus: orderPaymentStatusEnum.optional(),
+  province: z.string().optional(),
+  city: z.string().optional(),
+  fullAddress: z.string().optional(),
+  postalCode: z.string().optional(),
+  shippingFeeToman: tomans().optional(),
+  discountToman: tomans().optional(),
+});
+export type UpdateOrderBody = z.infer<typeof updateOrderBodySchema>;
+
+/** Admin/manager: adjust order cost (positive or negative) with explanation note */
+export const adjustOrderCostBodySchema = z.object({
+  amountToman: z.number().int(), // can be negative (discount/addon cancel) or positive (surcharge)
+  reason: z.string().min(2, "درج یادداشت یا دلیل الزامی است").max(1000),
+  orderItemId: uuid().optional(),
+  addonLineId: uuid().optional(),
+});
+export type AdjustOrderCostBody = z.infer<typeof adjustOrderCostBodySchema>;
 
 // ─── Payment ────────────────────────────────────────────────────────────
 
@@ -601,6 +711,17 @@ export const paymentPlanSchema = z.object({
 });
 export type PaymentPlan = z.infer<typeof paymentPlanSchema>;
 
+export const savePaymentPlanBodySchema = z.object({
+  slug: slug().optional(),
+  nameFa: z.string().min(1, "نام طرح الزامی است"),
+  installmentCount: z.number().int().positive().max(60),
+  interestRatePercent: z.number().min(0).max(100).default(0),
+  fixedFeeToman: tomans().optional(),
+  descriptionFa: z.string().optional(),
+  isActive: z.boolean().default(true),
+});
+export type SavePaymentPlanBody = z.infer<typeof savePaymentPlanBodySchema>;
+
 export const paymentInstallmentSchema = z.object({
   id: uuid(),
   paymentPlanId: uuid().optional(),
@@ -624,6 +745,14 @@ export const payInstallmentBodySchema = z.object({
   receiptImageUrl: z.string().url().min(1, "تصویر رسید الزامی است"),
 });
 export type PayInstallmentBody = z.infer<typeof payInstallmentBodySchema>;
+
+/** Panel edit of an installment: amount, due date, or manual paid marking. */
+export const updateInstallmentBodySchema = z.object({
+  amountToman: tomans().optional(),
+  dueAt: z.string().datetime().optional(),
+  markPaid: z.boolean().optional(),
+});
+export type UpdateInstallmentBody = z.infer<typeof updateInstallmentBodySchema>;
 
 // ─── Wallet ─────────────────────────────────────────────────────────────
 
@@ -866,6 +995,77 @@ export const dashboardStatsSchema = z.object({
   unsettledAmountToman: tomans(),
 });
 export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
+
+// ─── Product sales report (مجموع خرید هر محصول) ────────────────────────
+
+/** Aggregated sales of one product across paid orders. */
+export const productSalesRowSchema = z.object({
+  productId: uuid(),
+  titleFa: z.string(),
+  titleEn: z.string().optional(),
+  coverUrl: z.string().optional(),
+  publisherId: uuid().optional(),
+  publisherName: z.string().optional(),
+  /** Units sold (quantity summed over paid order items). */
+  totalQuantity: z.number().int().nonnegative(),
+  /** Number of paid orders containing the product. */
+  ordersCount: z.number().int().nonnegative(),
+  /** Distinct orders where at least one unit was bought WITH addons. */
+  ordersWithAddons: z.number().int().nonnegative(),
+  /** Total addon units sold across all orders (e.g. expansions bought). */
+  addonsQuantity: z.number().int().nonnegative(),
+  salesToman: tomans(),
+  addonsSalesToman: tomans(),
+  addonsBreakdown: z
+    .array(
+      z.object({
+        titleFa: z.string(),
+        quantity: z.number().int().nonnegative(),
+        totalSalesToman: tomans(),
+      })
+    )
+    .optional(),
+  customerOrders: z
+    .array(
+      z.object({
+        orderId: uuid(),
+        orderNumber: z.string(),
+        customerName: z.string(),
+        customerPhone: z.string().optional(),
+        province: z.string().nullable().optional(),
+        city: z.string().nullable().optional(),
+        postalCode: z.string().nullable().optional(),
+        fullAddress: z.string().nullable().optional(),
+        customerNotes: z.string().nullable().optional(),
+        createdAt: timestamptz(),
+        quantity: z.number().int(),
+        lineTotalToman: tomans(),
+        orderStatus: z.string(),
+        paymentStatus: z.string(),
+        addons: z.array(
+          z.object({
+            titleFa: z.string(),
+            quantity: z.number().int(),
+            priceToman: tomans(),
+          })
+        ),
+      })
+    )
+    .optional(),
+});
+export type ProductSalesRow = z.infer<typeof productSalesRowSchema>;
+
+export const productSalesReportSchema = z.object({
+  rows: z.array(productSalesRowSchema),
+  totals: z.object({
+    totalQuantity: z.number().int().nonnegative(),
+    ordersCount: z.number().int().nonnegative(),
+    salesToman: tomans(),
+    addonsQuantity: z.number().int().nonnegative(),
+    addonsSalesToman: tomans(),
+  }),
+});
+export type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 
 // ─── System health ─────────────────────────────────────────────────────
 

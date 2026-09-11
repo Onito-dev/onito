@@ -214,19 +214,19 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
       {/* Top Profile Header Card */}
       <div className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-white/10 rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-lime-500/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-green-500/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex flex-wrap items-center gap-4 sm:gap-6 min-w-0">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-lime-600 to-green-400 text-black flex items-center justify-center font-black text-2xl sm:text-3xl shadow-xl shadow-lime-950/50">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-violet-600 to-purple-500 text-white flex items-center justify-center font-black text-2xl sm:text-3xl shadow-xl shadow-violet-600/30">
               {user.displayName.charAt(0)}
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-white">{user.displayName}</h1>
-                <span className="bg-lime-500/15 text-lime-400 border border-lime-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-lime-400" />
+                <span className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3 text-violet-600 dark:text-violet-400" />
                   <span>کاربر طلایی Onito</span>
                 </span>
               </div>
@@ -243,7 +243,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           {/* Quick Wallet CTA in Header */}
           <div className="flex flex-wrap items-center gap-3 max-w-full">
             <div className="bg-[var(--cs-surface-deep)] px-4 py-2.5 rounded-2xl border border-white/5 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-lime-500/15 text-lime-400 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
                 <Wallet className="w-5 h-5" />
               </div>
               <div>
@@ -255,10 +255,10 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
             <button
               onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-              className="p-2.5 rounded-2xl bg-[var(--cs-surface-deep)] border border-white/10 text-gray-400 hover:text-white hover:border-lime-500/50 transition-all flex items-center gap-2 text-xs font-bold"
+              className="p-2.5 rounded-2xl bg-[var(--cs-surface-deep)] border border-white/10 text-gray-400 hover:text-white hover:border-purple-500/50 transition-all flex items-center gap-2 text-xs font-bold"
               title={mode === 'dark' ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
             >
-              {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-400" />}
+              {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
               <span className="hidden sm:inline">{mode === 'dark' ? 'حالت روشن' : 'حالت تاریک'}</span>
             </button>
           </div>
@@ -269,7 +269,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'wallet' ? 'bg-lime-500/10 border-lime-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
@@ -284,14 +284,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('installments')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'installments' ? 'bg-lime-500/10 border-lime-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'installments' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
               <span className="text-[11px] text-gray-400">اقساط در انتظار</span>
-              <CreditCard className="w-4 h-4 text-lime-400" />
+              <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             </div>
-            <div className="text-sm sm:text-base font-black text-lime-400 font-mono">
+            <div className="text-sm sm:text-base font-black text-violet-600 dark:text-violet-400 font-mono">
               {pendingInstallments.length} قسط ({formatToman(totalPendingInstallmentsAmount)})
             </div>
           </div>
@@ -299,12 +299,12 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('orders')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'orders' ? 'bg-lime-500/10 border-lime-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'orders' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
               <span className="text-[11px] text-gray-400">کل سفارش‌ها</span>
-              <Package className="w-4 h-4 text-blue-400" />
+              <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />
             </div>
             <div className="text-sm sm:text-base font-black text-white font-mono">
               {formatNumberFa(orders.length)} سفارش
@@ -314,7 +314,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'wallet' ? 'bg-lime-500/10 border-lime-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
@@ -335,7 +335,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           onClick={() => setActiveSubTab('wallet')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'wallet'
-              ? 'bg-lime-500 text-black shadow-lg shadow-lime-500/20'
+              ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
               : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
           }`}
         >
@@ -348,7 +348,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           onClick={() => setActiveSubTab('installments')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 relative ${
             activeSubTab === 'installments'
-              ? 'bg-lime-500 text-black shadow-lg shadow-lime-500/20'
+              ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
               : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
           }`}
         >
@@ -356,7 +356,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <span>اقساط من</span>
           {pendingInstallments.length > 0 && (
             <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-              activeSubTab === 'installments' ? 'bg-black text-lime-400' : 'bg-lime-500 text-black'
+              activeSubTab === 'installments' ? 'bg-white/20 text-white' : 'bg-gradient-to-r from-violet-600 to-purple-600 text-white'
             }`}>
               {pendingInstallments.length}
             </span>
@@ -368,7 +368,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           onClick={() => setActiveSubTab('orders')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'orders'
-              ? 'bg-lime-500 text-black shadow-lg shadow-lime-500/20'
+              ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
               : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
           }`}
         >
@@ -381,7 +381,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           onClick={() => setActiveSubTab('addresses')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'addresses'
-              ? 'bg-lime-500 text-black shadow-lg shadow-lime-500/20'
+              ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
               : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
           }`}
         >
@@ -394,7 +394,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           onClick={() => setActiveSubTab('settings')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'settings'
-              ? 'bg-lime-500 text-black shadow-lg shadow-lime-500/20'
+              ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
               : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
           }`}
         >
@@ -413,31 +413,31 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
             {/* Deluxe Digital Wallet Card */}
-            <div className="lg:col-span-2 bg-gradient-to-br from-lime-600 via-green-600 to-lime-700 rounded-3xl p-6 sm:p-8 text-black shadow-2xl shadow-lime-950/40 relative overflow-hidden flex flex-col justify-between min-h-[220px]">
+            <div className="lg:col-span-2 bg-gradient-to-br from-violet-700 via-purple-700 to-purple-900 rounded-3xl p-6 sm:p-8 text-white shadow-2xl shadow-violet-600/25 relative overflow-hidden flex flex-col justify-between min-h-[220px]">
               <div className="absolute top-0 left-0 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
               <div className="absolute -bottom-10 -right-10 w-48 h-48 bg-black/10 rounded-full blur-xl pointer-events-none" />
 
               <div className="flex flex-wrap items-center justify-between gap-2 relative z-10">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-black text-lime-400 flex items-center justify-center font-black">
+                  <div className="w-8 h-8 rounded-lg bg-white/20 text-white flex items-center justify-center font-black">
                     <Wallet className="w-4 h-4" />
                   </div>
                   <span className="font-black text-sm">کیف پول دیجیتال Onito</span>
                 </div>
-                <span className="bg-black/20 text-black text-xs font-bold px-3 py-1 rounded-full backdrop-blur-sm">
+                <span className="bg-white/20 text-white text-xs font-bold px-3 py-1 rounded-full backdrop-blur-sm">
                   عضو رسمی
                 </span>
               </div>
 
               <div className="my-6 relative z-10">
-                <span className="text-xs font-bold text-black/70 block mb-1">موجودی در دسترس جهت خرید و تسویه اقساط:</span>
+                <span className="text-xs font-bold text-white/80 block mb-1">موجودی در دسترس جهت خرید و تسویه اقساط:</span>
                 <div className="text-3xl sm:text-4xl font-black tracking-tight font-mono">
                   {formatToman(wallet.balanceToman)}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-black/15 relative z-10">
-                <div className="text-xs text-black/80 font-bold">
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/15 relative z-10">
+                <div className="text-xs text-white/90 font-bold">
                   <span>دارنده: {user.displayName}</span>
                   <span className="mx-2">•</span>
                   <span className="font-mono">{user.phone}</span>
@@ -452,7 +452,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-lime-400" />
+                  <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
                 </h3>                  <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">موجودی این کیف پول فقط توسط مدیر کل یا کش‌بک سیستمی افزایش می‌یابد؛ امکان شارژ دستی یا پرداخت از کیف پول در این نسخه وجود ندارد.</p>
                 <ul className="text-xs text-gray-300 space-y-2 leading-relaxed">
@@ -484,7 +484,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-lime-400" />
+                  <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>تاریخچه و گردش تراکنش‌های کیف پول</span>
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5">ریز شارژها، پرداخت اقساط و پاداش‌های ثبت‌شده</p>
@@ -556,7 +556,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                             {tx.receiptImageUrl && (
                               <button
                                 onClick={() => setPreviewReceiptUrl(tx.receiptImageUrl || null)}
-                                className="text-[10px] text-lime-400 hover:text-lime-300 bg-lime-500/10 border border-lime-500/20 px-2 py-0.5 rounded-md flex items-center gap-1 font-bold"
+                                className="text-[10px] text-violet-600 dark:text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-md flex items-center gap-1 font-bold"
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>مشاهده فیش</span>
@@ -604,7 +604,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-lime-400" />
+                  <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مدیریت و پرداخت اقساط پروژه‌ها</span>
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5">
@@ -620,7 +620,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   </div>
                 )}
                 {pendingInstallments.length > 0 && (
-                  <div className="bg-lime-500/10 border border-lime-500/20 px-3.5 py-1.5 rounded-2xl text-xs font-bold text-lime-400 flex items-center gap-1.5">
+                  <div className="bg-violet-500/10 border border-violet-500/20 px-3.5 py-1.5 rounded-2xl text-xs font-bold text-violet-600 dark:text-violet-400 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5" />
                     <span>{pendingInstallments.length} قسط سررسید شده</span>
                   </div>
@@ -638,7 +638,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 {onNavigateHome && (
                   <button
                     onClick={onNavigateHome}
-                    className="bg-lime-600 hover:bg-lime-500 text-black font-bold px-4 py-2 rounded-xl text-xs transition-colors"
+                    className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-4 py-2 rounded-xl text-xs transition-colors"
                   >
                     مشاهده کمپین‌های کیک‌استارتر
                   </button>
@@ -657,7 +657,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           ? 'bg-[var(--cs-surface)] border-white/5 opacity-80'
                           : isUnderReview
                           ? 'bg-[var(--cs-surface-raised)] border-green-500/40 shadow-lg'
-                          : 'bg-[var(--cs-surface-raised)] border-lime-500/30 shadow-lg'
+                          : 'bg-[var(--cs-surface-raised)] border-violet-500/30 shadow-lg'
                       }`}
                     >
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -671,7 +671,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               className="w-16 h-16 rounded-2xl object-cover border border-white/10 shrink-0"
                             />
                           ) : (
-                            <div className="w-16 h-16 rounded-2xl bg-[var(--cs-surface-high)] text-lime-400 flex items-center justify-center shrink-0">
+                            <div className="w-16 h-16 rounded-2xl bg-[var(--cs-surface-high)] text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
                               <CreditCard className="w-7 h-7" />
                             </div>
                           )}
@@ -682,7 +682,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               <span className="text-[10px] text-gray-400 font-mono">سفارش #{item.orderNumber}</span>
                             </div>
 
-                            <p className="text-xs text-lime-300 font-bold">
+                            <p className="text-xs text-violet-600 dark:text-violet-300 font-bold">
                               {item.stage.stageName}
                             </p>
 
@@ -733,7 +733,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               {/* Direct Card to Card Button */}
                               <button
                                 onClick={() => setSelectedOrderForInstallments(item.order)}
-                                className="bg-gradient-to-r from-lime-600 to-green-500 hover:from-lime-500 hover:to-green-400 text-black font-black px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-lime-950/40 transition-transform active:scale-95"
+                                className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
                               >
                                 <CreditCard className="w-3.5 h-3.5 text-black" />
                                 <span>واریز کارت به کارت مستقیم</span>
@@ -765,7 +765,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <div className="flex items-center justify-between border-b border-white/5 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Package className="w-4 h-4 text-lime-400" />
+                  <Package className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>لیست سفارشات و پیش‌خریدهای ثبت‌شده</span>
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5">مشاهده فاکتور، فیش‌های بانکی و وضعیت تایید ناشر</p>
@@ -796,7 +796,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           <span className="font-bold text-white">سفارش #{order.orderNumber}</span>
                           <span className="text-gray-400 font-mono">{order.createdAtFa}</span>
                           {isInstallmentOrder && (
-                            <span className="bg-lime-500/20 text-lime-300 border border-lime-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
+                            <span className="bg-violet-500/20 text-violet-600 dark:text-violet-300 border border-violet-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
                               پرداخت اقساطی
                             </span>
                           )}
@@ -808,14 +808,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
                               : order.status === 'pending_receipt'
                               ? 'bg-green-500/15 text-green-400 border border-green-500/30'
-                              : 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                              : 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
                           }`}>
                             {order.status === 'receipt_approved' ? 'تایید شده توسط ناشر' :
                              order.status === 'pending_receipt' ? 'در انتظار واریز فیش' :
                              order.status === 'receipt_uploaded' ? 'در حال بررسی فیش' : 'تکمیل شده'}
                           </span>
 
-                          <span className="text-lime-400 font-bold font-mono text-xs sm:text-sm">
+                          <span className="text-violet-600 dark:text-violet-400 font-bold font-mono text-xs sm:text-sm">
                             {formatToman(payableAmount)}
                           </span>
                         </div>
@@ -826,7 +826,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         {order.items.map((item, i) => (
                           <div key={i} className="flex items-center justify-between text-xs text-gray-300">
                             <div className="flex items-center gap-2">
-                              <span className="w-1.5 h-1.5 rounded-full bg-lime-400 shrink-0" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
                               <span className="font-bold text-white">{item.gameTitleFa || item.titleFa}</span>
                               <span className="text-gray-500 font-mono">({formatNumberFa(item.quantity)} عدد)</span>
                             </div>
@@ -853,7 +853,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           <button
                             id={`pay-installments-btn-${order.id}`}
                             onClick={() => setSelectedOrderForInstallments(order)}
-                            className="bg-gradient-to-r from-lime-600 to-green-500 hover:from-lime-500 hover:to-green-400 text-black font-black px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-lime-950/40 transition-transform active:scale-95"
+                            className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
                           >
                             <Calendar className="w-3.5 h-3.5 text-black" />
                             <span>پرداخت اقساط</span>
@@ -885,7 +885,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-lime-400" />
+                  <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>آدرس‌های پستی ثبت‌شده جهت دریافت بازی‌ها</span>
                 </h3>
                 <p className="text-xs text-gray-400 mt-0.5">سفارش‌های شما پس از تولید به این آدرس‌ها ارسال می‌شوند.</p>
@@ -893,7 +893,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
               <button
                 onClick={() => setIsAddressModalOpen(true)}
-                className="bg-lime-600 hover:bg-lime-500 text-black font-bold px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 transition-colors shadow-md"
+                className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 transition-colors shadow-md"
               >
                 <Plus className="w-4 h-4 stroke-[3]" />
                 <span>افزودن آدرس جدید</span>
@@ -906,7 +906,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <p className="text-sm text-gray-400">هنوز هیچ آدرسی ثبت نکرده‌اید.</p>
                 <button
                   onClick={() => setIsAddressModalOpen(true)}
-                  className="text-xs font-bold text-lime-400 hover:underline"
+                  className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline"
                 >
                   + ثبت اولین آدرس پستی
                 </button>
@@ -918,7 +918,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     key={addr.id}
                     className={`p-5 rounded-3xl border transition-all space-y-3 relative ${
                       addr.isDefault
-                        ? 'bg-lime-500/10 border-lime-500/40 shadow-lg'
+                        ? 'bg-violet-500/10 border-violet-500/40 shadow-lg'
                         : 'bg-[var(--cs-surface-raised)] border-white/5 hover:border-white/15'
                     }`}
                   >
@@ -926,7 +926,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       <div className="flex items-center gap-2">
                         <strong className="text-sm font-bold text-white">{addr.recipientName}</strong>
                         {addr.isDefault && (
-                          <span className="text-[10px] bg-lime-500 text-black font-bold px-2 py-0.5 rounded-full">
+                          <span className="text-[10px] bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-2 py-0.5 rounded-full">
                             آدرس پیش‌فرض
                           </span>
                         )}
@@ -936,7 +936,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         {!addr.isDefault && (
                           <button
                             onClick={() => handleSetDefaultAddress(addr.id)}
-                            className="text-[11px] text-gray-400 hover:text-lime-400 underline"
+                            className="text-[11px] text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 underline"
                           >
                             انتخاب به عنوان پیش‌فرض
                           </button>
@@ -975,7 +975,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl">
             <div className="border-b border-white/5 pb-4">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <UserIcon className="w-4 h-4 text-lime-400" />
+                <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>اطلاعات حساب کاربری و تنظیمات ورود</span>
               </h3>
               <p className="text-xs text-gray-400 mt-0.5">مشخصات هویتی و شماره تلفن حساب کاربری</p>
@@ -996,7 +996,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1007,7 +1007,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-lime-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
                     required
                   />
                 </div>
@@ -1020,7 +1020,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-lime-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
                   />
                 </div>
 
@@ -1031,7 +1031,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     value={telegramUsername}
                     onChange={(e) => setTelegramUsername(e.target.value)}
                     placeholder="@username"
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-lime-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
                   />
                 </div>
               </div>
@@ -1039,7 +1039,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               <div className="pt-3">
                 <button
                   type="submit"
-                  className="bg-lime-600 hover:bg-lime-500 text-black font-bold px-6 py-2.5 rounded-2xl transition-colors shadow-md text-xs"
+                  className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-6 py-2.5 rounded-2xl transition-colors shadow-md text-xs"
                 >
                   ذخیره تغییرات مشخصات
                 </button>
@@ -1057,7 +1057,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div className="bg-[var(--cs-surface)] border border-white/20 rounded-3xl max-w-lg w-full p-5 space-y-4 relative">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-lime-400" />
+                <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>تصویر فیش واریز ثبت‌شده</span>
               </h3>
               <button
@@ -1116,7 +1116,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div className="bg-[var(--cs-surface)] border border-white/15 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-lime-500/20 text-lime-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
                   <MapPin className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-bold text-white">افزودن آدرس پستی جدید</h3>
@@ -1137,7 +1137,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={newRecipientName}
                     onChange={(e) => setNewRecipientName(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1148,7 +1148,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1161,7 +1161,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={newProvince}
                     onChange={(e) => setNewProvince(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1172,7 +1172,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     type="text"
                     value={newCity}
                     onChange={(e) => setNewCity(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1184,7 +1184,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   value={newFullAddress}
                   onChange={(e) => setNewFullAddress(e.target.value)}
                   rows={3}
-                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl p-3.5 text-white focus:outline-none focus:border-lime-500 resize-none"
+                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl p-3.5 text-white focus:outline-none focus:border-violet-500 resize-none"
                   placeholder="تهران، خیابان ولیعصر..."
                   required
                 />
@@ -1196,14 +1196,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   type="text"
                   value={newPostalCode}
                   onChange={(e) => setNewPostalCode(e.target.value)}
-                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-lime-500"
+                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-violet-500"
                   required
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full bg-lime-600 hover:bg-lime-500 text-black font-bold py-3.5 rounded-2xl transition-colors text-xs"
+                className="w-full bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold py-3.5 rounded-2xl transition-colors text-xs"
               >
                 ثبت و ذخیره آدرس
               </button>

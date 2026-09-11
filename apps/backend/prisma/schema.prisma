@@ -322,6 +322,7 @@ model Product {
 
   publisher Publisher          @relation(fields: [publisherId], references: [id])
   variants  ProductVariant[]
+  addons    ProductAddon[]
   images    ProductImage[]
   categories ProductCategory[]
   tags      ProductTag[]
@@ -333,6 +334,39 @@ model Product {
   @@index([status])
   @@index([productType])
   @@map("products")
+}
+
+model ProductAddon {
+  id          String   @id @default(uuid()) @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  titleFa     String   @map("title_fa")
+  description String?
+  priceToman  BigInt   @default(0) @map("price_toman") @db.BigInt
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  product    Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderedItemAddon[]
+
+  @@index([productId])
+  @@map("product_addons")
+}
+
+model OrderedItemAddon {
+  id         String  @id @default(uuid()) @db.Uuid
+  orderItemId String @map("order_item_id") @db.Uuid
+  addonId    String? @map("addon_id") @db.Uuid
+  titleFa    String  @map("title_fa")
+  priceToman BigInt  @map("price_toman") @db.BigInt
+  quantity   Int     @default(1)
+
+  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  addon     ProductAddon? @relation(fields: [addonId], references: [id], onDelete: SetNull)
+
+  @@index([orderItemId])
+  @@map("ordered_item_addons")
 }
 
 model ProductVariant {
@@ -553,6 +587,7 @@ model OrderItem {
   addonsTotalToman   BigInt  @default(0) @map("addons_total_toman")
   lineTotalToman     BigInt  @map("line_total_toman")
   installmentPlanId  String? @map("installment_plan_id") @db.Uuid
+  hasAddons          Boolean @default(false) @map("has_addons")
   addonsJson         Json    @default("[]") @map("addons_json")
 
   order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -560,7 +595,8 @@ model OrderItem {
   variant         ProductVariant?  @relation(fields: [productVariantId], references: [id], onDelete: SetNull)
   campaign        Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   campaignTier    CampaignTier?    @relation(fields: [campaignTierId], references: [id], onDelete: SetNull)
-  installmentPlan PaymentPlan?     @relation(fields: [installmentPlanId], references: [id], onDelete: SetNull)
+  installmentPlan PaymentPlan?       @relation(fields: [installmentPlanId], references: [id], onDelete: SetNull)
+  addonLines      OrderedItemAddon[]
   installments    PaymentInstallment[]
 
   @@index([orderId])

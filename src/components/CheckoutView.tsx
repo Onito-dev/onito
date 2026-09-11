@@ -401,7 +401,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       <button
         id="checkout-back-btn"
         onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-lime-400 transition-colors bg-[var(--cs-surface-deep)] px-3 py-1.5 rounded-xl border border-white/5"
+        className="inline-flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface-deep)] px-3 py-1.5 rounded-xl border border-white/5"
       >
         <ChevronRight className="w-4 h-4" />
         <span>بازگشت به سبد خرید</span>
@@ -418,7 +418,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         <div className="lg:col-span-7 space-y-5">
           <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-white/10 space-y-3">
             <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-lime-400" />
+              <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>آدرس گیرنده سفارش</span>
             </h3>
             <div className="space-y-2">
@@ -427,7 +427,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   key={address.id}
                   className={`p-3.5 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${
                     selectedAddressId === address.id
-                      ? 'bg-lime-500/10 border-lime-500/50 text-gray-100'
+                      ? 'bg-violet-500/10 border-purple-500/50 text-gray-100'
                       : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-300 hover:border-white/10'
                   }`}
                 >
@@ -437,7 +437,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     value={address.id}
                     checked={selectedAddressId === address.id}
                     onChange={() => setSelectedAddressId(address.id)}
-                    className="mt-0.5 text-lime-500 focus:ring-lime-500"
+                    className="mt-0.5 text-violet-600 dark:text-violet-400 focus:ring-violet-500"
                   />
                   <div className="text-xs space-y-0.5 min-w-0">
                     <strong className="text-white block font-bold">{address.title || address.recipientName || 'آدرس تحویل'}</strong>
@@ -453,7 +453,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
           <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-white/10 space-y-4">
             <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-lime-400" />
+              <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>شرایط پرداخت انتخاب‌شده</span>
             </h3>
             {walletBalance > 0 && !hasInstallmentItems && (
@@ -462,8 +462,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <span>استفاده از موجودی کیف پول ({formatToman(walletBalance)}) به‌عنوان اعتبار خرید</span>
               </label>
             )}
-            <div className="p-3.5 rounded-2xl border border-lime-500/40 bg-lime-500/10 text-xs text-lime-200 flex items-start gap-2">
-              <Check className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-2xl border border-violet-500/40 bg-violet-500/10 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
+              <Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
               <span>انتخاب پلن در صفحه محصول انجام شده است؛ در سبد خرید گزینه جداگانه‌ای برای کارت‌به‌کارت یا اقساط وجود ندارد.</span>
             </div>
 
@@ -472,7 +472,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <div key={line.item.id} className="bg-[var(--cs-surface-raised)] p-3.5 rounded-xl border border-white/10 space-y-2 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <strong className="text-xs text-white truncate">{line.item.gameTitleFa}</strong>
-                    <span className="text-[10px] text-lime-400 font-bold shrink-0">{line.plan.title}</span>
+                    <span className="text-[10px] text-violet-600 dark:text-violet-400 font-bold shrink-0">{line.plan.title}</span>
                   </div>
                   <p className="text-[10px] text-gray-400">{line.plan.descriptionFa}</p>
                   {line.plan.installmentCount > 1 ? (
@@ -480,7 +480,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                       {line.breakdown.stages.map(stage => (
                         <div key={stage.stageNumber} className="flex items-center justify-between gap-2 text-[10px]">
                           <span className="text-gray-300 truncate">{stage.stageName}</span>
-                          <span className="text-lime-400 font-mono shrink-0">{formatToman(stage.amountToman)}</span>
+                          <span className="text-violet-600 dark:text-violet-400 font-mono shrink-0">{formatToman(stage.amountToman)}</span>
                         </div>
                       ))}
                     </div>
@@ -492,8 +492,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             </div>
 
             {hasInstallmentItems && (
-              <div className="bg-lime-500/5 border border-lime-500/20 rounded-xl p-3 text-xs text-lime-200 flex items-start gap-2">
-                <Calendar className="w-4 h-4 text-lime-400 shrink-0" />
+              <div className="bg-purple-500/5 border border-violet-500/20 rounded-xl p-3 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
+                <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                 <span>برای قسط اول همه محصولات اقساطی، یک رسید کارت‌به‌کارت در بخش زیر ارسال می‌شود و تا تایید مالی هیچ قسطی پرداخت‌شده محسوب نمی‌شود.</span>
               </div>
             )}
@@ -503,7 +503,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               order will charge via shippingMethodId. */}
           <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-white/10 space-y-3">
             <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
-              <Truck className="w-4 h-4 text-lime-400" />
+              <Truck className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>روش ارسال</span>
             </h3>
             {shippingMethods.length === 0 ? (
@@ -515,7 +515,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     key={method.id}
                     className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
                       selectedMethodId === method.id
-                        ? 'bg-lime-500/10 border-lime-500/50 text-gray-100'
+                        ? 'bg-violet-500/10 border-purple-500/50 text-gray-100'
                         : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-300 hover:border-white/10'
                     }`}
                   >
@@ -526,14 +526,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                         value={method.id}
                         checked={selectedMethodId === method.id}
                         onChange={() => setSelectedMethodId(method.id)}
-                        className="text-lime-500 focus:ring-lime-500"
+                        className="text-violet-600 dark:text-violet-400 focus:ring-violet-500"
                       />
                       <div className="text-xs min-w-0">
                         <strong className="text-white block font-bold">{method.nameFa}</strong>
                         {method.carrier && <span className="text-[10px] text-gray-400 block">{method.carrier}</span>}
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-lime-400 shrink-0">
+                    <span className="text-xs font-bold text-violet-600 dark:text-violet-400 shrink-0">
                       {method.pricingMode === 'free' ? 'رایگان' : method.pricingMode === 'recipient_pays' ? 'پس‌کرایه' : formatToman(Number(method.baseCostToman) || 0)}
                     </span>
                   </label>
@@ -545,7 +545,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           {/* Card-to-card with receipt — the only payment method (the backend
               has no wallet module, so a wallet option would be fake). */}
           <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-white/10 space-y-4">
-            <div className="flex items-center gap-2 text-xs text-lime-400 font-bold">
+            <div className="flex items-center gap-2 text-xs text-violet-600 dark:text-violet-400 font-bold">
               <Building2 className="w-4 h-4" />
               <span>{walletApplied === cardPayable && cardPayable > 0 ? 'پرداخت کامل از کیف پول' : `پرداخت کارت‌به‌کارت و ارسال رسید${hasInstallmentItems ? ' قسط اول' : ''}`}</span>
             </div>
@@ -558,7 +558,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <span className="text-[10px] text-gray-400 block">شماره کارت مقصد:</span>
-                    <strong className="text-lime-400 font-mono text-xs font-bold block break-all">{vendor.bankCardInfo.cardNumber}</strong>
+                    <strong className="text-violet-600 dark:text-violet-400 font-mono text-xs font-bold block break-all">{vendor.bankCardInfo.cardNumber}</strong>
                   </div>
                   <button
                     type="button"
@@ -579,7 +579,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     value={depositTime}
                     onChange={event => setDepositTime(event.target.value)}
                     placeholder="14:30"
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white text-center outline-none focus:border-lime-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white text-center outline-none focus:border-violet-500"
                   />
                 </div>
 
@@ -599,7 +599,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               onChange={event => setOrderNotes(event.target.value)}
               rows={2}
               placeholder="مثلا: بسته‌بندی ویژه کادویی، درج نام خاص..."
-              className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-xl p-2.5 text-xs text-white outline-none focus:border-lime-500"
+              className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-xl p-2.5 text-xs text-white outline-none focus:border-violet-500"
             />
           </div>
         </div>
@@ -614,13 +614,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               {itemLines.map(line => (
                 <div key={line.item.id} className="flex items-center justify-between gap-2 py-1 border-b border-white/5">
                   <div className="flex items-center gap-2 overflow-hidden min-w-0">
-                    <span className="w-5 h-5 rounded bg-white/10 text-lime-400 font-bold flex items-center justify-center text-[10px] shrink-0">{formatNumberFa(line.item.quantity)}×</span>
+                    <span className="w-5 h-5 rounded bg-white/10 text-violet-600 dark:text-violet-400 font-bold flex items-center justify-center text-[10px] shrink-0">{formatNumberFa(line.item.quantity)}×</span>
                     <div className="min-w-0">
                       <span className="text-gray-200 truncate block">{line.item.gameTitleFa}</span>
-                      <span className="text-[10px] text-lime-400 truncate block">{line.plan.title}</span>
+                      <span className="text-[10px] text-violet-600 dark:text-violet-400 truncate block">{line.plan.title}</span>
                     </div>
                   </div>
-                  <span className="text-lime-400 font-bold shrink-0">{formatToman(line.breakdown.baseAmountToman)}</span>
+                  <span className="text-violet-600 dark:text-violet-400 font-bold shrink-0">{formatToman(line.breakdown.baseAmountToman)}</span>
                 </div>
               ))}
             </div>
@@ -646,17 +646,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <span className="shrink-0">{selectedMethod?.pricingMode === 'free' ? <strong className="text-emerald-400">رایگان</strong> : selectedMethod?.pricingMode === 'recipient_pays' ? <strong className="text-amber-400">پس‌کرایه</strong> : formatToman(shippingFee)}</span>
               </div>
               {hasInstallmentItems && totalInterest > 0 && (
-                <div className="flex justify-between gap-3 text-lime-400">
+                <div className="flex justify-between gap-3 text-violet-600 dark:text-violet-400">
                   <span>هزینهٔ پرداخت اقساطی:</span>
                   <span className="shrink-0">+ {formatToman(totalInterest)}</span>
                 </div>
               )}
               <div className="flex justify-between gap-3 text-sm sm:text-base font-black text-white pt-2.5 border-t border-white/10">
                 <span>مبلغ قابل پرداخت امروز:</span>
-                <span className="text-lime-400 font-mono text-base sm:text-lg shrink-0">{formatToman(finalPayable)}</span>
+                <span className="text-violet-600 dark:text-violet-400 font-mono text-base sm:text-lg shrink-0">{formatToman(finalPayable)}</span>
               </div>
               {hasInstallmentItems && (
-                <div className="bg-lime-500/10 p-2.5 rounded-xl border border-lime-500/20 text-xs text-lime-300 flex justify-between gap-2 items-center mt-2">
+                <div className="bg-violet-500/10 p-2.5 rounded-xl border border-violet-500/20 text-xs text-violet-600 dark:text-violet-300 flex justify-between gap-2 items-center mt-2">
                   <span>مجموع تعهد اقساط:</span>
                   <strong className="text-xs sm:text-sm font-black shrink-0">{formatToman(installmentCommitment)}</strong>
                 </div>
@@ -685,7 +685,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               type="submit"
               id="confirm-checkout-btn"
               disabled={isSubmitting || !selectedMethodId || (walletApplied < cardPayable && !receiptImage)}
-              className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-lime-500 hover:bg-lime-400 text-black shadow-lime-500/20"
+              className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-violet-600/25"
             >
               {isSubmitting ? (
                 <span>در حال صدور فاکتور و ثبت سفارش...</span>

@@ -3,16 +3,22 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
-import type { PayInstallmentBody, VerifyReceiptBody } from "@onito/shared-types";
+import type {
+  PayInstallmentBody,
+  VerifyReceiptBody,
+  UpdateInstallmentBody,
+} from "@onito/shared-types";
 import {
   payInstallmentBodySchema,
   verifyReceiptBodySchema,
+  updateInstallmentBodySchema,
 } from "@onito/shared-types";
 import { InstallmentsService } from "./installments.service";
 import { AuthGuard } from "../common/guards/auth.guard";
@@ -77,5 +83,17 @@ export class InstallmentsController {
     @Req() req: FastifyRequest
   ) {
     return { success: true, data: await this.installments.verify(id, body, user, req.ip) };
+  }
+
+  /** Finance / publisher: edit amount or due date, or mark an installment paid manually. */
+  @Patch(":id")
+  @Permissions("payments.verify")
+  async update(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(updateInstallmentBodySchema)) body: UpdateInstallmentBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.installments.update(id, body, user, req.ip) };
   }
 }

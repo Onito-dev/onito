@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink } from "lucide-react";
+import { Search, ExternalLink, Pencil, Trash2, AlertTriangle } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -13,7 +13,8 @@ import {
   ORDER_STATUS,
   PAYMENT_STATUS,
 } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, ghostBtn } from "@/components/ui";
+import OrderEditModal, { OrderEditData } from "@/components/OrderEditModal";
 
 /** Row shape returned by GET /v1/orders (list projection). */
 interface OrderRow {
@@ -31,6 +32,8 @@ interface OrderRow {
   _count?: { items: number };
 }
 
+const PAGE_SIZE = 10;
+
 const ORDER_STATUS_OPTIONS = [
   "",
   "pending_payment",
@@ -42,23 +45,19 @@ const ORDER_STATUS_OPTIONS = [
   "delivered",
   "completed",
   "cancelled",
+  "refunded",
 ];
 
 const PAYMENT_STATUS_OPTIONS = [
   "",
   "pending",
-  "pending_receipt",
-  "receipt_uploaded",
   "under_review",
+  "receipt_uploaded",
   "verified_paid",
-  "paid",
   "partially_paid",
-  "rejected",
+  "failed",
   "refunded",
-  "cancelled",
 ];
-
-const PAGE_SIZE = 10;
 
 export default function OrdersPage() {
   const { api } = useAuth();
@@ -74,6 +73,15 @@ export default function OrdersPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Edit modal
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<OrderEditData | null>(null);
+
+  // Delete modal
+  const [deleteTarget, setDeleteTarget] = useState<OrderRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const fetchPage = useCallback(
     (targetPage: number) => {
@@ -126,12 +134,37 @@ export default function OrdersPage() {
     };
   }
 
+  const handleOpenEdit = async (row: OrderRow) => {
+    try {
+      const full = await api.orders.get(row.id);
+      setEditingOrder(full as unknown as OrderEditData);
+    } catch {
+      setEditingOrder(row as unknown as OrderEditData);
+    }
+    setEditModalOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await api.orders.remove(deleteTarget.id);
+      setDeleteTarget(null);
+      fetchPage(page);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "خطا در حذف یا لغو سفارش");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl">
       <header className="mb-6">
         <h1 className="text-xl font-bold text-slate-900">سفارش‌ها</h1>
         <p className="mt-1 text-xs text-slate-500">
-          پیگیری و مدیریت سفارش‌های مشتریان
+          پیگیری، ویرایش و مدیریت سفارش‌های مشتریان
         </p>
       </header>
 
@@ -143,7 +176,7 @@ export default function OrdersPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="جستجو با شماره سفارش، نام یا موبایل گیرنده…"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-purple-500 focus:ring-2 focus:ring-purple-100"
           />
         </form>
 
@@ -151,7 +184,7 @@ export default function OrdersPage() {
           value={orderStatus}
           onChange={changeFilter(setOrderStatus)}
           aria-label="فیلتر وضعیت سفارش"
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-purple-500"
         >
           {ORDER_STATUS_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
@@ -164,13 +197,13 @@ export default function OrdersPage() {
           value={paymentStatus}
           onChange={changeFilter(setPaymentStatus)}
           aria-label="فیلتر وضعیت پرداخت"
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-purple-500"
         >
           {PAYMENT_STATUS_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
               {opt
                 ? statusMeta(PAYMENT_STATUS, opt).label
-                : "همه وضعیت پرداخت‌ها"}
+                : "همه وضعیت‌های پرداخت"}
             </option>
           ))}
         </select>
@@ -185,7 +218,7 @@ export default function OrdersPage() {
       ) : rows.length === 0 ? (
         <EmptyState
           title="سفارشی یافت نشد"
-          description="با تغییر جستجو یا فیلترها دوباره تلاش کنید."
+          description="با تغییر فیلترها یا جستجو دوباره تلاش کنید."
         />
       ) : (
         <>
@@ -201,7 +234,7 @@ export default function OrdersPage() {
                   <th className="px-4 py-3 text-start">پرداخت</th>
                   <th className="px-4 py-3 text-start">وضعیت</th>
                   <th className="px-4 py-3 text-start">تاریخ</th>
-                  <th className="px-4 py-3 text-start"></th>
+                  <th className="px-4 py-3 text-start">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -254,13 +287,37 @@ export default function OrdersPage() {
                         {formatDateFa(row.createdAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <Link
-                          href={`/orders/${row.id}`}
-                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-50"
-                        >
-                          جزئیات
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </Link>
+                        <div className="flex items-center gap-1">
+                          <Link
+                            href={`/orders/${row.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-purple-700 transition-colors hover:bg-purple-50"
+                            title="مشاهده جزئیات کامل"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>جزئیات</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(row)}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 cursor-pointer"
+                            title="ویرایش مشخصات سفارش"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>ویرایش</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteTarget(row);
+                              setDeleteError(null);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 cursor-pointer"
+                            title="حذف یا لغو سفارش"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>حذف</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -269,7 +326,7 @@ export default function OrdersPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between mt-4">
             <span className="text-xs text-slate-500">
               مجموع: {formatNumberFa(total)} سفارش
             </span>
@@ -277,6 +334,56 @@ export default function OrdersPage() {
           </div>
         </>
       )}
+
+      {/* Edit Order Modal */}
+      <OrderEditModal
+        open={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        onSaved={() => fetchPage(page)}
+        order={editingOrder}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => !deleteBusy && setDeleteTarget(null)}
+        title="تأیید حذف یا لغو سفارش"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-amber-800 border border-amber-200">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">آیا از حذف یا لغو سفارش شماره «{deleteTarget?.orderNumber}» اطمینان دارید؟</p>
+              <p className="text-amber-700">
+                اگر برای این سفارش پرداخت موفق یا مرسوله ثبت شده باشد، جهت حفظ انطباق مالی وضعیت سفارش به «لغو شده» تغییر می‌یابد و بایگانی می‌شود.
+              </p>
+            </div>
+          </div>
+
+          {deleteError && (
+            <p className="rounded-lg bg-red-50 p-2 text-xs text-red-600">{deleteError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => setDeleteTarget(null)}
+              className={ghostBtn}
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={handleDeleteConfirm}
+              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {deleteBusy ? "در حال انجام…" : "تأیید و حذف سفارش"}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

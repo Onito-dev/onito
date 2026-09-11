@@ -142,6 +142,111 @@ export class ProductsService {
     return product;
   }
 
+  // ── Product addons (افزونه‌ها) ─────────────────────────────────────
+
+  /** Asserts the caller may manage the product (admin, or owning publisher). */
+  private async assertCanManageProduct(productId: string, actor: AuthUser): Promise<void> {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true, publisherId: true },
+    });
+    if (!product) throw new NotFoundException("محصول یافت نشد.");
+    if (actor.publisherId && actor.roles.includes("publisher")) {
+      if (product.publisherId !== actor.publisherId) {
+        throw new ForbiddenException("دسترسی غیرمجاز.");
+      }
+    }
+  }
+
+  async listAddons(productId: string, user: AuthUser) {
+    await this.assertCanManageProduct(productId, user);
+    return this.prisma.productAddon.findMany({
+      where: { productId },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+  }
+
+  async createAddon(
+    productId: string,
+    body: { titleFa: string; description?: string; priceToman: number; isActive: boolean; sortOrder: number },
+    actor: AuthUser,
+    ip?: string
+  ) {
+    await this.assertCanManageProduct(productId, actor);
+    const addon = await this.prisma.productAddon.create({
+      data: {
+        productId,
+        titleFa: body.titleFa,
+        description: body.description ?? null,
+        priceToman: BigInt(body.priceToman ?? 0),
+        isActive: body.isActive,
+        sortOrder: body.sortOrder ?? 0,
+      },
+    });
+    await this.audit.write({
+      actor,
+      ip,
+      action: "CREATE_PRODUCT_ADDON",
+      entityKind: "ProductAddon",
+      entityId: addon.id,
+      newValue: { productId, titleFa: addon.titleFa, priceToman: body.priceToman ?? 0 },
+    });
+    return addon;
+  }
+
+  async updateAddon(
+    productId: string,
+    addonId: string,
+    body: { titleFa: string; description?: string; priceToman: number; isActive: boolean; sortOrder: number },
+    actor: AuthUser,
+    ip?: string
+  ) {
+    await this.assertCanManageProduct(productId, actor);
+    const existing = await this.prisma.productAddon.findFirst({
+      where: { id: addonId, productId },
+    });
+    if (!existing) throw new NotFoundException("افزونه یافت نشد.");
+
+    const addon = await this.prisma.productAddon.update({
+      where: { id: addonId },
+      data: {
+        titleFa: body.titleFa,
+        description: body.description ?? null,
+        priceToman: BigInt(body.priceToman ?? 0),
+        isActive: body.isActive,
+        sortOrder: body.sortOrder ?? 0,
+      },
+    });
+    await this.audit.write({
+      actor,
+      ip,
+      action: "UPDATE_PRODUCT_ADDON",
+      entityKind: "ProductAddon",
+      entityId: addonId,
+      previousValue: { titleFa: existing.titleFa, priceToman: Number(existing.priceToman), isActive: existing.isActive },
+      newValue: { titleFa: addon.titleFa, priceToman: Number(addon.priceToman), isActive: addon.isActive },
+    });
+    return addon;
+  }
+
+  async removeAddon(productId: string, addonId: string, actor: AuthUser, ip?: string) {
+    await this.assertCanManageProduct(productId, actor);
+    const existing = await this.prisma.productAddon.findFirst({
+      where: { id: addonId, productId },
+    });
+    if (!existing) throw new NotFoundException("افزونه یافت نشد.");
+    await this.prisma.productAddon.delete({ where: { id: addonId } });
+    await this.audit.write({
+      actor,
+      ip,
+      action: "DELETE_PRODUCT_ADDON",
+      entityKind: "ProductAddon",
+      entityId: addonId,
+      previousValue: { productId, titleFa: existing.titleFa },
+    });
+    return { id: addonId };
+  }
+
   async remove(id: string, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.product.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("محصول یافت نشد.");

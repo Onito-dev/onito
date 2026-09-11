@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from "@nestjs/common";
+import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { ReportsService } from "./reports.service";
 import { AuthGuard } from "../common/guards/auth.guard";
 import { PermissionsGuard } from "../common/guards/permissions.guard";
@@ -14,5 +14,22 @@ export class ReportsController {
   @Permissions("dashboard.read")
   async dashboard(@CurrentUser() user: AuthUser) {
     return { success: true, data: await this.reports.dashboard(user) };
+  }
+
+  /**
+   * مجموع خرید به تفکیک محصول — total purchased units per product across paid
+   * orders, with addon breakdown. Publisher callers are scoped to their own
+   * products server-side; admins may filter with ?publisherId=.
+   */
+  @Get("product-sales")
+  @Permissions("reports.read")
+  async productSales(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return {
+      success: true,
+      data: await this.reports.productSales(user, query),
+    };
   }
 }
