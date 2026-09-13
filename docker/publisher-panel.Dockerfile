@@ -18,7 +18,10 @@ COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY apps/publisher-panel ./apps/publisher-panel
 WORKDIR /app/apps/publisher-panel
-ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api
+# Optional: bake an absolute API base (e.g. https://api.onito.ir/api) into the
+# client bundle. Leave UNSET (default) so the panel uses the same-origin
+# /backend-api proxy — no CORS, no dependency on the public API domain.
+ARG NEXT_PUBLIC_API_URL=""
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT=standalone

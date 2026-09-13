@@ -64,7 +64,11 @@ services:
       context: .
       dockerfile: docker/admin-panel.Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}'
+        # Empty by default → the panel calls the API same-origin via the
+        # /backend-api proxy (no CORS, no public API domain needed).
+        # Set PANELS_NEXT_PUBLIC_API_URL (e.g. https://api.onito.ir/api) to
+        # bake an absolute base into the client bundle instead.
+        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-}'
     image: onito/admin-panel
     restart: unless-stopped
     depends_on:
@@ -72,7 +76,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
-      # Runtime address of the backend for the /backend-api proxy rewrite
+      # Runtime address of the backend for the /backend-api proxy
       BACKEND_INTERNAL_URL: 'http://backend:4000'
     ports:
       - '3001:3001'
@@ -92,7 +96,8 @@ services:
       context: .
       dockerfile: docker/publisher-panel.Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}'
+        # Same as admin: empty → same-origin /backend-api proxy.
+        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-}'
     image: onito/publisher-panel
     restart: unless-stopped
     depends_on:
@@ -100,7 +105,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3002
-      # Runtime address of the backend for the /backend-api proxy rewrite
+      # Runtime address of the backend for the /backend-api proxy
       BACKEND_INTERNAL_URL: 'http://backend:4000'
     ports:
       - '3002:3002'
