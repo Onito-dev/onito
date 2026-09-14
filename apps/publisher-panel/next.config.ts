@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Workspace packages ship raw TypeScript sources.
-  transpilePackages: ["@onito/shared-types", "@onito/api-client"],
+  transpilePackages: ["@onito/shared-types", "@onito/api-client", "@onito/logger"],
   // Docker builds set NEXT_OUTPUT=standalone to emit .next/standalone
   // (self-contained server.js); local dev/build stays unchanged.
   // (The backend proxy lives in src/app/backend-api/[...path]/route.ts so its
