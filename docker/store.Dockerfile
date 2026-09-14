@@ -3,16 +3,20 @@
 
 FROM node:22-alpine AS deps
 WORKDIR /app
+ENV NODE_ENV=development
 COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/logger/package.json packages/logger/
 COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
-RUN npm ci
+COPY apps/monitor/package.json apps/monitor/
+RUN npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app
+ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json tsconfig.json next.config.ts postcss.config.mjs next-env.d.ts ./
 COPY packages ./packages

@@ -75,41 +75,64 @@ const COLORS = {
 export class Logger {
   private app: AppName;
   private context?: string;
-  private monitorUrl: string;
-  private token?: string;
+  private customMonitorUrl?: string;
+  private customToken?: string;
   private enableConsole: boolean;
   private enableRemote: boolean;
   private buffer: LogEntry[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private isBrowser: boolean;
+  private lastFlushErrorLogTime = 0;
 
   constructor(options: LoggerOptions) {
     this.app = options.app;
     this.context = options.context;
+    this.customMonitorUrl = options.monitorUrl;
+    this.customToken = options.token;
     this.enableConsole = options.enableConsole ?? true;
     this.enableRemote = options.enableRemote ?? true;
     this.isBrowser =
       typeof globalThis !== "undefined" &&
       typeof (globalThis as unknown as { window?: unknown }).window !== "undefined";
+  }
 
-    const defaultUrl = this.isBrowser
-      ? (process.env.NEXT_PUBLIC_MONITOR_URL || "http://localhost:3003")
-      : (process.env.MONITOR_URL || "http://localhost:3003");
+  public get monitorUrl(): string {
+    if (this.customMonitorUrl && this.customMonitorUrl.trim()) {
+      return this.customMonitorUrl.trim().replace(/\/+$/, "");
+    }
+    const envUrl = this.isBrowser
+      ? (process.env.NEXT_PUBLIC_MONITOR_URL || "")
+      : (process.env.MONITOR_URL || "");
 
-    const defaultToken = this.isBrowser
+    if (envUrl && envUrl.trim()) {
+      return envUrl.trim().replace(/\/+$/, "");
+    }
+
+    // In production, fallback to public monitor domain rather than dead localhost
+    if (process.env.NODE_ENV === "production") {
+      return "https://monitor.onito.ir";
+    }
+
+    return "http://localhost:3003";
+  }
+
+  public get token(): string | undefined {
+    if (this.customToken && this.customToken.trim()) {
+      return this.customToken.trim();
+    }
+    const envToken = this.isBrowser
       ? (process.env.NEXT_PUBLIC_MONITOR_AUTH_TOKEN || process.env.NEXT_PUBLIC_MONITOR_TOKEN)
       : (process.env.MONITOR_AUTH_TOKEN || process.env.MONITOR_TOKEN);
 
-    this.monitorUrl = (options.monitorUrl || defaultUrl).replace(/\/+$/, "");
-    this.token = options.token || defaultToken;
+    return envToken?.trim() || undefined;
   }
 
   public child(context: string): Logger {
     return new Logger({
       app: this.app,
       context: this.context ? `${this.context}:${context}` : context,
-      monitorUrl: this.monitorUrl,
-      token: this.token,
+      monitorUrl: this.customMonitorUrl,
+      token: this.customToken,
       enableConsole: this.enableConsole,
       enableRemote: this.enableRemote,
     });
@@ -282,24 +305,36 @@ export class Logger {
     const batch = [...this.buffer];
     this.buffer = [];
 
+    const targetUrl = this.monitorUrl;
     try {
-      const url = `${this.monitorUrl}/api/logs`;
+      const url = `${targetUrl}/api/logs`;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (this.token) {
-        headers.Authorization = `Bearer ${this.token}`;
+      const authToken = this.token;
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
       }
       const res = await fetch(url, {
         method: "POST",
         headers,
         body: JSON.stringify(batch),
         // Keep timeout short so background logger never hangs
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) {
-        // Ignore server error response; don't break main app
+        const now = Date.now();
+        if (now - this.lastFlushErrorLogTime > 60000) {
+          this.lastFlushErrorLogTime = now;
+          // eslint-disable-next-line no-console
+          console.warn(`[onito-logger] Remote monitor returned status ${res.status} at ${url}`);
+        }
       }
-    } catch {
-      // Monitor app is offline or unreachable; silently drop without crashing caller
+    } catch (err: unknown) {
+      const now = Date.now();
+      if (now - this.lastFlushErrorLogTime > 60000) {
+        this.lastFlushErrorLogTime = now;
+        // eslint-disable-next-line no-console
+        console.warn(`[onito-logger] Failed to send logs to ${targetUrl}: ${(err as Error)?.message || String(err)}`);
+      }
     }
   }
 }

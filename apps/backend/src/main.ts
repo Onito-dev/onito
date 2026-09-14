@@ -65,8 +65,8 @@ async function bootstrap() {
 
       const normalized = origin.toLowerCase().replace(/\/+$/, "");
 
-      // Match explicit configured origins
-      if (configuredOrigins.has(normalized)) {
+      // Match wildcard '*' or explicit configured origins
+      if (configuredOrigins.has("*") || configuredOrigins.has(normalized)) {
         return callback(null, true);
       }
 
@@ -79,8 +79,8 @@ async function bootstrap() {
         return callback(null, true);
       }
 
-      // Otherwise reject
-      callback(new Error(`CORS origin not allowed: ${origin}`), false);
+      // Otherwise reject gracefully without throwing a 500 Internal Server Error
+      callback(null, false);
     },
     credentials: true,
     methods: ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"],
@@ -89,6 +89,7 @@ async function bootstrap() {
 
   const port = configuration().port;
   await app.listen(port, "0.0.0.0");
+  backendLogger.info(`NestJS backend listening on port ${port}`, { port });
   // eslint-disable-next-line no-console
   console.log(`NestJS backend (Fastify adapter) listening on http://0.0.0.0:${port}`);
 }
