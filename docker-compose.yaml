@@ -19,6 +19,8 @@ services:
       SMS_API_TOKEN: '${SMS_API_TOKEN:-}'
       SMS_PATTERN_CODE: '${SMS_PATTERN_CODE:-}'
       SMS_FROM_NUMBER: '${SMS_FROM_NUMBER:-+983000505}'
+      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
+      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '4000:4000'
     networks:
@@ -77,7 +79,10 @@ services:
       NODE_ENV: production
       PORT: 3001
       # Runtime address of the backend for the /backend-api proxy
-      BACKEND_INTERNAL_URL: 'http://backend:4000'
+      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
+      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
+      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
+      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3001:3001'
     networks:
@@ -95,9 +100,6 @@ services:
     build:
       context: .
       dockerfile: docker/publisher-panel.Dockerfile
-      args:
-        # Same as admin: empty → same-origin /backend-api proxy.
-        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-}'
     image: onito/publisher-panel
     restart: unless-stopped
     depends_on:
@@ -106,7 +108,10 @@ services:
       NODE_ENV: production
       PORT: 3002
       # Runtime address of the backend for the /backend-api proxy
-      BACKEND_INTERNAL_URL: 'http://backend:4000'
+      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
+      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
+      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
+      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3002:3002'
     networks:
@@ -129,9 +134,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3003
-      BACKEND_INTERNAL_URL: 'http://backend:4000'
-      PUBLIC_API_URL: 'https://api.onito.ir/api/health'
-      PANEL_URL: 'https://panel.onito.ir'
+      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
+      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
+      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
+      PANEL_URL: '${PANEL_URL:-https://panel.onito.ir}'
+      PUBLISHER_URL: '${PUBLISHER_URL:-https://publisher.onito.ir}'
+      STOREFRONT_URL: '${STOREFRONT_URL:-https://new.onito.ir}'
     ports:
       - '3003:3003'
     networks:

@@ -34,6 +34,7 @@ export interface LoggerOptions {
   app: AppName;
   context?: string;
   monitorUrl?: string;
+  token?: string;
   enableConsole?: boolean;
   enableRemote?: boolean;
 }
@@ -75,6 +76,7 @@ export class Logger {
   private app: AppName;
   private context?: string;
   private monitorUrl: string;
+  private token?: string;
   private enableConsole: boolean;
   private enableRemote: boolean;
   private buffer: LogEntry[] = [];
@@ -94,7 +96,12 @@ export class Logger {
       ? (process.env.NEXT_PUBLIC_MONITOR_URL || "http://localhost:3003")
       : (process.env.MONITOR_URL || "http://localhost:3003");
 
+    const defaultToken = this.isBrowser
+      ? (process.env.NEXT_PUBLIC_MONITOR_AUTH_TOKEN || process.env.NEXT_PUBLIC_MONITOR_TOKEN)
+      : (process.env.MONITOR_AUTH_TOKEN || process.env.MONITOR_TOKEN);
+
     this.monitorUrl = (options.monitorUrl || defaultUrl).replace(/\/+$/, "");
+    this.token = options.token || defaultToken;
   }
 
   public child(context: string): Logger {
@@ -102,6 +109,7 @@ export class Logger {
       app: this.app,
       context: this.context ? `${this.context}:${context}` : context,
       monitorUrl: this.monitorUrl,
+      token: this.token,
       enableConsole: this.enableConsole,
       enableRemote: this.enableRemote,
     });
@@ -276,9 +284,13 @@ export class Logger {
 
     try {
       const url = `${this.monitorUrl}/api/logs`;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (this.token) {
+        headers.Authorization = `Bearer ${this.token}`;
+      }
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(batch),
         // Keep timeout short so background logger never hangs
         signal: AbortSignal.timeout(3000),
