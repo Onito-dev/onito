@@ -27,11 +27,13 @@ export default function LoginPage() {
       await login(phone.trim(), password);
       router.replace("/dashboard");
     } catch (err) {
-      setError(
-        err instanceof OnitoApiError
-          ? err.message
-          : "خطا در برقراری ارتباط با سرور. لطفاً دوباره تلاش کنید."
-      );
+      if (err instanceof OnitoApiError) {
+        setError(err.message);
+      } else if (err instanceof Error && err.message) {
+        setError(`خطا در اتصال به سرور: ${err.message}`);
+      } else {
+        setError("خطا در برقراری ارتباط با سرور. لطفاً دوباره تلاش کنید.");
+      }
     } finally {
       setSubmitting(false);
     }

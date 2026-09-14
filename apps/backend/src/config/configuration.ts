@@ -11,10 +11,11 @@ export const configuration = () => {
   cookieSecret: process.env.COOKIE_SECRET || "cookie-secret-change-me",
   corsOrigins: (
     process.env.CORS_ORIGINS ||
-    "http://localhost:3000,http://localhost:3001,http://localhost:3002"
+    "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir,https://new.onito.ir"
   )
     .split(",")
-    .map((s) => s.trim()),
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
   otpTtlSeconds: 120,
   // SMS provider (pattern-based) — see .env.example for the shape.
   // When unset, the backend logs the OTP and returns it as devCode.

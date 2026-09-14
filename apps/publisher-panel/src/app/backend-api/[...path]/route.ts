@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { publisherLogger } from "@onito/logger";
 
 /**
  * Same-origin backend proxy for the panel.
@@ -41,10 +42,14 @@ async function proxy(
   ctx: { params: Promise<{ path: string[] }> },
 ) {
   const { path } = await ctx.params;
-  const base = (
-    process.env.BACKEND_INTERNAL_URL ?? "http://localhost:4200"
-  ).replace(/\/+$/, "");
-  const url = `${base}/api/${path.map(encodeURIComponent).join("/")}${
+  const rawBase = (
+    process.env.BACKEND_INTERNAL_URL ||
+    (process.env.NODE_ENV === "production" ? "http://backend:4000" : "http://localhost:4200")
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const baseWithoutApi = rawBase.endsWith("/api") ? rawBase.slice(0, -4) : rawBase;
+  const url = `${baseWithoutApi}/api/${path.map(encodeURIComponent).join("/")}${
     req.nextUrl.search
   }`;
 
@@ -73,12 +78,25 @@ async function proxy(
       status: upstream.status,
       headers: respHeaders,
     });
-  } catch {
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(`[Publisher Proxy Error] Failed to reach upstream ${url}:`, err);
+    const errInfo = err instanceof Error ? { message: err.message, name: err.name } : { message: String(err) };
+    publisherLogger.error(`[Proxy Fail] ${req.method} ${url} - ${errInfo.message}`, err instanceof Error ? err.stack : undefined, {
+      targetUrl: url,
+      details: errInfo,
+      req: {
+        method: req.method,
+        url: req.nextUrl.pathname,
+      },
+    });
     return NextResponse.json(
       {
         error: {
           code: "UPSTREAM_UNREACHABLE",
           message: "خطا در برقراری ارتباط با سرور. لطفاً دوباره تلاش کنید.",
+          targetUrl: url,
+          details: errInfo,
         },
       },
       { status: 502 },

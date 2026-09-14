@@ -6,6 +6,8 @@ import rateLimit from "@fastify/rate-limit";
 import { AppModule } from "./app.module";
 import { configuration } from "./config/configuration";
 import { serialize } from "./common/utils/serializer";
+import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
+import { backendLogger } from "@onito/logger";
 
 async function bootstrap() {
   // trustProxy: behind Coolify's Traefik (and ArvanCloud) the socket peer is
@@ -24,10 +26,62 @@ async function bootstrap() {
   // one dev machine/IP; 100 req/min is too tight for concurrent dev usage.
   await raw.register(rateLimit as never, { max: 600, timeWindow: "1 minute" });
 
+  // High-performance HTTP request logging via Fastify lifecycle hook
+  raw.addHook("onResponse", (request, reply, done) => {
+    if (request.url === "/api/health" || request.url === "/health") {
+      done();
+      return;
+    }
+    const durationMs = Math.round(reply.elapsedTime || 0);
+    const status = reply.statusCode;
+    const reqInfo = {
+      method: request.method,
+      url: request.url,
+      status,
+      durationMs,
+      ip: request.ip,
+      userAgent: request.headers["user-agent"] as string,
+    };
+
+    if (status >= 500) {
+      backendLogger.error(`[${status}] ${request.method} ${request.url} (${durationMs}ms)`, { req: reqInfo });
+    } else if (durationMs > 1000) {
+      backendLogger.warn(`Slow Request: ${request.method} ${request.url} took ${durationMs}ms`, { req: reqInfo });
+    } else {
+      backendLogger.http(`${request.method} ${request.url} ${status} (${durationMs}ms)`, reqInfo);
+    }
+    done();
+  });
+
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter);
   app.setGlobalPrefix("api");
+  app.useGlobalFilters(new AllExceptionsFilter());
+  const configuredOrigins = new Set(configuration().corsOrigins.map((o) => o.toLowerCase().replace(/\/+$/, "")));
+
   app.enableCors({
-    origin: configuration().corsOrigins,
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, docker internal or server-to-server proxies)
+      if (!origin) return callback(null, true);
+
+      const normalized = origin.toLowerCase().replace(/\/+$/, "");
+
+      // Match explicit configured origins
+      if (configuredOrigins.has(normalized)) {
+        return callback(null, true);
+      }
+
+      // Automatically allow any onito.ir subdomain (panel.onito.ir, admin.onito.ir, etc.)
+      const isDomainAllowed = /^https?:\/\/([a-zA-Z0-9-]+\.)*onito\.ir(:\d+)?$/.test(normalized);
+      // Automatically allow local development ports (localhost / 127.0.0.1)
+      const isLocalAllowed = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized);
+
+      if (isDomainAllowed || isLocalAllowed) {
+        return callback(null, true);
+      }
+
+      // Otherwise reject
+      callback(new Error(`CORS origin not allowed: ${origin}`), false);
+    },
     credentials: true,
     methods: ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],

@@ -9,8 +9,12 @@
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
     "dev:backend": "npm run dev -w apps/backend",
+    "dev:admin": "npm run dev -w apps/admin-panel",
+    "dev:publisher": "npm run dev -w apps/publisher-panel",
+    "dev:monitor": "npm run dev -w apps/monitor",
     "build": "next build",
     "build:backend": "npm run build -w apps/backend",
+    "build:monitor": "npm run build -w apps/monitor",
     "start": "next start --hostname 0.0.0.0",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",

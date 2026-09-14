@@ -96,12 +96,28 @@ export interface Paginated<T> {
 export function createClient(options: ClientOptions) {
   const { baseUrl, getAccessToken, onUnauthorized } = options;
 
+  const cleanBase = (baseUrl || "").trim().replace(/\/+$/, "");
+  // If baseUrl is an absolute URL pointing to backend without trailing /api, ensure /api is attached
+  const normalizedBase =
+    cleanBase &&
+    !cleanBase.startsWith("/") &&
+    !cleanBase.endsWith("/api") &&
+    !cleanBase.includes("/backend-api")
+      ? `${cleanBase}/api`
+      : cleanBase;
+
   async function request<T>(
     path: string,
     init: RequestInit = {},
     query?: Record<string, unknown>
   ): Promise<T> {
-    const url = new URL(baseUrl + path, window?.location?.origin ?? "http://localhost");
+    const cleanPath = path.startsWith("/") ? path : `/${path}`;
+    const fullPath = `${normalizedBase}${cleanPath}`.replace(/([^:]\/)\/+/g, "$1");
+    const origin =
+      typeof window !== "undefined" && window?.location?.origin
+        ? window.location.origin
+        : "http://localhost";
+    const url = new URL(fullPath, origin);
     if (query) {
       for (const [key, value] of Object.entries(query)) {
         if (value !== undefined && value !== null && value !== "") {
@@ -120,7 +136,17 @@ export function createClient(options: ClientOptions) {
     const token = getAccessToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const res = await fetch(url.toString(), { ...init, headers });
+    let res: Response;
+    try {
+      res = await fetch(url.toString(), { ...init, headers });
+    } catch (fetchErr: unknown) {
+      const errMsg = (fetchErr as Error)?.message || "خطا در برقراری ارتباط با سرور.";
+      throw new OnitoApiError(0, {
+        code: "NETWORK_ERROR",
+        message: `عدم دسترسی به سرور (${url.hostname || "نامشخص"}): ${errMsg}. لطفاً وضعیت اتصال و CORS را بررسی کنید.`,
+        details: { url: url.toString(), originalError: String(fetchErr) },
+      });
+    }
 
     if (res.status === 401) {
       onUnauthorized?.();

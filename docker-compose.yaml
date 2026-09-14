@@ -14,7 +14,7 @@ services:
       REFRESH_SECRET: '${REFRESH_SECRET:?set in .env}'
       REFRESH_EXPIRES_IN: '${REFRESH_EXPIRES_IN:-7d}'
       COOKIE_SECRET: '${COOKIE_SECRET:?set in .env}'
-      CORS_ORIGINS: '${CORS_ORIGINS:-https://new.onito.ir,https://admin.onito.ir,https://publisher.onito.ir}'
+      CORS_ORIGINS: '${CORS_ORIGINS:-https://new.onito.ir,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir}'
       SMS_API_BASE_URL: '${SMS_API_BASE_URL:-}'
       SMS_API_TOKEN: '${SMS_API_TOKEN:-}'
       SMS_PATTERN_CODE: '${SMS_PATTERN_CODE:-}'
@@ -120,6 +120,29 @@ services:
       retries: 3
       start_period: 15s
 
+  monitor:
+    build:
+      context: .
+      dockerfile: docker/monitor.Dockerfile
+    image: onito/monitor
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3003
+      BACKEND_INTERNAL_URL: 'http://backend:4000'
+      PUBLIC_API_URL: 'https://api.onito.ir/api/health'
+      PANEL_URL: 'https://panel.onito.ir'
+    ports:
+      - '3003:3003'
+    networks:
+      - coolify
+    volumes:
+      - monitor-data:/app/apps/monitor/data
+
 networks:
   coolify:
     external: true
+
+volumes:
+  monitor-data:
+
