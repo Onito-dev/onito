@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DashboardStats } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { formatNumberFa, formatToman } from "@/lib/format";
@@ -9,6 +9,109 @@ import { StatCard, Spinner, ErrorBox } from "@/components/ui";
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
     <h2 className="mb-3 text-sm font-bold text-slate-700">{children}</h2>
+  );
+}
+
+const MONTH_LABELS_FA = [
+  "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+  "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+];
+
+/** Gregorian YYYY-MM → Persian month name via Intl (fa-IR calendar). */
+function monthLabelFa(monthKey: string): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  if (!y || !m) return monthKey;
+  const d = new Date(Date.UTC(y, m - 1, 1));
+  const fmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { month: "long" });
+  try {
+    return fmt.format(d);
+  } catch {
+    return MONTH_LABELS_FA[(m - 1) % 12];
+  }
+}
+
+/** Simple horizontal bar chart of monthly sales (pure CSS, no deps). */
+function SalesTrendChart({ data }: { data: DashboardStats["monthlySales"] }) {
+  const { bars, max } = useMemo(() => {
+    const max = Math.max(1, ...data.map((p) => p.salesToman));
+    return { max, bars: data };
+  }, [data]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="mb-4 flex items-baseline justify-between">
+        <h3 className="text-sm font-bold text-slate-700">روند فروش ۶ ماه اخیر</h3>
+        <span className="text-xs text-slate-400">
+          بیشترین: {formatToman(max)}
+        </span>
+      </div>
+      <div className="space-y-3">
+        {bars.map((p) => {
+          const pct = Math.round((p.salesToman / max) * 100);
+          return (
+            <div key={p.month} className="flex items-center gap-3">
+              <span className="w-16 shrink-0 text-xs text-slate-500">
+                {monthLabelFa(p.month)}
+              </span>
+              <div className="h-6 flex-1 overflow-hidden rounded-md bg-slate-100">
+                <div
+                  className="flex h-full items-center justify-end rounded-md bg-gradient-to-l from-violet-500 to-violet-400 px-2 transition-all"
+                  style={{ width: `${Math.max(pct, p.salesToman > 0 ? 8 : 0)}%` }}
+                >
+                  {pct >= 35 ? (
+                    <span className="text-[10px] font-semibold text-white tabular-nums">
+                      {formatNumberFa(Math.round(p.salesToman / 1_000_000))}M
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <span className="w-24 shrink-0 text-left text-xs text-slate-500 tabular-nums">
+                {pct >= 35 ? `${formatNumberFa(p.ordersCount)} سفارش` : formatToman(p.salesToman)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Collection-rate progress bar for installments. */
+function CollectionRateBar({
+  paidToman,
+  outstandingToman,
+  collectionRatePercent,
+}: {
+  paidToman: number;
+  outstandingToman: number;
+  collectionRatePercent: number;
+}) {
+  const paidPct = Math.min(100, collectionRatePercent);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-sm font-bold text-slate-700">نرخ وصول اقساط</h3>
+        <span className="text-lg font-bold text-slate-900 tabular-nums">
+          ٪{formatNumberFa(paidPct)}
+        </span>
+      </div>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-slate-100">
+        <div
+          className="bg-emerald-500 transition-all"
+          style={{ width: `${paidPct}%` }}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        <span className="flex items-center gap-1.5 text-slate-600">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+          پرداخت‌شده: {formatToman(paidToman)}
+        </span>
+        <span className="flex items-center gap-1.5 text-slate-600">
+          <span className="h-2 w-2 rounded-full bg-slate-300" />
+          باقی‌مانده: {formatToman(outstandingToman)}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -63,8 +166,62 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <StatCard label="فروش امروز" value={formatToman(stats.salesTodayToman)} />
               <StatCard label="فروش این ماه" value={formatToman(stats.salesMonthToman)} />
-              <StatCard label="فروش کل" value={formatToman(stats.salesTotalToman)} />
+              <StatCard
+                label="فروش کل (پرداخت‌شده)"
+                value={formatToman(stats.salesTotalToman)}
+                hint="جمع سفارش‌های پرداخت‌شده"
+              />
+              <StatCard
+                label="ارزش کل سفارش‌ها"
+                value={formatToman(stats.grossOrderTotalToman)}
+                hint="همه سفارش‌ها به‌جز لغو/مرجوعی"
+              />
+              <StatCard
+                label="سفارش‌های پرداخت‌شده"
+                value={formatNumberFa(stats.paidOrdersCount)}
+              />
+              <StatCard
+                label="سفارش‌های اقساطی فعال"
+                value={formatNumberFa(stats.installmentOrdersCount)}
+                hint="پرداخت جزئی — در حال قسط‌بندی"
+              />
             </div>
+          </section>
+
+          <section>
+            <SectionTitle>اقساط و مطالبات</SectionTitle>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <CollectionRateBar
+                paidToman={stats.installments.paidToman}
+                outstandingToman={stats.installments.outstandingToman}
+                collectionRatePercent={stats.installments.collectionRatePercent}
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <StatCard
+                  label="کل اقساط (برنامه‌ریزی‌شده)"
+                  value={formatToman(stats.installments.scheduledToman)}
+                />
+                <StatCard
+                  label="اقساط پرداخت‌شده"
+                  value={formatToman(stats.installments.paidToman)}
+                  hint={`${formatNumberFa(stats.installments.paidCount)} قسط`}
+                />
+                <StatCard
+                  label="باقی‌مانده اقساط"
+                  value={formatToman(stats.installments.outstandingToman)}
+                  hint={`${formatNumberFa(stats.installments.pendingCount)} قسط آینده`}
+                />
+                <StatCard
+                  label="اقساط معوق (سررسید گذشته)"
+                  value={formatToman(stats.installments.overdueToman)}
+                  hint={`${formatNumberFa(stats.installments.overdueCount)} قسط معوق`}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <SalesTrendChart data={stats.monthlySales} />
           </section>
 
           <section>

@@ -977,12 +977,45 @@ export const dateRangeSchema = z.object({
 });
 export type DateRange = z.infer<typeof dateRangeSchema>;
 
+export const monthlySalesPointSchema = z.object({
+  /** Month key as YYYY-MM (Gregorian), e.g. "2026-09". */
+  month: z.string(),
+  /** Total sales for the month in tomans. */
+  salesToman: tomans(),
+  /** Number of paid orders in the month. */
+  ordersCount: z.number().int().nonnegative(),
+});
+export type MonthlySalesPoint = z.infer<typeof monthlySalesPointSchema>;
+
+/** Aggregated installment/collection figures for the dashboards. */
+export const installmentStatsSchema = z.object({
+  /** Sum of all scheduled installment amounts (paid + outstanding). */
+  scheduledToman: tomans(),
+  /** Sum of installments marked paid. */
+  paidToman: tomans(),
+  /** scheduled − paid: what customers still owe. */
+  outstandingToman: tomans(),
+  /** Outstanding amount whose due date has passed (unpaid + overdue). */
+  overdueToman: tomans(),
+  paidCount: z.number().int().nonnegative(),
+  pendingCount: z.number().int().nonnegative(),
+  overdueCount: z.number().int().nonnegative(),
+  /** paid / scheduled as a percentage 0..100 (0 when nothing scheduled). */
+  collectionRatePercent: z.number().min(0).max(100),
+});
+export type InstallmentStats = z.infer<typeof installmentStatsSchema>;
+
 export const dashboardStatsSchema = z.object({
   salesTodayToman: tomans(),
   salesMonthToman: tomans(),
   salesTotalToman: tomans(),
+  /** Sum of every non-cancelled order's total (regardless of payment status). */
+  grossOrderTotalToman: tomans(),
   ordersCount: z.number().int().nonnegative(),
   newOrdersCount: z.number().int().nonnegative(),
+  paidOrdersCount: z.number().int().nonnegative(),
+  /** Orders with an active installment plan (partially paid). */
+  installmentOrdersCount: z.number().int().nonnegative(),
   paymentsSucceeded: z.number().int().nonnegative(),
   paymentsFailed: z.number().int().nonnegative(),
   customersCount: z.number().int().nonnegative(),
@@ -993,6 +1026,10 @@ export const dashboardStatsSchema = z.object({
   kickstarterSalesToman: tomans(),
   publishersCount: z.number().int().nonnegative(),
   unsettledAmountToman: tomans(),
+  /** Installment collection overview (اقساط: پرداخت‌شده / باقی‌مانده). */
+  installments: installmentStatsSchema,
+  /** Last 6 months sales trend (oldest → newest). */
+  monthlySales: z.array(monthlySalesPointSchema),
 });
 export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
 

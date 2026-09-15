@@ -5,6 +5,9 @@ import { AuthUser } from "../common/decorators/current-user.decorator";
 
 const PAID_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid"];
 
+/** Installment statuses that mean "still owed by the customer". */
+const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -243,7 +246,94 @@ export class ReportsService {
     return { rows, totals };
   }
 
+  /**
+   * Installment collection stats: how much was scheduled, how much has been
+   * paid and how much is still outstanding (incl. overdue). When
+   * `publisherId` is provided, only installments belonging to orders that
+   * contain that publisher's products are counted.
+   */
+  private async installmentStats(publisherId?: string | null) {
+    const orderScope: Prisma.PaymentInstallmentWhereInput = publisherId
+      ? { order: { items: { some: { product: { publisherId } } } } }
+      : {};
+
+    const [scheduled, paid, overdue] = await Promise.all([
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: orderScope,
+      }),
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: { ...orderScope, status: "paid" },
+      }),
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: {
+          ...orderScope,
+          status: { in: OUTSTANDING_INSTALLMENT_STATUSES },
+          dueAt: { lt: new Date() },
+        },
+      }),
+    ]);
+
+    const scheduledToman = scheduled._sum.amountToman ?? 0n;
+    const paidToman = paid._sum.amountToman ?? 0n;
+    const outstandingToman = scheduledToman > paidToman ? scheduledToman - paidToman : 0n;
+    const overdueToman = overdue._sum.amountToman ?? 0n;
+
+    return {
+      scheduledToman: Number(scheduledToman),
+      paidToman: Number(paidToman),
+      outstandingToman: Number(outstandingToman),
+      overdueToman: Number(overdueToman),
+      paidCount: paid._count,
+      pendingCount: (scheduled._count ?? 0) - (paid._count ?? 0),
+      overdueCount: overdue._count,
+      collectionRatePercent:
+        scheduledToman > 0n
+          ? Math.min(100, Math.round((Number(paidToman) / Number(scheduledToman)) * 100))
+          : 0,
+    };
+  }
+
+  /** Sales trend for the last `months` months (oldest → newest). */
+  private async salesTrend(publisherId?: string | null, months = 6) {
+    const now = new Date();
+
+    // Prisma groupBy cannot bucket by month directly; run one cheap aggregate
+    // per month bucket instead (only 6 buckets).
+    const points: { month: string; salesToman: number; ordersCount: number }[] = [];
+    for (let i = 0; i < months; i += 1) {
+      const start = new Date(now.getFullYear(), now.getMonth() - (months - 1 - i), 1);
+      const end = new Date(now.getFullYear(), now.getMonth() - (months - 1 - i) + 1, 1);
+      const agg = await this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        _count: true,
+        where: {
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: ["cancelled", "refunded"] },
+          createdAt: { gte: start, lt: end },
+          ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
+        },
+      });
+      const y = start.getFullYear();
+      const m = String(start.getMonth() + 1).padStart(2, "0");
+      points.push({
+        month: `${y}-${m}`,
+        salesToman: Number(agg._sum.finalPayableToman ?? 0),
+        ordersCount: agg._count,
+      });
+    }
+    return points;
+  }
+
   private async publisherDashboard(publisherId: string) {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const ownProducts: Prisma.OrderWhereInput = {
       items: { some: { product: { publisherId } } },
     };
@@ -252,16 +342,53 @@ export class ReportsService {
       activeProducts,
       ordersCount,
       sales,
+      grossOrderTotal,
+      paidOrdersCount,
+      installmentOrdersCount,
+      todaySales,
+      monthSales,
       pendingReceipts,
       unsettled,
       activeCampaigns,
       outOfStock,
+      installments,
+      monthlySales,
     ] = await Promise.all([
       this.prisma.product.count({ where: { publisherId, status: "active" } }),
       this.prisma.order.count({ where: ownProducts }),
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
         where: { ...ownProducts, paymentStatus: { in: PAID_ORDER_STATUSES } },
+      }),
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        where: { ...ownProducts, orderStatus: { notIn: ["cancelled", "refunded"] } },
+      }),
+      this.prisma.order.count({
+        where: {
+          ...ownProducts,
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: ["cancelled", "refunded"] },
+        },
+      }),
+      this.prisma.order.count({
+        where: { ...ownProducts, paymentStatus: "partially_paid" },
+      }),
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        where: {
+          ...ownProducts,
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          createdAt: { gte: startOfDay },
+        },
+      }),
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        where: {
+          ...ownProducts,
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          createdAt: { gte: startOfMonth },
+        },
       }),
       this.prisma.payment.count({
         where: {
@@ -277,16 +404,25 @@ export class ReportsService {
       this.prisma.inventory.count({
         where: { product: { publisherId }, currentStock: { lte: 0 } },
       }),
+      this.installmentStats(publisherId),
+      this.salesTrend(publisherId),
     ]);
 
     return {
       activeProducts,
       ordersCount,
       salesTotalToman: Number(sales._sum.finalPayableToman ?? 0),
+      grossOrderTotalToman: Number(grossOrderTotal._sum.finalPayableToman ?? 0),
+      paidOrdersCount,
+      installmentOrdersCount,
+      salesTodayToman: Number(todaySales._sum.finalPayableToman ?? 0),
+      salesMonthToman: Number(monthSales._sum.finalPayableToman ?? 0),
       pendingReceipts,
       unsettledAmountToman: Number(unsettled._sum.publisherShareToman ?? 0),
       activeCampaigns,
       outOfStockProducts: outOfStock,
+      installments,
+      monthlySales,
     };
   }
 
@@ -299,8 +435,11 @@ export class ReportsService {
       totalSales,
       todaySales,
       monthSales,
+      grossOrderTotal,
       ordersCount,
       newOrdersCount,
+      paidOrdersCount,
+      installmentOrdersCount,
       paymentsSucceeded,
       paymentsFailed,
       customersCount,
@@ -311,6 +450,8 @@ export class ReportsService {
       kickstarterSales,
       publishersCount,
       unsettled,
+      installments,
+      monthlySales,
     ] = await Promise.all([
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
@@ -324,8 +465,19 @@ export class ReportsService {
         _sum: { finalPayableToman: true },
         where: { paymentStatus: { in: PAID_ORDER_STATUSES }, createdAt: { gte: startOfMonth } },
       }),
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        where: { orderStatus: { notIn: ["cancelled", "refunded"] } },
+      }),
       this.prisma.order.count(),
       this.prisma.order.count({ where: { createdAt: { gte: startOfDay } } }),
+      this.prisma.order.count({
+        where: {
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: ["cancelled", "refunded"] },
+        },
+      }),
+      this.prisma.order.count({ where: { paymentStatus: "partially_paid" } }),
       this.prisma.payment.count({ where: { status: "succeeded" } }),
       this.prisma.payment.count({ where: { status: { in: ["failed", "rejected"] } } }),
       this.prisma.customer.count(),
@@ -346,14 +498,19 @@ export class ReportsService {
         _sum: { publisherShareToman: true },
         where: { status: { notIn: ["paid", "cancelled"] } },
       }),
+      this.installmentStats(null),
+      this.salesTrend(null),
     ]);
 
     return {
       salesTodayToman: Number(todaySales._sum.finalPayableToman ?? 0),
       salesMonthToman: Number(monthSales._sum.finalPayableToman ?? 0),
       salesTotalToman: Number(totalSales._sum.finalPayableToman ?? 0),
+      grossOrderTotalToman: Number(grossOrderTotal._sum.finalPayableToman ?? 0),
       ordersCount,
       newOrdersCount,
+      paidOrdersCount,
+      installmentOrdersCount,
       paymentsSucceeded,
       paymentsFailed,
       customersCount,
@@ -364,6 +521,8 @@ export class ReportsService {
       kickstarterSalesToman: Number(kickstarterSales._sum.raisedToman ?? 0),
       publishersCount,
       unsettledAmountToman: Number(unsettled._sum.publisherShareToman ?? 0),
+      installments,
+      monthlySales,
     };
   }
 }
