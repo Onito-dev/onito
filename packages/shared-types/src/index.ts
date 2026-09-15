@@ -1053,6 +1053,8 @@ export const productSalesRowSchema = z.object({
   addonsQuantity: z.number().int().nonnegative(),
   salesToman: tomans(),
   addonsSalesToman: tomans(),
+  /** Per-product installment collection stats (paid vs outstanding installments). */
+  installments: installmentStatsSchema,
   addonsBreakdown: z
     .array(
       z.object({
@@ -1100,6 +1102,8 @@ export const productSalesReportSchema = z.object({
     salesToman: tomans(),
     addonsQuantity: z.number().int().nonnegative(),
     addonsSalesToman: tomans(),
+    /** Sum of every product's installment stats across the whole report. */
+    installments: installmentStatsSchema,
   }),
 });
 export type ProductSalesReport = z.infer<typeof productSalesReportSchema>;

@@ -115,6 +115,16 @@ export default function GameSalesExportModal({
             addonsQuantity: 0,
             salesToman: 0,
             addonsSalesToman: 0,
+            installments: {
+              scheduledToman: 0,
+              paidToman: 0,
+              outstandingToman: 0,
+              overdueToman: 0,
+              paidCount: 0,
+              pendingCount: 0,
+              overdueCount: 0,
+              collectionRatePercent: 0,
+            },
             addonsBreakdown: [],
             customerOrders: [],
           });

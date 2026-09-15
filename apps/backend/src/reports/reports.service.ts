@@ -79,6 +79,7 @@ export class ReportsService {
     const paidItemsWithOrders = await this.prisma.orderItem.findMany({
       where: { order: paidOrders },
       select: {
+        id: true,
         productId: true,
         quantity: true,
         lineTotalToman: true,
@@ -197,8 +198,8 @@ export class ReportsService {
       : [];
     const productById = new Map(products.map((p) => [p.id, p]));
 
-    const rows = productIds
-      .map((productId) => {
+    const rows = await Promise.all(
+      productIds.map(async (productId) => {
         const product = productById.get(productId);
         if (!product) return null;
         const g = groups.find((x) => x.productId === productId);
@@ -225,25 +226,138 @@ export class ReportsService {
           addonsQuantity: addon?.quantity ?? 0,
           salesToman: Number(g?._sum.lineTotalToman ?? 0n),
           addonsSalesToman: Number(addon?.total ?? 0n),
+          installments: await this.installmentStatsForProduct(
+            productId,
+            paidItemsWithOrders
+          ),
           addonsBreakdown,
           customerOrders: customerOrdersByProduct.get(productId) ?? [],
         };
       })
-      .filter((r): r is NonNullable<typeof r> => r !== null)
-      .sort((a, b) => b.totalQuantity - a.totalQuantity);
+    );
+    const filteredRows = rows.filter(
+      (r): r is NonNullable<typeof r> => r !== null
+    );
+    const sortedRows = filteredRows.sort((a, b) => b.totalQuantity - a.totalQuantity);
 
-    const totals = rows.reduce(
+    const totals = sortedRows.reduce(
       (acc, r) => ({
         totalQuantity: acc.totalQuantity + r.totalQuantity,
         ordersCount: acc.ordersCount + r.ordersCount,
         salesToman: acc.salesToman + r.salesToman,
         addonsQuantity: acc.addonsQuantity + r.addonsQuantity,
         addonsSalesToman: acc.addonsSalesToman + r.addonsSalesToman,
+        installments: {
+          scheduledToman:
+            acc.installments.scheduledToman + r.installments.scheduledToman,
+          paidToman: acc.installments.paidToman + r.installments.paidToman,
+          outstandingToman:
+            acc.installments.outstandingToman + r.installments.outstandingToman,
+          overdueToman:
+            acc.installments.overdueToman + r.installments.overdueToman,
+          paidCount: acc.installments.paidCount + r.installments.paidCount,
+          pendingCount: acc.installments.pendingCount + r.installments.pendingCount,
+          overdueCount: acc.installments.overdueCount + r.installments.overdueCount,
+          collectionRatePercent: 0,
+        },
       }),
-      { totalQuantity: 0, ordersCount: 0, salesToman: 0, addonsQuantity: 0, addonsSalesToman: 0 }
+      {
+        totalQuantity: 0,
+        ordersCount: 0,
+        salesToman: 0,
+        addonsQuantity: 0,
+        addonsSalesToman: 0,
+        installments: {
+          scheduledToman: 0,
+          paidToman: 0,
+          outstandingToman: 0,
+          overdueToman: 0,
+          paidCount: 0,
+          pendingCount: 0,
+          overdueCount: 0,
+          collectionRatePercent: 0,
+        },
+      }
     );
+    totals.installments.collectionRatePercent =
+      totals.installments.scheduledToman > 0
+        ? Math.min(
+            100,
+            Math.round(
+              (totals.installments.paidToman / totals.installments.scheduledToman) * 100
+            )
+          )
+        : 0;
 
-    return { rows, totals };
+    return { rows: sortedRows, totals };
+  }
+
+  /**
+   * Installment collection stats scoped to ONE product's order items. Only
+   * paid-order installments count — matching the report's sales scope.
+   * Reuses the fetched order-item IDs so it stays a single indexed query.
+   */
+  private async installmentStatsForProduct(
+    productId: string,
+    paidItems: Array<{ productId: string; id: string }>
+  ) {
+    const itemIds = paidItems
+      .filter((it) => it.productId === productId)
+      .map((it) => it.id);
+    if (itemIds.length === 0) {
+      return {
+        scheduledToman: 0,
+        paidToman: 0,
+        outstandingToman: 0,
+        overdueToman: 0,
+        paidCount: 0,
+        pendingCount: 0,
+        overdueCount: 0,
+        collectionRatePercent: 0,
+      };
+    }
+
+    const [scheduled, paid, overdue] = await Promise.all([
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: { orderItemId: { in: itemIds } },
+      }),
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: { orderItemId: { in: itemIds }, status: "paid" },
+      }),
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: {
+          orderItemId: { in: itemIds },
+          status: { in: OUTSTANDING_INSTALLMENT_STATUSES },
+          dueAt: { lt: new Date() },
+        },
+      }),
+    ]);
+
+    const scheduledToman = scheduled._sum.amountToman ?? 0n;
+    const paidToman = paid._sum.amountToman ?? 0n;
+    const overdueToman = overdue._sum.amountToman ?? 0n;
+    const outstandingToman =
+      scheduledToman > paidToman ? scheduledToman - paidToman : 0n;
+
+    return {
+      scheduledToman: Number(scheduledToman),
+      paidToman: Number(paidToman),
+      outstandingToman: Number(outstandingToman),
+      overdueToman: Number(overdueToman),
+      paidCount: paid._count,
+      pendingCount: (scheduled._count ?? 0) - (paid._count ?? 0),
+      overdueCount: overdue._count,
+      collectionRatePercent:
+        scheduledToman > 0n
+          ? Math.min(100, Math.round((Number(paidToman) / Number(scheduledToman)) * 100))
+          : 0,
+    };
   }
 
   /**

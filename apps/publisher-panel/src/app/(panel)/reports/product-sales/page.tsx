@@ -1,8 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Puzzle, ShoppingCart, FileText, Printer } from "lucide-react";
-import type { ProductSalesReport, ProductSalesRow } from "@onito/shared-types";
+import {
+  Puzzle,
+  ShoppingCart,
+  FileText,
+  Printer,
+  BadgeCheck,
+  Hourglass,
+  AlertTriangle,
+  Banknote,
+  CalendarClock,
+} from "lucide-react";
+import type {
+  ProductSalesReport,
+  ProductSalesRow,
+  InstallmentStats,
+} from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatNumberFa } from "@/lib/format";
 import { Spinner, ErrorBox, EmptyState } from "@/components/ui";
@@ -75,6 +89,9 @@ export default function ProductSalesPage() {
             <StatBox label="فروش افزونه‌ها" value={formatToman(report.totals.addonsSalesToman)} />
           </div>
 
+          {/* Installment collection summary across the publisher's products */}
+          <CollectionSummaryCard stats={report.totals.installments} />
+
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
             <table className="w-full text-sm">
               <thead>
@@ -85,6 +102,9 @@ export default function ProductSalesPage() {
                   <th className="px-4 py-3 text-start">سفارش‌های دارای افزونه</th>
                   <th className="px-4 py-3 text-start">افزونه‌های فروخته‌شده</th>
                   <th className="px-4 py-3 text-start">فروش کل</th>
+                  <th className="px-4 py-3 text-start">اقساط پرداخت‌شده</th>
+                  <th className="px-4 py-3 text-start">اقساط باقی‌مانده</th>
+                  <th className="px-4 py-3 text-start">اقساط معوق</th>
                   <th className="px-4 py-3 text-center">عملیات و خروجی</th>
                 </tr>
               </thead>
@@ -116,6 +136,33 @@ export default function ProductSalesPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 tabular-nums font-bold text-slate-900">
                       {formatToman(row.salesToman)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                        <BadgeCheck className="h-3.5 w-3.5 text-emerald-500" />
+                        {formatToman(row.installments.paidToman)}
+                      </span>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {formatNumberFa(row.installments.paidCount)} قسط
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
+                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                        <Hourglass className="h-3.5 w-3.5 text-amber-500" />
+                        {formatToman(row.installments.outstandingToman)}
+                      </span>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {formatNumberFa(row.installments.pendingCount)} قسط
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
+                      <span className={`inline-flex items-center gap-1 font-semibold ${row.installments.overdueToman > 0 ? "text-rose-700" : "text-slate-400"}`}>
+                        <AlertTriangle className={`h-3.5 w-3.5 ${row.installments.overdueToman > 0 ? "text-rose-500" : "text-slate-300"}`} />
+                        {formatToman(row.installments.overdueToman)}
+                      </span>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {formatNumberFa(row.installments.overdueCount)} قسط
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 text-center">
                       <button
@@ -179,6 +226,89 @@ function StatBox({
         {value}
         {unit ? <span className="ms-1 text-xs font-normal text-slate-400">{unit}</span> : null}
       </div>
+    </div>
+  );
+}
+
+/** Collection-rate bar (green paid vs amber outstanding). */
+function CollectionBar({ stats }: { stats: InstallmentStats }) {
+  const paidPct = stats.collectionRatePercent;
+  const restPct = Math.max(0, 100 - paidPct);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-amber-100">
+        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${paidPct}%` }} />
+        <div className="h-full bg-amber-200" style={{ width: `${restPct}%` }} />
+      </div>
+      <div className="flex items-center justify-between text-[10px] text-slate-500">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          وصول‌شده {formatNumberFa(paidPct)}٪
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+          باقی‌مانده {formatNumberFa(100 - paidPct)}٪
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Report-level installment totals across all products. */
+function CollectionSummaryCard({ stats }: { stats: InstallmentStats }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Banknote className="h-4 w-4 text-amber-600" />
+          <h2 className="text-sm font-bold text-slate-800">وضعیت اقساط و مطالبات (کل محصولات شما)</h2>
+        </div>
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+          نرخ وصول: {formatNumberFa(stats.collectionRatePercent)}٪
+        </span>
+      </div>
+      <div className="mt-3">
+        <CollectionBar stats={stats} />
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <MiniStat icon={<CalendarClock className="h-3.5 w-3.5 text-slate-400" />} label="کل اقساط برنامه‌ریزی‌شده" value={formatToman(stats.scheduledToman)} />
+        <MiniStat icon={<BadgeCheck className="h-3.5 w-3.5 text-emerald-500" />} label="پرداخت‌شده" value={formatToman(stats.paidToman)} hint={`${formatNumberFa(stats.paidCount)} قسط`} tone="emerald" />
+        <MiniStat icon={<Hourglass className="h-3.5 w-3.5 text-amber-500" />} label="باقی‌مانده (در جریان)" value={formatToman(stats.outstandingToman)} hint={`${formatNumberFa(stats.pendingCount)} قسط`} tone="amber" />
+        <MiniStat icon={<AlertTriangle className="h-3.5 w-3.5 text-rose-500" />} label="معوق (سررسید گذشته)" value={formatToman(stats.overdueToman)} hint={`${formatNumberFa(stats.overdueCount)} قسط`} tone="rose" />
+      </div>
+    </div>
+  );
+}
+
+function MiniStat({
+  icon,
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: "emerald" | "amber" | "rose";
+}) {
+  const toneCls =
+    tone === "emerald"
+      ? "text-emerald-700"
+      : tone === "amber"
+        ? "text-amber-700"
+        : tone === "rose"
+          ? "text-rose-700"
+          : "text-slate-900";
+  return (
+    <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+      <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-500">
+        {icon}
+        {label}
+      </div>
+      <div className={`mt-1 text-sm font-bold tabular-nums ${toneCls}`}>{value}</div>
+      {hint ? <div className="text-[10px] text-slate-400">{hint}</div> : null}
     </div>
   );
 }
