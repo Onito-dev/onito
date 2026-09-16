@@ -19,7 +19,8 @@ import {
   MapPin,
   Clock,
   Sparkles,
-  Info
+  Info,
+  FileSpreadsheet
 } from "lucide-react";
 import type { ProductSalesRow, ProductSalesReport } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
@@ -195,13 +196,9 @@ export default function GameSalesExportModal({
 
   const filteredOrders = useMemo(() => {
     return allOrders.filter((o) => {
-      if (statusFilter !== "all") {
-        if (statusFilter === "paid" && !["paid", "verified_paid"].includes(o.paymentStatus)) {
-          return false;
-        }
-        if (statusFilter === "receipt" && !["receipt_uploaded", "under_review"].includes(o.paymentStatus)) {
-          return false;
-        }
+      // Filter by ORDER status (وضعیت) — matching how sales are counted.
+      if (statusFilter !== "all" && o.orderStatus !== statusFilter) {
+        return false;
       }
 
       if (!search.trim()) return true;
@@ -219,13 +216,101 @@ export default function GameSalesExportModal({
     });
   }, [allOrders, search, statusFilter]);
 
-  // Total sales calculated over current filtered orders
+  // Totals over current filtered orders
   const filteredGameCopies = filteredOrders.reduce((sum, o) => sum + o.quantity, 0);
   const filteredAddonUnits = filteredOrders.reduce(
     (sum, o) => sum + o.addons.reduce((aSum, a) => aSum + a.quantity, 0),
     0
   );
   const filteredTotalSales = filteredOrders.reduce((sum, o) => sum + o.lineTotalToman, 0);
+  const filteredPaidCopies = filteredOrders
+    .filter((o) => ["paid", "verified_paid", "partially_paid"].includes(o.paymentStatus))
+    .reduce((sum, o) => sum + o.quantity, 0);
+  const filteredPendingCopies = filteredGameCopies - filteredPaidCopies;
+
+  const orderStatusOptions = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const o of allOrders) seen.set(o.orderStatus, (seen.get(o.orderStatus) ?? 0) + 1);
+    return [...seen.entries()].sort((a, b) => b[1] - a[1]);
+  }, [allOrders]);
+
+  /** Excel (xlsx-compatible CSV) export of the current filtered buyer list. */
+  const handleExportExcel = () => {
+    if (!salesRow) return;
+    const esc = (v: string | number | null | undefined) => {
+      const s = String(v ?? "");
+      // Guard against formula injection and comma/newline breaks.
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const head = [
+      "ردیف",
+      "شماره سفارش",
+      "نام خریدار",
+      "تلفن",
+      "استان",
+      "شهر",
+      "آدرس پستی",
+      "کد پستی",
+      "تعداد بازی",
+      "افزونه‌ها",
+      "مبلغ ردیف (تومان)",
+      "وضعیت پرداخت",
+      "وضعیت سفارش",
+      "تاریخ",
+      "یادداشت مشتری",
+    ];
+    const payLabel = (ps: string) =>
+      ["paid", "verified_paid"].includes(ps)
+        ? "پرداخت شده"
+        : ps === "partially_paid"
+          ? "پرداخت جزئی"
+          : ps === "pending"
+            ? "در انتظار پرداخت"
+            : ps;
+    const statusLabel: Record<string, string> = {
+      pending_payment: "در انتظار پرداخت",
+      in_review: "در حال بررسی",
+      processing: "در حال پردازش",
+      production: "در حال تولید",
+      shipped: "ارسال شده",
+      delivered: "تحویل شده",
+      completed: "تکمیل شده",
+      cancelled: "لغو شده",
+      refunded: "مرجوع شده",
+    };
+    const rows = filteredOrders.map((o, idx) =>
+      [
+        idx + 1,
+        o.orderNumber,
+        o.customerName,
+        o.customerPhone ?? "",
+        o.province ?? "",
+        o.city ?? "",
+        o.fullAddress ?? "",
+        o.postalCode ?? "",
+        o.quantity,
+        o.addons.map((a) => `${a.titleFa} x${a.quantity}`).join(" | "),
+        o.lineTotalToman,
+        payLabel(o.paymentStatus),
+        statusLabel[o.orderStatus] ?? o.orderStatus,
+        formatDateFa(o.createdAt),
+        o.customerNotes ?? "",
+      ]
+        .map(esc)
+        .join(",")
+    );
+    // BOM keeps Persian readable in Excel.
+    const csv = "\uFEFF" + [head.map(esc).join(","), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sales-${salesRow.titleFa.replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
 
   // Generate & Print PDF
   const handlePrintPdf = () => {
@@ -406,6 +491,16 @@ export default function GameSalesExportModal({
       color: #854d0e;
       border: 1px solid #fef08a;
     }
+    .badge-status {
+      background: #e0f2fe;
+      color: #075985;
+      border: 1px solid #bae6fd;
+    }
+    .badge-status-dead {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+    }
     .footer {
       margin-top: 18px;
       padding-top: 8px;
@@ -461,8 +556,8 @@ export default function GameSalesExportModal({
       <div class="value">${formatToman(filteredTotalSales)}</div>
     </div>
     <div class="kpi-card">
-      <div class="label">تعداد کل مشتریان خریدار</div>
-      <div class="value">${formatNumberFa(filteredOrders.length)} نفر</div>
+      <div class="label">پرداخت‌شده / در انتظار پرداخت</div>
+      <div class="value">${formatNumberFa(filteredPaidCopies)} / ${formatNumberFa(filteredPendingCopies)}</div>
     </div>
   </div>
 
@@ -548,7 +643,7 @@ export default function GameSalesExportModal({
               ${columns.addonsList ? `<td>${addonsStr}</td>` : ""}
               ${columns.lineTotal ? `<td style="text-align: left; font-family: monospace;">${formatToman(o.lineTotalToman)}</td>` : ""}
               ${columns.paymentStatus ? `<td style="text-align: center;"><span class="badge ${isPaid ? "badge-paid" : "badge-pending"}">${isPaid ? "پرداخت شد" : "در انتظار"}</span></td>` : ""}
-              ${columns.orderStatus ? `<td style="text-align: center;">${o.orderStatus}</td>` : ""}
+              ${columns.orderStatus ? `<td style="text-align: center;"><span class="badge ${["cancelled", "refunded"].includes(o.orderStatus) ? "badge-status-dead" : "badge-status"}">${orderStatusFa[o.orderStatus] ?? o.orderStatus}</span></td>` : ""}
               ${columns.createdAt ? `<td style="font-size: 9px;">${formatDateFa(o.createdAt)}</td>` : ""}
               ${columns.customerNotes ? `<td style="font-size: 9px; color: #475569;">${o.customerNotes || "—"}</td>` : ""}
             </tr>
@@ -578,6 +673,18 @@ export default function GameSalesExportModal({
     printWin.document.open();
     printWin.document.write(htmlContent);
     printWin.document.close();
+  };
+
+  const orderStatusFa: Record<string, string> = {
+    pending_payment: "در انتظار پرداخت",
+    in_review: "در حال بررسی",
+    processing: "در حال پردازش",
+    production: "در حال تولید",
+    shipped: "ارسال شده",
+    delivered: "تحویل شده",
+    completed: "تکمیل شده",
+    cancelled: "لغو شده",
+    refunded: "مرجوع شده",
   };
 
   return (
@@ -915,15 +1022,18 @@ export default function GameSalesExportModal({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {/* Status Filter */}
+                    {/* Order-status filter (وضعیت سفارش) — matches how sales are counted */}
                     <select
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
                       className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none"
                     >
-                      <option value="all">همه وضعیت‌های پرداخت</option>
-                      <option value="paid">فقط پرداخت‌شده‌ها</option>
-                      <option value="receipt">در انتظار تایید فیش</option>
+                      <option value="all">همه وضعیت‌ها ({formatNumberFa(allOrders.length)})</option>
+                      {orderStatusOptions.map(([st, count]) => (
+                        <option key={st} value={st}>
+                          {orderStatusFa[st] ?? st} ({formatNumberFa(count)})
+                        </option>
+                      ))}
                     </select>
 
                     {/* Search */}
@@ -1077,9 +1187,19 @@ export default function GameSalesExportModal({
 
             <button
               type="button"
+              onClick={handleExportExcel}
+              disabled={loading || !salesRow || filteredOrders.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:from-emerald-500 hover:to-teal-500 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>خروجی اکسل (CSV)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handlePrintPdf}
               disabled={loading || !salesRow}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:from-emerald-500 hover:to-teal-500 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:from-purple-500 hover:to-indigo-500 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
             >
               <Printer className="h-4 w-4" />
               <span>چاپ و ذخیره به عنوان PDF</span>

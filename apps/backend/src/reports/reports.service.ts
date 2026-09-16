@@ -6,17 +6,14 @@ import { AuthUser } from "../common/decorators/current-user.decorator";
 /** Statuses whose payment has actually been received. */
 const PAID_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid"];
 
-/** Every real (non-cancelled) order counts as a sale. Installment orders
- *  awaiting their receipts (paymentStatus=pending) are REAL orders too —
- *  they are counted in sales and broken out as "pending payment".
- *  Only cancelled/refunded orders are excluded from sales everywhere. */
-const SALE_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid", "pending"];
+/** The product report and dashboards count sales by the ORDER status
+ *  (وضعیت سفارش) — not by payment status. A cancelled or refunded order is
+ *  not a sale no matter what its payment column says; everything else is.
+ *  Payment status is only used to split «پرداخت‌شده» vs «در انتظار پرداخت». */
+const DEAD_ORDER_STATUSES = ["cancelled", "refunded"];
 
 /** Installment statuses that mean "still owed by the customer". */
 const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
-
-/** Order statuses that mean the sale never happened (or was reversed). */
-const DEAD_ORDER_STATUSES = ["cancelled", "refunded"];
 
 @Injectable()
 export class ReportsService {
@@ -53,8 +50,7 @@ export class ReportsService {
         : null;
 
     const saleOrders: Prisma.OrderWhereInput = {
-      paymentStatus: { in: SALE_ORDER_STATUSES },
-      orderStatus: { notIn: ["cancelled", "refunded"] },
+      orderStatus: { notIn: DEAD_ORDER_STATUSES },
     };
     const paidOnlyOrders: Prisma.OrderWhereInput = {
       paymentStatus: { in: PAID_ORDER_STATUSES },
@@ -142,9 +138,12 @@ export class ReportsService {
       distinct: ["productId", "orderId"],
     });
 
-    // 3) Addon units + revenue per product (from purchased addon lines).
-    const paidItemsWithOrders = await this.prisma.orderItem.findMany({
-      where: { order: paidOnlyOrders },
+    // 3) Addon units + revenue per product. The buyer list (customerOrders)
+    //    must include EVERY real order — including installment orders whose
+    //    money has not fully landed yet — so the PDF/Excel export matches the
+    //    sales counts. Payment status travels with each row for filtering.
+    const saleItemsWithOrders = await this.prisma.orderItem.findMany({
+      where: { order: saleOrders },
       select: {
         id: true,
         productId: true,
@@ -181,7 +180,7 @@ export class ReportsService {
     const addonsBreakdownByProduct = new Map<string, Map<string, { quantity: number; total: bigint }>>();
     const customerOrdersByProduct = new Map<string, any[]>();
 
-    for (const item of paidItemsWithOrders) {
+    for (const item of saleItemsWithOrders) {
       // Aggregate total addons
       const entry = addonByProduct.get(item.productId) ?? { quantity: 0, total: 0n };
       const breakdownMap = addonsBreakdownByProduct.get(item.productId) ?? new Map<string, { quantity: number; total: bigint }>();
@@ -308,7 +307,7 @@ export class ReportsService {
           addonsSalesToman: Number(addon?.total ?? 0n),
           installments: await this.installmentStatsForProduct(
             productId,
-            paidItemsWithOrders.map((it) => ({
+            saleItemsWithOrders.map((it) => ({
               productId: it.productId,
               id: it.id,
               orderId: it.order.id,
@@ -395,17 +394,16 @@ export class ReportsService {
   }
 
   /**
-   * Installment collection stats scoped to ONE product's order items. Only
-   * paid-order installments count — matching the report's sales scope.
+   * Installment collection stats scoped to ONE product's order items.
    * Reuses the fetched order-item IDs so it stays a single indexed query.
    * Legacy schedules linked to the ORDER only (orderItemId NULL — the
    * WooCommerce import) are matched through those items' order IDs.
    */
   private async installmentStatsForProduct(
     productId: string,
-    paidItems: Array<{ productId: string; id: string; orderId: string }>
+    saleItems: Array<{ productId: string; id: string; orderId: string }>
   ) {
-    const productItems = paidItems.filter((it) => it.productId === productId);
+    const productItems = saleItems.filter((it) => it.productId === productId);
     const itemIds = productItems.map((it) => it.id);
     const orderIds = [...new Set(productItems.map((it) => it.orderId))];
     if (itemIds.length === 0) {
@@ -628,18 +626,18 @@ export class ReportsService {
         _sum: { finalPayableToman: true },
         where: { ...ownProducts, orderStatus: { notIn: ["cancelled", "refunded"] } },
       }),
+      // Sales counted by ORDER status: any non-cancelled order is a sale.
       this.prisma.order.count({
         where: {
           ...ownProducts,
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: ["cancelled", "refunded"] },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
       this.prisma.order.count({
         where: {
           ...ownProducts,
           paymentStatus: "pending",
-          orderStatus: { notIn: ["cancelled", "refunded"] },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
       this.prisma.order.count({
@@ -749,14 +747,13 @@ export class ReportsService {
       this.prisma.order.count({ where: { createdAt: { gte: startOfDay } } }),
       this.prisma.order.count({
         where: {
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: ["cancelled", "refunded"] },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
       this.prisma.order.count({
         where: {
           paymentStatus: "pending",
-          orderStatus: { notIn: ["cancelled", "refunded"] },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
       this.prisma.order.count({ where: { paymentStatus: "partially_paid" } }),

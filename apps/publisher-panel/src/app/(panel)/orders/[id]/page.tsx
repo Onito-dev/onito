@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw } from "lucide-react";
+import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw, MapPin } from "lucide-react";
 import type { OrderStatus } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -99,6 +99,16 @@ interface OrderDetail {
   recipientName?: string | null;
   recipientPhone?: string | null;
   couponCode?: string | null;
+  customerNotes?: string | null;
+  address?: {
+    id: string;
+    recipientName: string;
+    phone: string;
+    province: string;
+    city: string;
+    postalCode?: string | null;
+    fullAddress: string;
+  } | null;
   createdAt: string;
   customer?: {
     user?: { displayName?: string | null; phone?: string | null } | null;
@@ -715,6 +725,52 @@ export default function OrderDetailPage() {
                 {order.customer?.user?.phone ?? order.recipientPhone ?? ""}
               </div>
             </div>
+          </section>
+
+          {/* Delivery address (needed for shipping the publisher's own goods) */}
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <MapPin className="h-4 w-4 text-sky-600" />
+              آدرس تحویل
+            </h2>
+            {order.address ? (
+              <div className="space-y-2 text-xs text-slate-600">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">گیرنده:</span>
+                  <span className="font-semibold text-slate-900">
+                    {order.address.recipientName || order.recipientName || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">شماره تماس:</span>
+                  <span dir="ltr" className="font-mono text-slate-700">
+                    {order.address.phone || order.recipientPhone || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">استان / شهر:</span>
+                  <span className="text-slate-800">
+                    {order.address.province} - {order.address.city}
+                  </span>
+                </div>
+                <div className="border-t border-slate-100 pt-2">
+                  <span className="mb-1 block text-slate-400">نشانی کامل:</span>
+                  <p className="rounded-lg border border-slate-100 bg-slate-50 p-2 leading-relaxed text-slate-800">
+                    {order.address.fullAddress}
+                  </p>
+                </div>
+                {order.address.postalCode ? (
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-slate-400">کد پستی:</span>
+                    <span dir="ltr" className="font-mono tracking-wider text-slate-700">
+                      {order.address.postalCode}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400">آدرسی ثبت نشده است.</div>
+            )}
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
