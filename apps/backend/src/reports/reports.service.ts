@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
@@ -788,6 +788,202 @@ export class ReportsService {
       installments,
       cancelled,
       monthlySales,
+    };
+  }
+
+  /**
+   * گزارش اقساط یک محصول — buyer-by-buyer installment ledger for ONE product.
+   * Every non-cancelled order line that has an installment plan shows up with
+   * its price, discount, final total and per-stage paid/pending chips so the
+   * whole ledger fits one spreadsheet-style screen.
+   * Publisher callers are scoped to their own products server-side.
+   */
+  async productInstallments(user: AuthUser, query: Record<string, unknown>) {
+    const productId =
+      typeof query.productId === "string" && query.productId
+        ? query.productId
+        : null;
+    if (!productId) {
+      throw new BadRequestException("productId الزامی است.");
+    }
+
+    const publisherId =
+      user.publisherId && user.roles.includes("publisher")
+        ? user.publisherId
+        : null;
+
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, ...(publisherId ? { publisherId } : {}) },
+      select: {
+        id: true,
+        titleFa: true,
+        titleEn: true,
+        coverUrl: true,
+        priceToman: true,
+        publisherId: true,
+        publisher: { select: { nameFa: true } },
+      },
+    });
+    if (!product) {
+      throw new NotFoundException("محصول یافت نشد.");
+    }
+
+    // Real (non-cancelled) order lines of this product that carry a plan.
+    const items = await this.prisma.orderItem.findMany({
+      where: {
+        productId,
+        installmentPlanId: { not: null },
+        order: { orderStatus: { notIn: DEAD_ORDER_STATUSES } },
+      },
+      select: {
+        id: true,
+        orderId: true,
+        quantity: true,
+        unitPriceToman: true,
+        lineTotalToman: true,
+        addonsTotalToman: true,
+        installmentPlanId: true,        order: {
+          select: {
+            id: true,
+            orderNumber: true,
+            paymentStatus: true,
+            orderStatus: true,
+            discountToman: true,
+            finalPayableToman: true,
+            createdAt: true,
+            recipientName: true,
+            recipientPhone: true,
+            customer: { select: { user: { select: { displayName: true, phone: true } } } },
+            address: { select: { province: true, city: true, fullAddress: true, postalCode: true } },
+            customerNotes: true,
+          },
+        },
+        installmentPlan: { select: { id: true, nameFa: true, installmentCount: true } },
+        installments: {
+          select: {
+            id: true,
+            installmentNumber: true,
+            amountToman: true,
+            status: true,
+            dueAt: true,
+            paidAt: true,
+          },
+          orderBy: { installmentNumber: "asc" as const },
+        },
+        addonLines: { select: { titleFa: true, quantity: true, priceToman: true } },
+      },
+      orderBy: { order: { createdAt: "desc" as const } },
+    });
+
+    // Order-level discount allocated per line, proportional to line share of
+    // the order (addon-inclusive) — so «تخفیف» reflects what this buyer paid.
+    const orderIds = [...new Set(items.map((it) => it.orderId))];
+    const orderAgg = orderIds.length
+      ? await this.prisma.orderItem.groupBy({
+          by: ["orderId"],
+          where: { orderId: { in: orderIds } },
+          _sum: { lineTotalToman: true },
+        })
+      : [];
+    const orderLineSum = new Map(
+      orderAgg.map((g) => [g.orderId, Number(g._sum.lineTotalToman ?? 0n)])
+    );
+
+    const rows = items.map((it) => {
+      const lineSum = orderLineSum.get(it.orderId) ?? Number(it.lineTotalToman);
+      const orderDiscount = Number(it.order.discountToman ?? 0n);
+      const lineDiscount =
+        lineSum > 0
+          ? Math.round(orderDiscount * (Number(it.lineTotalToman) / lineSum))
+          : 0;
+      const grossLine = Number(it.lineTotalToman);
+      const finalLine = Math.max(0, grossLine - lineDiscount);
+
+      const paidStages = it.installments.filter((i) => i.status === "paid");
+      const paidToman = paidStages.reduce((s, i) => s + Number(i.amountToman), 0);
+
+      return {
+        orderItemId: it.id,
+        orderId: it.orderId,
+        orderNumber: it.order.orderNumber,
+        paymentStatus: it.order.paymentStatus,
+        orderStatus: it.order.orderStatus,
+        createdAt: it.order.createdAt,
+        customerName:
+          it.order.customer?.user?.displayName ||
+          it.order.recipientName ||
+          "مشتری",
+        customerPhone: it.order.customer?.user?.phone ||
+          it.order.recipientPhone ||
+          undefined,
+        province: it.order.address?.province ?? null,
+        city: it.order.address?.city ?? null,
+        fullAddress: it.order.address?.fullAddress ?? null,
+        postalCode: it.order.address?.postalCode ?? null,
+        customerNotes: it.order.customerNotes ?? null,
+        quantity: it.quantity,
+        unitPriceToman: Number(it.unitPriceToman),
+        grossToman: grossLine,
+        discountToman: lineDiscount,
+        finalToman: finalLine,
+        paidToman,
+        remainingToman: Math.max(0, finalLine - paidToman),
+        installmentCount: it.installmentPlan?.installmentCount ?? it.installments.length,
+        installmentPlanTitle: it.installmentPlan?.nameFa ?? undefined,
+        paidInstallmentCount: paidStages.length,
+        stages: it.installments.map((i) => ({
+          id: i.id,
+          installmentNumber: i.installmentNumber,
+          amountToman: Number(i.amountToman),
+          status: i.status,
+          dueAt: i.dueAt,
+          paidAt: i.paidAt,
+        })),
+        addons:
+          it.addonLines.length > 0
+            ? it.addonLines.map((a) => ({
+                titleFa: a.titleFa,
+                quantity: a.quantity,
+                priceToman: Number(a.priceToman),
+              }))
+            : undefined,
+      };
+    });
+
+    const totals = rows.reduce(
+      (acc, r) => ({
+        buyers: acc.buyers + 1,
+        grossToman: acc.grossToman + r.grossToman,
+        discountToman: acc.discountToman + r.discountToman,
+        finalToman: acc.finalToman + r.finalToman,
+        paidToman: acc.paidToman + r.paidToman,
+        remainingToman: acc.remainingToman + r.remainingToman,
+        stagesTotal: acc.stagesTotal + r.stages.length,
+        stagesPaid: acc.stagesPaid + r.paidInstallmentCount,
+      }),
+      {
+        buyers: 0,
+        grossToman: 0,
+        discountToman: 0,
+        finalToman: 0,
+        paidToman: 0,
+        remainingToman: 0,
+        stagesTotal: 0,
+        stagesPaid: 0,
+      }
+    );
+
+    return {
+      product: {
+        id: product.id,
+        titleFa: product.titleFa,
+        titleEn: product.titleEn ?? undefined,
+        coverUrl: product.coverUrl ?? undefined,
+        priceToman: Number(product.priceToman),
+        publisherName: product.publisher?.nameFa,
+      },
+      rows,
+      totals,
     };
   }
 }

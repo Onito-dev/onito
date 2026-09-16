@@ -1151,6 +1151,80 @@ export const productSalesReportSchema = z.object({
 });
 export type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
 
+// ─── Product installments report (گزارش اقساط یک محصول) ────────────────
+
+export const productInstallmentReportSchema = z.object({
+  product: z.object({
+    id: uuid(),
+    titleFa: z.string(),
+    titleEn: z.string().optional(),
+    coverUrl: z.string().optional(),
+    priceToman: tomans(),
+    publisherName: z.string().optional(),
+  }),
+  /** One row per buyer (real, non-cancelled order line with a plan). */
+  rows: z.array(
+    z.object({
+      orderItemId: uuid(),
+      orderId: uuid(),
+      orderNumber: z.string(),
+      paymentStatus: z.string(),
+      orderStatus: z.string(),
+      createdAt: timestamptz(),
+      customerName: z.string(),
+      customerPhone: z.string().optional(),
+      // Optional detail columns (address / notes) — hidden by default.
+      province: z.string().nullable().optional(),
+      city: z.string().nullable().optional(),
+      fullAddress: z.string().nullable().optional(),
+      postalCode: z.string().nullable().optional(),
+      customerNotes: z.string().nullable().optional(),
+      quantity: z.number().int().nonnegative(),
+      unitPriceToman: tomans(),
+      grossToman: tomans(),
+      discountToman: tomans(),
+      finalToman: tomans(),
+      paidToman: tomans(),
+      remainingToman: tomans(),
+      installmentCount: z.number().int().nonnegative(),
+      installmentPlanTitle: z.string().optional(),
+      paidInstallmentCount: z.number().int().nonnegative(),
+      /** Per-stage chips: green = paid, white = not paid. */
+      stages: z.array(
+        z.object({
+          id: uuid(),
+          installmentNumber: z.number().int(),
+          amountToman: tomans(),
+          status: z.string(),
+          dueAt: timestamptz().nullable().optional(),
+          paidAt: timestamptz().nullable().optional(),
+        })
+      ),
+      addons: z
+        .array(
+          z.object({
+            titleFa: z.string(),
+            quantity: z.number().int(),
+            priceToman: tomans(),
+          })
+        )
+        .optional(),
+    })
+  ),
+  totals: z.object({
+    buyers: z.number().int().nonnegative(),
+    grossToman: tomans(),
+    discountToman: tomans(),
+    finalToman: tomans(),
+    paidToman: tomans(),
+    remainingToman: tomans(),
+    stagesTotal: z.number().int().nonnegative(),
+    stagesPaid: z.number().int().nonnegative(),
+  }),
+});
+export type ProductInstallmentReport = z.infer<typeof productInstallmentReportSchema>;
+export type ProductInstallmentReportRow = ProductInstallmentReport["rows"][number];
+
 // ─── System health ─────────────────────────────────────────────────────
 
 export const systemHealthSchema = z.object({

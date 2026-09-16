@@ -23,6 +23,7 @@ import type {
   PaymentInstallment,
   Product,
   ProductAddon,
+  ProductInstallmentReport,
   ProductSalesReport,
   Publisher,
   PublisherCredentials,
@@ -426,6 +427,8 @@ export function createClient(options: ClientOptions) {
       dashboard: () => request<DashboardStats>("/v1/reports/dashboard"),
       productSales: (params: { publisherId?: string; productId?: string } = {}) =>
         request<ProductSalesReport>("/v1/reports/product-sales", {}, params),
+      productInstallments: (params: { productId: string; publisherId?: string }) =>
+        request<ProductInstallmentReport>("/v1/reports/product-installments", {}, params),
     },
 
     health: {

@@ -32,4 +32,21 @@ export class ReportsController {
       data: await this.reports.productSales(user, query),
     };
   }
+
+  /**
+   * گزارش اقساط یک محصول — buyer-by-buyer installment ledger for one product:
+   * price, discount, final total, paid-vs-pending installment chips.
+   * Publisher callers are scoped to their own products server-side.
+   */
+  @Get("product-installments")
+  @Permissions("reports.read")
+  async productInstallments(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return {
+      success: true,
+      data: await this.reports.productInstallments(user, query),
+    };
+  }
 }
