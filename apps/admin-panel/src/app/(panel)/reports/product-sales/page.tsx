@@ -103,8 +103,8 @@ export default function ProductSalesPage() {
         <>
           {/* Totals */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatBox label="مجموع اقلام فروخته‌شده" value={formatNumberFa(report.totals.totalQuantity)} unit="عدد" icon={<Package className="h-4 w-4 text-indigo-500" />} />
-            <StatBox label="مجموع فروش" value={formatToman(report.totals.salesToman)} icon={<ShoppingCart className="h-4 w-4 text-emerald-500" />} />
+            <StatBox label="مجموع اقلام فروخته‌شده" value={formatNumberFa(report.totals.totalQuantity)} unit="عدد" hint={`${formatNumberFa(report.totals.paidQuantity)} پرداختی + ${formatNumberFa(report.totals.pendingQuantity)} در انتظار پرداخت`} icon={<Package className="h-4 w-4 text-indigo-500" />} />
+            <StatBox label="مجموع فروش (واقعی)" value={formatToman(report.totals.salesToman)} hint={report.totals.pendingToman > 0 ? `${formatToman(report.totals.pendingToman)} آن در انتظار پرداخت است` : undefined} icon={<ShoppingCart className="h-4 w-4 text-emerald-500" />} />
             <StatBox
               label="اقلام با افزونه"
               value={formatNumberFa(report.totals.ordersCount > 0 ? report.totals.addonsQuantity : 0)}
@@ -115,6 +115,17 @@ export default function ProductSalesPage() {
           </div>
 
           {/* Cancelled/refunded — reported separately so sales stay honest */}
+          {report.totals.pendingQuantity > 0 ? (
+            <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <Hourglass className="h-5 w-5 shrink-0 text-amber-500" />
+              <p className="text-sm text-amber-800">
+                <span className="font-bold">{formatNumberFa(report.totals.pendingQuantity)} واحد</span>
+                {' '}در {' '}
+                <span className="font-bold">{formatNumberFa(report.totals.pendingOrdersCount)} سفارش در انتظار پرداخت</span>
+                {' '}— این‌ها سفارش‌های واقعی (عمدتاً اقساطی) هستند و جزو فروش بالا شمرده شده‌اند؛ فقط هنوز پولی وصول نشده.
+              </p>
+            </div>
+          ) : null}
           {report.totals.cancelledQuantity > 0 ? (
             <div className="mb-6 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
               <XCircle className="h-5 w-5 shrink-0 text-rose-500" />
@@ -177,6 +188,11 @@ export default function ProductSalesPage() {
                         <td className="px-4 py-3.5 text-slate-600">{row.publisherName ?? "—"}</td>
                         <td className="px-4 py-3.5 tabular-nums font-bold text-slate-900">
                           {formatNumberFa(row.totalQuantity)}
+                          {row.pendingQuantity > 0 && (
+                            <div className="mt-0.5 text-[10px] font-normal text-amber-600">
+                              {formatNumberFa(row.paidQuantity)} پرداختی + {formatNumberFa(row.pendingQuantity)} در انتظار پرداخت
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 tabular-nums">
                           <span className={`inline-flex items-center gap-1 font-semibold ${row.cancelledQuantity > 0 ? "text-slate-500" : "text-slate-300"}`}>
@@ -189,6 +205,11 @@ export default function ProductSalesPage() {
                         </td>
                         <td className="px-4 py-3.5 tabular-nums text-slate-600">
                           {formatNumberFa(row.ordersCount)}
+                          {row.pendingOrdersCount > 0 && (
+                            <div className="mt-0.5 text-[10px] text-amber-600">
+                              {formatNumberFa(row.paidOrdersCount)} پرداخت‌شده + {formatNumberFa(row.pendingOrdersCount)} در انتظار
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 tabular-nums text-violet-700 font-medium">
                           <span className="inline-flex items-center gap-1.5">
@@ -495,11 +516,13 @@ function StatBox({
   value,
   unit,
   icon,
+  hint,
 }: {
   label: string;
   value: string;
   unit?: string;
   icon?: React.ReactNode;
+  hint?: string;
 }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -511,6 +534,7 @@ function StatBox({
         {value}
         {unit ? <span className="ms-1 text-xs font-normal text-slate-400">{unit}</span> : null}
       </div>
+      {hint ? <div className="mt-1 text-[11px] text-slate-400">{hint}</div> : null}
     </div>
   );
 }

@@ -12,6 +12,7 @@ interface PublisherStats {
   salesTotalToman: number;
   grossOrderTotalToman?: number;
   paidOrdersCount?: number;
+  pendingPaymentOrdersCount?: number;
   installmentOrdersCount?: number;
   salesTodayToman?: number;
   salesMonthToman?: number;
@@ -146,14 +147,14 @@ export default function DashboardPage() {
         <h2 className="mb-3 text-sm font-bold text-slate-700">فروش</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
-            label="فروش کل (پرداخت‌شده)"
-            value={formatToman(stats.salesTotalToman)}
-            hint="جمع مبلغ سفارش‌های پرداخت‌شدهٔ محصولات شما"
+            label="فروش کل (واقعی)"
+            value={formatToman(stats.grossOrderTotalToman ?? 0)}
+            hint="همهٔ سفارش‌های واقعی به‌جز لغو/مرجوعی — شامل اقساطی‌های در انتظار پرداخت"
           />
           <StatCard
-            label="ارزش کل سفارش‌ها"
-            value={formatToman(stats.grossOrderTotalToman ?? 0)}
-            hint="همه سفارش‌های شما به‌جز لغو/مرجوعی"
+            label="وصول‌شده (پرداخت‌شده)"
+            value={formatToman(stats.salesTotalToman)}
+            hint="جمع مبلغ سفارش‌هایی که پولشان وصول شده"
           />
           <StatCard
             label="فروش این ماه"
@@ -164,13 +165,20 @@ export default function DashboardPage() {
             value={formatToman(stats.salesTodayToman ?? 0)}
           />
           <StatCard
-            label="کل سفارش‌ها"
+            label="کل سفارش‌ها (واقعی)"
             value={formatNumberFa(stats.ordersCount)}
             hint={
-              stats.paidOrdersCount !== undefined
-                ? `${formatNumberFa(stats.paidOrdersCount)} پرداخت‌شده`
-                : undefined
+              stats.pendingPaymentOrdersCount !== undefined
+                ? `${formatNumberFa(stats.paidOrdersCount ?? 0)} پرداخت‌شده + ${formatNumberFa(stats.pendingPaymentOrdersCount)} در انتظار پرداخت`
+                : stats.paidOrdersCount !== undefined
+                  ? `${formatNumberFa(stats.paidOrdersCount)} پرداخت‌شده`
+                  : undefined
             }
+          />
+          <StatCard
+            label="در انتظار پرداخت"
+            value={formatNumberFa(stats.pendingPaymentOrdersCount ?? 0)}
+            hint="اقساطی‌هایی که هنوز پولی وصول نشده — جزو فروش واقعی هستند"
           />
           <StatCard
             label="سفارش‌های اقساطی فعال"

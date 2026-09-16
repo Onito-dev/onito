@@ -167,18 +167,23 @@ export default function DashboardPage() {
               <StatCard label="فروش امروز" value={formatToman(stats.salesTodayToman)} />
               <StatCard label="فروش این ماه" value={formatToman(stats.salesMonthToman)} />
               <StatCard
-                label="فروش کل (پرداخت‌شده)"
-                value={formatToman(stats.salesTotalToman)}
-                hint="جمع سفارش‌های پرداخت‌شده"
+                label="فروش کل (واقعی)"
+                value={formatToman(stats.grossOrderTotalToman)}
+                hint="همهٔ سفارش‌های واقعی به‌جز لغو/مرجوعی — شامل اقساطی‌های در انتظار پرداخت"
               />
               <StatCard
-                label="ارزش کل سفارش‌ها"
-                value={formatToman(stats.grossOrderTotalToman)}
-                hint="همه سفارش‌ها به‌جز لغو/مرجوعی"
+                label="وصول‌شده (پرداخت‌شده)"
+                value={formatToman(stats.salesTotalToman)}
+                hint="جمع مبلغ سفارش‌هایی که پولشان وصول شده"
               />
               <StatCard
                 label="سفارش‌های پرداخت‌شده"
                 value={formatNumberFa(stats.paidOrdersCount)}
+                hint={
+                  stats.pendingPaymentOrdersCount
+                    ? `+ ${formatNumberFa(stats.pendingPaymentOrdersCount)} سفارش در انتظار پرداخت (واقعی و جزو فروش)`
+                    : undefined
+                }
               />
               <StatCard
                 label="سفارش‌های اقساطی فعال"

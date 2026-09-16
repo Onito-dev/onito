@@ -1026,6 +1026,9 @@ export const dashboardStatsSchema = z.object({
   ordersCount: z.number().int().nonnegative(),
   newOrdersCount: z.number().int().nonnegative(),
   paidOrdersCount: z.number().int().nonnegative(),
+  /** Non-cancelled orders whose payment has not been received yet
+   *  (e.g. installment orders awaiting their first receipt). */
+  pendingPaymentOrdersCount: z.number().int().nonnegative(),
   /** Orders with an active installment plan (partially paid). */
   installmentOrdersCount: z.number().int().nonnegative(),
   paymentsSucceeded: z.number().int().nonnegative(),
@@ -1049,7 +1052,10 @@ export type DashboardStats = z.infer<typeof dashboardStatsSchema>;
 
 // ─── Product sales report (مجموع خرید هر محصول) ────────────────────────
 
-/** Aggregated sales of one product across paid orders. */
+/** Aggregated sales of one product across REAL (non-cancelled) orders.
+ *  Every installment order awaiting payment is a real order and counts as a
+ *  sale; paid vs pending-payment are broken out so the received money stays
+ *  clear. Cancelled/refunded orders are reported separately. */
 export const productSalesRowSchema = z.object({
   productId: uuid(),
   titleFa: z.string(),
@@ -1057,15 +1063,26 @@ export const productSalesRowSchema = z.object({
   coverUrl: z.string().optional(),
   publisherId: uuid().optional(),
   publisherName: z.string().optional(),
-  /** Units sold (quantity summed over paid order items). */
+  /** Units sold (quantity summed over non-cancelled order items). */
   totalQuantity: z.number().int().nonnegative(),
-  /** Number of paid orders containing the product. */
+  /** Units in orders whose payment was received (paid/verified/partially). */
+  paidQuantity: z.number().int().nonnegative(),
+  /** Units in non-cancelled orders still awaiting payment (اقساطی). */
+  pendingQuantity: z.number().int().nonnegative(),
+  /** Number of non-cancelled orders containing the product. */
   ordersCount: z.number().int().nonnegative(),
+  /** Of those, how many have received payment. */
+  paidOrdersCount: z.number().int().nonnegative(),
+  /** Of those, how many are still awaiting payment. */
+  pendingOrdersCount: z.number().int().nonnegative(),
   /** Distinct orders where at least one unit was bought WITH addons. */
   ordersWithAddons: z.number().int().nonnegative(),
   /** Total addon units sold across all orders (e.g. expansions bought). */
   addonsQuantity: z.number().int().nonnegative(),
+  /** Money actually received for this product (paid order lines). */
   salesToman: tomans(),
+  /** Money for this product in non-cancelled orders still awaiting payment. */
+  pendingToman: tomans(),
   addonsSalesToman: tomans(),
   /** Per-product installment collection stats (paid vs outstanding installments). */
   installments: installmentStatsSchema,
@@ -1116,8 +1133,13 @@ export const productSalesReportSchema = z.object({
   rows: z.array(productSalesRowSchema),
   totals: z.object({
     totalQuantity: z.number().int().nonnegative(),
+    paidQuantity: z.number().int().nonnegative(),
+    pendingQuantity: z.number().int().nonnegative(),
     ordersCount: z.number().int().nonnegative(),
+    paidOrdersCount: z.number().int().nonnegative(),
+    pendingOrdersCount: z.number().int().nonnegative(),
     salesToman: tomans(),
+    pendingToman: tomans(),
     addonsQuantity: z.number().int().nonnegative(),
     addonsSalesToman: tomans(),
     /** Sum of every product's installment stats across the whole report. */

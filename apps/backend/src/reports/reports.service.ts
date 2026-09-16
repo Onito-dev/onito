@@ -3,7 +3,14 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 
+/** Statuses whose payment has actually been received. */
 const PAID_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid"];
+
+/** Every real (non-cancelled) order counts as a sale. Installment orders
+ *  awaiting their receipts (paymentStatus=pending) are REAL orders too —
+ *  they are counted in sales and broken out as "pending payment".
+ *  Only cancelled/refunded orders are excluded from sales everywhere. */
+const SALE_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid", "pending"];
 
 /** Installment statuses that mean "still owed by the customer". */
 const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
@@ -27,9 +34,10 @@ export class ReportsService {
   }
 
   /**
-   * Sales aggregated per product across PAID orders — "how many Catan boxes
+   * Sales aggregated per product across REAL orders — "how many Catan boxes
    * were bought in total, and how many of those orders had an addon".
-   * Publisher-scoped: a publisher only ever sees their own products.
+   * Real = not cancelled/refunded: installment orders awaiting payment are
+   * real sales and are broken out as pending. Publisher-scoped.
    */
   async productSales(user: AuthUser, query: Record<string, unknown>) {
     const publisherId =
@@ -44,27 +52,49 @@ export class ReportsService {
         ? query.productId
         : null;
 
-    const paidOrders: Prisma.OrderWhereInput = {
+    const saleOrders: Prisma.OrderWhereInput = {
+      paymentStatus: { in: SALE_ORDER_STATUSES },
+      orderStatus: { notIn: ["cancelled", "refunded"] },
+    };
+    const paidOnlyOrders: Prisma.OrderWhereInput = {
       paymentStatus: { in: PAID_ORDER_STATUSES },
       orderStatus: { notIn: ["cancelled", "refunded"] },
     };
     if (targetProductId) {
-      paidOrders.items = {
-        some: {
-          productId: targetProductId,
-          ...(publisherId ? { product: { publisherId } } : {}),
-        },
+      const itemScope = {
+        productId: targetProductId,
+        ...(publisherId ? { product: { publisherId } } : {}),
       };
+      saleOrders.items = { some: itemScope };
+      paidOnlyOrders.items = { some: itemScope };
     } else if (publisherId) {
-      paidOrders.items = { some: { product: { publisherId } } };
+      saleOrders.items = { some: { product: { publisherId } } };
+      paidOnlyOrders.items = { some: { product: { publisherId } } };
     }
 
-    // 1) Per-product unit + revenue sums over the paid order items.
+    // 1) Per-product unit + revenue sums over the SALE order items (real orders).
     const groups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
-      where: { order: paidOrders },
+      where: { order: saleOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
+
+    // 1b) Same sums restricted to orders whose payment was received —
+    //     the gap vs the totals above = orders still awaiting payment.
+    const paidGroups = await this.prisma.orderItem.groupBy({
+      by: ["productId"],
+      where: { order: paidOnlyOrders },
+      _sum: { quantity: true, lineTotalToman: true },
+    });
+    const paidByProduct = new Map(
+      paidGroups.map((g) => [
+        g.productId,
+        {
+          quantity: Number(g._sum.quantity ?? 0n),
+          total: Number(g._sum.lineTotalToman ?? 0n),
+        },
+      ])
+    );
 
     // 1b) Per-product units that ended in cancelled/refunded orders —
     //     reported separately so dead orders never inflate sales numbers.
@@ -97,19 +127,24 @@ export class ReportsService {
 
     // 2) Distinct (product, order) pairs → real orders-count per product.
     const pairs = await this.prisma.orderItem.findMany({
-      where: { order: paidOrders },
+      where: { order: saleOrders },
+      select: { productId: true, orderId: true },
+      distinct: ["productId", "orderId"],
+    });
+    const paidPairs = await this.prisma.orderItem.findMany({
+      where: { order: paidOnlyOrders },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
     const addonPairs = await this.prisma.orderItem.findMany({
-      where: { order: paidOrders, hasAddons: true },
+      where: { order: paidOnlyOrders, hasAddons: true },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
 
     // 3) Addon units + revenue per product (from purchased addon lines).
     const paidItemsWithOrders = await this.prisma.orderItem.findMany({
-      where: { order: paidOrders },
+      where: { order: paidOnlyOrders },
       select: {
         id: true,
         productId: true,
@@ -202,6 +237,10 @@ export class ReportsService {
     for (const p of pairs) {
       ordersCountByProduct.set(p.productId, (ordersCountByProduct.get(p.productId) ?? 0) + 1);
     }
+    const paidOrdersCountByProduct = new Map<string, number>();
+    for (const p of paidPairs) {
+      paidOrdersCountByProduct.set(p.productId, (paidOrdersCountByProduct.get(p.productId) ?? 0) + 1);
+    }
     const addonOrdersCountByProduct = new Map<string, number>();
     for (const p of addonPairs) {
       addonOrdersCountByProduct.set(
@@ -253,10 +292,19 @@ export class ReportsService {
           publisherId: product.publisherId,
           publisherName: product.publisher?.nameFa,
           totalQuantity: Number(g?._sum.quantity ?? 0n),
+          paidQuantity: paidByProduct.get(productId)?.quantity ?? 0,
+          pendingQuantity:
+            Number(g?._sum.quantity ?? 0n) - (paidByProduct.get(productId)?.quantity ?? 0),
           ordersCount: ordersCountByProduct.get(productId) ?? 0,
+          paidOrdersCount: paidOrdersCountByProduct.get(productId) ?? 0,
+          pendingOrdersCount:
+            (ordersCountByProduct.get(productId) ?? 0) -
+            (paidOrdersCountByProduct.get(productId) ?? 0),
           ordersWithAddons: addonOrdersCountByProduct.get(productId) ?? 0,
           addonsQuantity: addon?.quantity ?? 0,
           salesToman: Number(g?._sum.lineTotalToman ?? 0n),
+          pendingToman:
+            Number(g?._sum.lineTotalToman ?? 0n) - (paidByProduct.get(productId)?.total ?? 0),
           addonsSalesToman: Number(addon?.total ?? 0n),
           installments: await this.installmentStatsForProduct(
             productId,
@@ -277,8 +325,13 @@ export class ReportsService {
     const totals = sortedRows.reduce(
       (acc, r) => ({
         totalQuantity: acc.totalQuantity + r.totalQuantity,
+        paidQuantity: acc.paidQuantity + r.paidQuantity,
+        pendingQuantity: acc.pendingQuantity + r.pendingQuantity,
         ordersCount: acc.ordersCount + r.ordersCount,
+        paidOrdersCount: acc.paidOrdersCount + r.paidOrdersCount,
+        pendingOrdersCount: acc.pendingOrdersCount + r.pendingOrdersCount,
         salesToman: acc.salesToman + r.salesToman,
+        pendingToman: acc.pendingToman + r.pendingToman,
         addonsQuantity: acc.addonsQuantity + r.addonsQuantity,
         addonsSalesToman: acc.addonsSalesToman + r.addonsSalesToman,
         installments: {
@@ -301,8 +354,13 @@ export class ReportsService {
       }),
       {
         totalQuantity: 0,
+        paidQuantity: 0,
+        pendingQuantity: 0,
         ordersCount: 0,
+        paidOrdersCount: 0,
+        pendingOrdersCount: 0,
         salesToman: 0,
+        pendingToman: 0,
         addonsQuantity: 0,
         addonsSalesToman: 0,
         cancelledQuantity: 0,
@@ -526,6 +584,7 @@ export class ReportsService {
       sales,
       grossOrderTotal,
       paidOrdersCount,
+      pendingPaymentOrdersCount,
       installmentOrdersCount,
       todaySales,
       monthSales,
@@ -538,7 +597,9 @@ export class ReportsService {
       cancelled,
     ] = await Promise.all([
       this.prisma.product.count({ where: { publisherId, status: "active" } }),
-      this.prisma.order.count({ where: ownProducts }),
+      this.prisma.order.count({
+        where: { ...ownProducts, orderStatus: { notIn: ["cancelled", "refunded"] } },
+      }),
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
         where: { ...ownProducts, paymentStatus: { in: PAID_ORDER_STATUSES } },
@@ -551,6 +612,13 @@ export class ReportsService {
         where: {
           ...ownProducts,
           paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: ["cancelled", "refunded"] },
+        },
+      }),
+      this.prisma.order.count({
+        where: {
+          ...ownProducts,
+          paymentStatus: "pending",
           orderStatus: { notIn: ["cancelled", "refunded"] },
         },
       }),
@@ -598,6 +666,7 @@ export class ReportsService {
       salesTotalToman: Number(sales._sum.finalPayableToman ?? 0),
       grossOrderTotalToman: Number(grossOrderTotal._sum.finalPayableToman ?? 0),
       paidOrdersCount,
+      pendingPaymentOrdersCount,
       installmentOrdersCount,
       salesTodayToman: Number(todaySales._sum.finalPayableToman ?? 0),
       salesMonthToman: Number(monthSales._sum.finalPayableToman ?? 0),
@@ -624,6 +693,7 @@ export class ReportsService {
       ordersCount,
       newOrdersCount,
       paidOrdersCount,
+      pendingPaymentOrdersCount,
       installmentOrdersCount,
       paymentsSucceeded,
       paymentsFailed,
@@ -663,6 +733,12 @@ export class ReportsService {
           orderStatus: { notIn: ["cancelled", "refunded"] },
         },
       }),
+      this.prisma.order.count({
+        where: {
+          paymentStatus: "pending",
+          orderStatus: { notIn: ["cancelled", "refunded"] },
+        },
+      }),
       this.prisma.order.count({ where: { paymentStatus: "partially_paid" } }),
       this.prisma.payment.count({ where: { status: "succeeded" } }),
       this.prisma.payment.count({ where: { status: { in: ["failed", "rejected"] } } }),
@@ -697,6 +773,7 @@ export class ReportsService {
       ordersCount,
       newOrdersCount,
       paidOrdersCount,
+      pendingPaymentOrdersCount,
       installmentOrdersCount,
       paymentsSucceeded,
       paymentsFailed,
