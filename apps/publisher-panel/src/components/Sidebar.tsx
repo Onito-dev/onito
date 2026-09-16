@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Package,
@@ -12,6 +13,8 @@ import {
   CalendarClock,
   BarChart3,
   LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -29,12 +32,26 @@ const NAV_ITEMS = [
 export default function Sidebar() {
   const pathname = usePathname();
   const { me, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+
+  // Close the drawer whenever the route changes.
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  // Prevent body scroll while the drawer is open.
+  useEffect(() => {
+    document.body.style.overflow = open ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [open]);
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
-  return (
-    <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-l border-slate-200 bg-white">
+  const content = (
+    <>
       {/* Brand */}
       <div className="flex items-center gap-2.5 px-5 py-5">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-sm font-black text-white">
@@ -52,6 +69,7 @@ export default function Sidebar() {
           <Link
             key={href}
             href={href}
+            onClick={() => setOpen(false)}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
               isActive(href)
                 ? "bg-sky-50 text-sky-700"
@@ -81,6 +99,54 @@ export default function Sidebar() {
           خروج از حساب
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar (RTL: visually on the right) */}
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-l border-slate-200 bg-white lg:flex">
+        {content}
+      </aside>
+
+      {/* Mobile top bar with hamburger */}
+      <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-xs font-black text-white">
+            P
+          </div>
+          <span className="text-sm font-bold text-slate-900">پنل ناشران اونیتو</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+          aria-label="باز کردن منو"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+      </header>
+
+      {/* Mobile drawer + overlay */}
+      {open ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <div
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          />
+          <aside className="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col border-l border-slate-200 bg-white shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="absolute left-3 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="بستن منو"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {content}
+          </aside>
+        </div>
+      ) : null}
+    </>
   );
 }

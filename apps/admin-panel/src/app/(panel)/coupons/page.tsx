@@ -168,7 +168,7 @@ export default function CouponsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-6 flex items-center justify-between">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">کدهای تخفیف</h1>
           <p className="mt-1 text-xs text-slate-500">

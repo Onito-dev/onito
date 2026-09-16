@@ -24,7 +24,10 @@ export default function PanelLayout({
   return (
     <div className="flex min-h-screen">
       <Sidebar />
-      <main className="min-w-0 flex-1 p-6 lg:p-8">{children}</main>
+      {/* pt-14: clear the fixed mobile top bar (hidden on lg) */}
+      <main className="min-w-0 flex-1 px-4 pb-10 pt-16 sm:px-6 lg:p-8 lg:pt-8">
+        {children}
+      </main>
     </div>
   );
 }

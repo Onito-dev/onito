@@ -183,8 +183,8 @@ export function Modal({
       <div
         className={`my-8 w-full ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-white shadow-2xl`}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h3 className="text-base font-bold text-slate-800">{title}</h3>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-5">
+          <h3 className="text-sm font-bold text-slate-800 sm:text-base">{title}</h3>
           <button
             type="button"
             onClick={onClose}
@@ -194,7 +194,7 @@ export function Modal({
             ✕
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="max-h-[70vh] overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
       </div>
     </div>
   );

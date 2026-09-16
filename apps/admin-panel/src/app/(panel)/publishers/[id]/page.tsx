@@ -392,7 +392,7 @@ export default function PublisherDetailPage() {
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-bold text-slate-900">اطلاعات مالی</h2>
-            <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">سهم ناشر</span><span className="font-semibold text-slate-900">{publisher.sharePercent}%</span></div>
               {publisher.bankCardNumber && <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">شماره کارت</span><span dir="ltr" className="font-mono text-slate-900">{publisher.bankCardNumber}</span></div>}
               {publisher.bankAccountHolder && <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">صاحب حساب</span><span className="text-slate-900">{publisher.bankAccountHolder}</span></div>}

@@ -204,7 +204,7 @@ export default function ShippingPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-6 flex items-center justify-between">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Арсали</h1>
           <p className="mt-1 text-xs text-slate-500">

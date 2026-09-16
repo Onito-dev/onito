@@ -270,7 +270,7 @@ function CollectionSummaryCard({ stats }: { stats: InstallmentStats }) {
       <div className="mt-3">
         <CollectionBar stats={stats} />
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MiniStat icon={<CalendarClock className="h-3.5 w-3.5 text-slate-400" />} label="کل اقساط برنامه‌ریزی‌شده" value={formatToman(stats.scheduledToman)} />
         <MiniStat icon={<BadgeCheck className="h-3.5 w-3.5 text-emerald-500" />} label="پرداخت‌شده" value={formatToman(stats.paidToman)} hint={`${formatNumberFa(stats.paidCount)} قسط`} tone="emerald" />
         <MiniStat icon={<Hourglass className="h-3.5 w-3.5 text-amber-500" />} label="باقی‌مانده (در جریان)" value={formatToman(stats.outstandingToman)} hint={`${formatNumberFa(stats.pendingCount)} قسط`} tone="amber" />

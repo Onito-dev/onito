@@ -138,7 +138,7 @@ export default function DashboardPage() {
 
       <section className="mb-8">
         <h2 className="mb-3 text-sm font-bold text-slate-700">فروش</h2>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
             label="فروش کل (پرداخت‌شده)"
             value={formatToman(stats.salesTotalToman)}
@@ -208,7 +208,7 @@ export default function DashboardPage() {
                 </span>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <StatCard
                 label="کل اقساط (برنامه‌ریزی‌شده)"
                 value={formatToman(inst.scheduledToman)}
@@ -243,7 +243,7 @@ export default function DashboardPage() {
         <h2 className="mb-3 text-sm font-bold text-slate-700">
           محصولات و عملیات
         </h2>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
             label="محصولات فعال"
             value={formatNumberFa(stats.activeProducts)}
