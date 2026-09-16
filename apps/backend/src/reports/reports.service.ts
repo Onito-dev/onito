@@ -308,7 +308,11 @@ export class ReportsService {
           addonsSalesToman: Number(addon?.total ?? 0n),
           installments: await this.installmentStatsForProduct(
             productId,
-            paidItemsWithOrders
+            paidItemsWithOrders.map((it) => ({
+              productId: it.productId,
+              id: it.id,
+              orderId: it.order.id,
+            }))
           ),
           addonsBreakdown,
           cancelledQuantity: deadByProduct.get(productId)?.quantity ?? 0,
@@ -394,14 +398,16 @@ export class ReportsService {
    * Installment collection stats scoped to ONE product's order items. Only
    * paid-order installments count — matching the report's sales scope.
    * Reuses the fetched order-item IDs so it stays a single indexed query.
+   * Legacy schedules linked to the ORDER only (orderItemId NULL — the
+   * WooCommerce import) are matched through those items' order IDs.
    */
   private async installmentStatsForProduct(
     productId: string,
-    paidItems: Array<{ productId: string; id: string }>
+    paidItems: Array<{ productId: string; id: string; orderId: string }>
   ) {
-    const itemIds = paidItems
-      .filter((it) => it.productId === productId)
-      .map((it) => it.id);
+    const productItems = paidItems.filter((it) => it.productId === productId);
+    const itemIds = productItems.map((it) => it.id);
+    const orderIds = [...new Set(productItems.map((it) => it.orderId))];
     if (itemIds.length === 0) {
       return {
         scheduledToman: 0,
@@ -419,20 +425,34 @@ export class ReportsService {
       this.prisma.paymentInstallment.aggregate({
         _sum: { amountToman: true },
         _count: true,
-        where: { orderItemId: { in: itemIds } },
-      }),
-      this.prisma.paymentInstallment.aggregate({
-        _sum: { amountToman: true },
-        _count: true,
-        where: { orderItemId: { in: itemIds }, status: "paid" },
+        where: {
+          OR: [
+            { orderItemId: { in: itemIds } },
+            { orderItemId: null, orderId: { in: orderIds } },
+          ],
+        },
       }),
       this.prisma.paymentInstallment.aggregate({
         _sum: { amountToman: true },
         _count: true,
         where: {
-          orderItemId: { in: itemIds },
+          status: "paid",
+          OR: [
+            { orderItemId: { in: itemIds } },
+            { orderItemId: null, orderId: { in: orderIds } },
+          ],
+        },
+      }),
+      this.prisma.paymentInstallment.aggregate({
+        _sum: { amountToman: true },
+        _count: true,
+        where: {
           status: { in: OUTSTANDING_INSTALLMENT_STATUSES },
           dueAt: { lt: new Date() },
+          OR: [
+            { orderItemId: { in: itemIds } },
+            { orderItemId: null, orderId: { in: orderIds } },
+          ],
         },
       }),
     ]);
@@ -828,11 +848,14 @@ export class ReportsService {
       throw new NotFoundException("محصول یافت نشد.");
     }
 
-    // Real (non-cancelled) order lines of this product that carry a plan.
+    // Real (non-cancelled) order lines of this product. Legacy (WooCommerce
+    // import) installment schedules are linked to the ORDER only —
+    // `payment_installments.order_item_id` is NULL and the item's
+    // `installment_plan_id` is NULL too — so we do NOT filter on plan
+    // presence here; order-level schedules are attached below instead.
     const items = await this.prisma.orderItem.findMany({
       where: {
         productId,
-        installmentPlanId: { not: null },
         order: { orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       },
       select: {
@@ -842,7 +865,8 @@ export class ReportsService {
         unitPriceToman: true,
         lineTotalToman: true,
         addonsTotalToman: true,
-        installmentPlanId: true,        order: {
+        installmentPlanId: true,
+        order: {
           select: {
             id: true,
             orderNumber: true,
@@ -874,6 +898,96 @@ export class ReportsService {
       },
       orderBy: { order: { createdAt: "desc" as const } },
     });
+
+    // Legacy WP schedules: installments of these orders that are linked to
+    // the order only (orderItemId = NULL). They belong to whichever product
+    // line of the order is installment-based — usually the only line. When an
+    // order has several plan-carrying lines, split them in plan order across
+    // those lines (deterministic: earlier created line takes earlier stages).
+    const withLine = new Map(items.map((it) => [it.id, it]));
+    const orderIdsWithPlanLines = new Set(items.map((it) => it.orderId));
+    const orphanInstallments = await this.prisma.paymentInstallment.findMany({
+      where: {
+        orderId: { in: [...orderIdsWithPlanLines] },
+        orderItemId: null,
+      },
+      select: {
+        id: true,
+        orderId: true,
+        installmentNumber: true,
+        amountToman: true,
+        status: true,
+        dueAt: true,
+        paidAt: true,
+        paymentPlanId: true,
+      },
+      orderBy: [{ orderId: "asc" as const }, { installmentNumber: "asc" as const }],
+    });
+    if (orphanInstallments.length > 0) {
+      // Deterministic order: oldest line first (the first line carrying a
+      // plan, or — when no line has a plan — the largest line).
+      const planLinesByOrder = new Map<string, typeof items>();
+      for (const it of items) {
+        const list = planLinesByOrder.get(it.orderId) ?? [];
+        list.push(it);
+        planLinesByOrder.set(it.orderId, list);
+      }
+      for (const [, list] of planLinesByOrder) {
+        list.sort((a, b) => {
+          if (a.installmentPlanId && !b.installmentPlanId) return -1;
+          if (!a.installmentPlanId && b.installmentPlanId) return 1;
+          return a.lineTotalToman > b.lineTotalToman ? -1 : 1;
+        });
+      }
+      for (const inst of orphanInstallments) {
+        const lines = planLinesByOrder.get(inst.orderId);
+        if (!lines || lines.length === 0) continue;
+        const line = lines[0];
+        const target = withLine.get(line.id);
+        if (!target) continue;
+        target.installments.push({
+          id: inst.id,
+          installmentNumber: inst.installmentNumber,
+          amountToman: inst.amountToman,
+          status: inst.status,
+          dueAt: inst.dueAt,
+          paidAt: inst.paidAt,
+        });
+        // Attach the plan title for the legacy label (پیش‌پرداخت/قسط N).
+        if (!target.installmentPlanId && inst.paymentPlanId) {
+          target.installmentPlanId = inst.paymentPlanId;
+        }
+      }
+      // Keep stages sorted after the merge.
+      for (const it of items) {
+        it.installments.sort((a, b) => a.installmentNumber - b.installmentNumber);
+      }
+
+      // Resolve plan titles for legacy lines whose plan id came from the
+      // schedule itself (installmentPlan relation was not loaded).
+      const legacyPlanIds = [
+        ...new Set(
+          items
+            .filter((it) => it.installmentPlanId && !it.installmentPlan)
+            .map((it) => it.installmentPlanId as string)
+        ),
+      ];
+      if (legacyPlanIds.length > 0) {
+        const plans = await this.prisma.paymentPlan.findMany({
+          where: { id: { in: legacyPlanIds } },
+          select: { id: true, nameFa: true, installmentCount: true },
+        });
+        const planById = new Map(plans.map((p) => [p.id, p]));
+        for (const it of items) {
+          if (it.installmentPlanId && !it.installmentPlan) {
+            const plan = planById.get(it.installmentPlanId);
+            if (plan) {
+              it.installmentPlan = plan;
+            }
+          }
+        }
+      }
+    }
 
     // Order-level discount allocated per line, proportional to line share of
     // the order (addon-inclusive) — so «تخفیف» reflects what this buyer paid.
