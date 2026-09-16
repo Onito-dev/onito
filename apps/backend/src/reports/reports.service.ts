@@ -8,6 +8,9 @@ const PAID_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid"];
 /** Installment statuses that mean "still owed by the customer". */
 const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
 
+/** Order statuses that mean the sale never happened (or was reversed). */
+const DEAD_ORDER_STATUSES = ["cancelled", "refunded"];
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -62,6 +65,35 @@ export class ReportsService {
       where: { order: paidOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
+
+    // 1b) Per-product units that ended in cancelled/refunded orders —
+    //     reported separately so dead orders never inflate sales numbers.
+    const deadGroups = await this.prisma.orderItem.groupBy({
+      by: ["productId"],
+      where: {
+        order: {
+          orderStatus: { in: DEAD_ORDER_STATUSES },
+          ...(publisherId && !targetProductId
+            ? { items: { some: { product: { publisherId } } } }
+            : {}),
+        },
+        ...(targetProductId ? { productId: targetProductId } : {}),
+        ...(publisherId ? { product: { publisherId } } : {}),
+      },
+      _sum: { quantity: true },
+      _count: { _all: true },
+    });
+    const deadByProduct = new Map(
+      deadGroups.map((g) => [
+        g.productId,
+        {
+          quantity: Number(g._sum.quantity ?? 0n),
+          // Distinct orders ≈ item rows grouped per (product, order); approximating
+          // with row count is fine because a dead order rarely repeats a product.
+          orders: g._count._all ?? 0,
+        },
+      ])
+    );
 
     // 2) Distinct (product, order) pairs → real orders-count per product.
     const pairs = await this.prisma.orderItem.findMany({
@@ -231,6 +263,8 @@ export class ReportsService {
             paidItemsWithOrders
           ),
           addonsBreakdown,
+          cancelledQuantity: deadByProduct.get(productId)?.quantity ?? 0,
+          cancelledOrdersCount: deadByProduct.get(productId)?.orders ?? 0,
           customerOrders: customerOrdersByProduct.get(productId) ?? [],
         };
       })
@@ -260,6 +294,10 @@ export class ReportsService {
           overdueCount: acc.installments.overdueCount + r.installments.overdueCount,
           collectionRatePercent: 0,
         },
+        cancelledQuantity:
+          acc.cancelledQuantity + (r.cancelledQuantity ?? 0),
+        cancelledOrdersCount:
+          acc.cancelledOrdersCount + (r.cancelledOrdersCount ?? 0),
       }),
       {
         totalQuantity: 0,
@@ -267,6 +305,8 @@ export class ReportsService {
         salesToman: 0,
         addonsQuantity: 0,
         addonsSalesToman: 0,
+        cancelledQuantity: 0,
+        cancelledOrdersCount: 0,
         installments: {
           scheduledToman: 0,
           paidToman: 0,
@@ -366,6 +406,34 @@ export class ReportsService {
    * `publisherId` is provided, only installments belonging to orders that
    * contain that publisher's products are counted.
    */
+  /** Cancelled & refunded orders, optionally scoped to one publisher.
+   *  These are counted SEPARATELY from sales everywhere so nothing that did
+   *  not turn into real revenue can inflate a “sales” figure. */
+  private async cancelledStats(publisherId?: string | null) {
+    const scope: Prisma.OrderWhereInput = {
+      orderStatus: { in: DEAD_ORDER_STATUSES },
+      ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
+    };
+    const [cancelled, refunded] = await Promise.all([
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        _count: true,
+        where: { ...scope, orderStatus: "cancelled" },
+      }),
+      this.prisma.order.aggregate({
+        _sum: { finalPayableToman: true },
+        _count: true,
+        where: { ...scope, orderStatus: "refunded" },
+      }),
+    ]);
+    return {
+      count: (cancelled._count ?? 0) + (refunded._count ?? 0),
+      valueToman: Number((cancelled._sum.finalPayableToman ?? 0n) + (refunded._sum.finalPayableToman ?? 0n)),
+      cancelledCount: cancelled._count ?? 0,
+      refundedCount: refunded._count ?? 0,
+    };
+  }
+
   private async installmentStats(publisherId?: string | null) {
     const orderScope: Prisma.PaymentInstallmentWhereInput = publisherId
       ? { order: { items: { some: { product: { publisherId } } } } }
@@ -467,6 +535,7 @@ export class ReportsService {
       outOfStock,
       installments,
       monthlySales,
+      cancelled,
     ] = await Promise.all([
       this.prisma.product.count({ where: { publisherId, status: "active" } }),
       this.prisma.order.count({ where: ownProducts }),
@@ -520,6 +589,7 @@ export class ReportsService {
       }),
       this.installmentStats(publisherId),
       this.salesTrend(publisherId),
+      this.cancelledStats(publisherId),
     ]);
 
     return {
@@ -536,6 +606,7 @@ export class ReportsService {
       activeCampaigns,
       outOfStockProducts: outOfStock,
       installments,
+      cancelled,
       monthlySales,
     };
   }
@@ -566,6 +637,7 @@ export class ReportsService {
       unsettled,
       installments,
       monthlySales,
+      cancelled,
     ] = await Promise.all([
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
@@ -614,6 +686,7 @@ export class ReportsService {
       }),
       this.installmentStats(null),
       this.salesTrend(null),
+      this.cancelledStats(null),
     ]);
 
     return {
@@ -636,6 +709,7 @@ export class ReportsService {
       publishersCount,
       unsettledAmountToman: Number(unsettled._sum.publisherShareToman ?? 0),
       installments,
+      cancelled,
       monthlySales,
     };
   }

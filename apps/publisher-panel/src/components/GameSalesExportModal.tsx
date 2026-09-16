@@ -124,6 +124,8 @@ export default function GameSalesExportModal({
               overdueCount: 0,
               collectionRatePercent: 0,
             },
+            cancelledQuantity: 0,
+            cancelledOrdersCount: 0,
             addonsBreakdown: [],
             customerOrders: [],
           });

@@ -185,6 +185,11 @@ export default function DashboardPage() {
                 value={formatNumberFa(stats.installmentOrdersCount)}
                 hint="پرداخت جزئی — در حال قسط‌بندی"
               />
+              <StatCard
+                label="لغوشده / مرجوعی"
+                value={formatNumberFa(stats.cancelled.count)}
+                hint={`${formatToman(stats.cancelled.valueToman)} — جدا از فروش`}
+              />
             </div>
           </section>
 

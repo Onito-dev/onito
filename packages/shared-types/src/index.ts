@@ -1005,6 +1005,18 @@ export const installmentStatsSchema = z.object({
 });
 export type InstallmentStats = z.infer<typeof installmentStatsSchema>;
 
+/** Cancelled/refunded orders overview (سفارش‌های لغوشده و مرجوعی). */
+export const cancelledStatsSchema = z.object({
+  /** Orders with orderStatus cancelled or refunded. */
+  count: z.number().int().nonnegative(),
+  /** Their final payable total — money that did NOT turn into sales. */
+  valueToman: tomans(),
+  /** Breakdown by order status. */
+  cancelledCount: z.number().int().nonnegative(),
+  refundedCount: z.number().int().nonnegative(),
+});
+export type CancelledStats = z.infer<typeof cancelledStatsSchema>;
+
 export const dashboardStatsSchema = z.object({
   salesTodayToman: tomans(),
   salesMonthToman: tomans(),
@@ -1028,6 +1040,8 @@ export const dashboardStatsSchema = z.object({
   unsettledAmountToman: tomans(),
   /** Installment collection overview (اقساط: پرداخت‌شده / باقی‌مانده). */
   installments: installmentStatsSchema,
+  /** Cancelled & refunded orders — kept separate so they never inflate sales. */
+  cancelled: cancelledStatsSchema,
   /** Last 6 months sales trend (oldest → newest). */
   monthlySales: z.array(monthlySalesPointSchema),
 });
@@ -1055,6 +1069,10 @@ export const productSalesRowSchema = z.object({
   addonsSalesToman: tomans(),
   /** Per-product installment collection stats (paid vs outstanding installments). */
   installments: installmentStatsSchema,
+  /** Units ordered of this product that ended in cancelled/refunded orders. */
+  cancelledQuantity: z.number().int().nonnegative(),
+  /** Distinct cancelled/refunded orders containing the product. */
+  cancelledOrdersCount: z.number().int().nonnegative(),
   addonsBreakdown: z
     .array(
       z.object({
@@ -1104,6 +1122,9 @@ export const productSalesReportSchema = z.object({
     addonsSalesToman: tomans(),
     /** Sum of every product's installment stats across the whole report. */
     installments: installmentStatsSchema,
+    /** Units in cancelled/refunded orders across the whole report (kept out of sales). */
+    cancelledQuantity: z.number().int().nonnegative(),
+    cancelledOrdersCount: z.number().int().nonnegative(),
   }),
 });
 export type ProductSalesReport = z.infer<typeof productSalesReportSchema>;

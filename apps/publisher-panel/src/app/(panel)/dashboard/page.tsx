@@ -30,6 +30,12 @@ interface PublisherStats {
     collectionRatePercent: number;
   };
   monthlySales?: { month: string; salesToman: number; ordersCount: number }[];
+  cancelled?: {
+    count: number;
+    valueToman: number;
+    cancelledCount: number;
+    refundedCount: number;
+  };
 }
 
 /** Gregorian YYYY-MM → Persian month name. */
@@ -266,6 +272,13 @@ export default function DashboardPage() {
             value={formatToman(stats.unsettledAmountToman)}
             hint="سهم شما از دوره‌های باز"
           />
+          {stats.cancelled ? (
+            <StatCard
+              label="لغوشده / مرجوعی"
+              value={formatNumberFa(stats.cancelled.count)}
+              hint={`${formatToman(stats.cancelled.valueToman)} — جزو فروش محاسبه نمی‌شود`}
+            />
+          ) : null}
         </div>
       </section>
 

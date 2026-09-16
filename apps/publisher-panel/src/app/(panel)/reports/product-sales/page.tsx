@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Banknote,
   CalendarClock,
+  XCircle,
 } from "lucide-react";
 import type {
   ProductSalesReport,
@@ -89,6 +90,19 @@ export default function ProductSalesPage() {
             <StatBox label="فروش افزونه‌ها" value={formatToman(report.totals.addonsSalesToman)} />
           </div>
 
+          {/* Cancelled/refunded — reported separately so sales stay honest */}
+          {report.totals.cancelledQuantity > 0 ? (
+            <div className="mb-6 flex items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+              <XCircle className="h-5 w-5 shrink-0 text-rose-500" />
+              <p className="text-sm text-rose-800">
+                <span className="font-bold">{formatNumberFa(report.totals.cancelledQuantity)} واحد</span>
+                {' '}در {' '}
+                <span className="font-bold">{formatNumberFa(report.totals.cancelledOrdersCount)} سفارش لغوشده/مرجوعی</span>
+                {' '}— این اقلام در آمار فروش بالا محاسبه نشده‌اند.
+              </p>
+            </div>
+          ) : null}
+
           {/* Installment collection summary across the publisher's products */}
           <CollectionSummaryCard stats={report.totals.installments} />
 
@@ -105,6 +119,7 @@ export default function ProductSalesPage() {
                   <th className="px-4 py-3 text-start">اقساط پرداخت‌شده</th>
                   <th className="px-4 py-3 text-start">اقساط باقی‌مانده</th>
                   <th className="px-4 py-3 text-start">اقساط معوق</th>
+                  <th className="px-4 py-3 text-start">واحدهای لغوشده</th>
                   <th className="px-4 py-3 text-center">عملیات و خروجی</th>
                 </tr>
               </thead>
@@ -121,6 +136,15 @@ export default function ProductSalesPage() {
                     </td>
                     <td className="px-4 py-3.5 tabular-nums font-bold text-slate-900">
                       {formatNumberFa(row.totalQuantity)}
+                    </td>
+                    <td className="px-4 py-3.5 tabular-nums">
+                      <span className={`inline-flex items-center gap-1 font-semibold ${row.cancelledQuantity > 0 ? "text-slate-500" : "text-slate-300"}`}>
+                        <XCircle className={`h-3.5 w-3.5 ${row.cancelledQuantity > 0 ? "text-rose-400" : "text-slate-200"}`} />
+                        {formatNumberFa(row.cancelledQuantity)}
+                      </span>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {row.cancelledQuantity > 0 ? `${formatNumberFa(row.cancelledOrdersCount)} سفارش لغو/مرجوع` : "—"}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 tabular-nums text-slate-600">
                       {formatNumberFa(row.ordersCount)}
