@@ -200,7 +200,7 @@ export default function ProductsPage() {
         originalPriceToman: form.originalPriceToman ? Number(form.originalPriceToman) : undefined,
         status: form.status,
         productType: form.productType,
-        ...(!editing && form.publisherId ? { publisherId: form.publisherId } : {}),
+        publisherId: form.publisherId,
       };
       try {
         if (editing) {
@@ -430,16 +430,25 @@ export default function ProductsPage() {
             <Field label="اسلاگ (شناسهٔ URL)">
               <input dir="ltr" className={inputCls} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="my-board-game" />
             </Field>
-            {!editing ? (
-              <Field label="ناشر *">
-                <select className={inputCls} value={form.publisherId} onChange={(e) => setForm({ ...form, publisherId: e.target.value })} required>
-                  <option value="">انتخاب ناشر…</option>
-                  {publishers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.nameFa}</option>
-                  ))}
-                </select>
-              </Field>
-            ) : null}
+            <Field label={editing ? "تغییر ناشر" : "ناشر *"}>
+              <select
+                className={inputCls}
+                value={form.publisherId}
+                onChange={(e) => setForm({ ...form, publisherId: e.target.value })}
+                required={!editing}
+              >
+                {editing && !form.publisherId ? <option value="">انتخاب ناشر…</option> : null}
+                {!editing ? <option value="">انتخاب ناشر…</option> : null}
+                {publishers.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nameFa}</option>
+                ))}
+              </select>
+              {editing ? (
+                <p className="mt-1 text-[11px] leading-4 text-slate-400">
+                  با تغییر ناشر، محصول به‌طور کامل به ناشر جدید منتقل می‌شود.
+                </p>
+              ) : null}
+            </Field>
             <Field label="قیمت (تومان)">
               <input type="number" min={0} className={inputCls} value={form.priceToman} onChange={(e) => setForm({ ...form, priceToman: e.target.value })} />
             </Field>

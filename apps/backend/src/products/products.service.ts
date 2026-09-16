@@ -113,13 +113,28 @@ export class ProductsService {
       }
     }
 
-    // Mass-assignment safe: only whitelisted fields; publisherId changes go
-    // through admin flows only.
+    // Only admins may reassign the product to another publisher.
+    let publisherReassign: Prisma.ProductUpdateInput["publisher"];
+    if (body.publisherId && body.publisherId !== existing.publisherId) {
+      if (actor.publisherId && actor.roles.includes("publisher")) {
+        throw new ForbiddenException("تغییر ناشر محصول فقط توسط مدیر امکان‌پذیر است.");
+      }
+      const target = await this.prisma.publisher.findUnique({
+        where: { id: body.publisherId },
+        select: { id: true },
+      });
+      if (!target) throw new NotFoundException("ناشر مورد نظر یافت نشد.");
+      publisherReassign = { connect: { id: body.publisherId } };
+    }
+
+    // Mass-assignment safe: only whitelisted fields; publisherId goes through
+    // the validated reassign flow above.
     const data = pick<Prisma.ProductUpdateInput>(
       body as unknown as Record<string, unknown>,
       PRODUCT_UPDATE_FIELDS
     );
     delete data.publisher;
+    if (publisherReassign) data.publisher = publisherReassign;
 
     const product = await this.prisma.product.update({ where: { id }, data });
     await this.audit.write({
@@ -132,11 +147,13 @@ export class ProductsService {
         priceToman: existing.priceToman,
         status: existing.status,
         titleFa: existing.titleFa,
+        publisherId: existing.publisherId,
       },
       newValue: {
         priceToman: product.priceToman,
         status: product.status,
         titleFa: product.titleFa,
+        publisherId: product.publisherId,
       },
     });
     return product;
