@@ -7,10 +7,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
   LayoutGrid,
-  ListFilter,
   Minus,
   Package,
+  Printer,
   Puzzle,
   Search,
 } from "lucide-react";
@@ -39,6 +40,45 @@ const EXTRA_COLUMNS = [
 ] as const;
 type ExtraKey = (typeof EXTRA_COLUMNS)[number]["key"];
 
+/** Payment-status segments of the list. */
+type StatusFilter = "all" | "active" | "overdue" | "settled";
+const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
+  { key: "all", label: "همه" },
+  { key: "active", label: "در حال پرداخت" },
+  { key: "overdue", label: "دارای معوق" },
+  { key: "settled", label: "تسویه‌شده" },
+];
+
+/** Sort keys for the buyer ledger. */
+type SortKey = "newest" | "oldest" | "debt" | "due";
+const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: "newest", label: "جدیدترین سفارش" },
+  { key: "oldest", label: "قدیمی‌ترین سفارش" },
+  { key: "debt", label: "بیشترین بدهی" },
+  { key: "due", label: "نزدیک‌ترین سررسید" },
+];
+
+/** Persian label for a single installment stage status. */
+function stageStatusFa(status: string): string {
+  switch (status) {
+    case "paid":
+      return "پرداخت‌شده";
+    case "under_review":
+    case "pending_review":
+      return "در انتظار بررسی";
+    case "overdue":
+      return "معوق";
+    case "rejected":
+      return "رد شده";
+    default:
+      return "پرداخت‌نشده";
+  }
+}
+
+function isRowOverdue(r: Row): boolean {
+  return r.stages.some((s) => s.status === "overdue");
+}
+
 export default function InstallmentsPage() {
   const { api } = useAuth();
 
@@ -56,9 +96,10 @@ export default function InstallmentsPage() {
 
   // ── view options ──────────────────────────────────────────────────
   const [search, setSearch] = useState("");
-  const [onlyUnpaid, setOnlyUnpaid] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sortKey, setSortKey] = useState<SortKey>("newest");
   const [extras, setExtras] = useState<Set<ExtraKey>>(new Set());
-  const [sortDesc, setSortDesc] = useState(true);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const product = useMemo(
     () => products.find((p) => p.id === productId) ?? null,
@@ -97,6 +138,7 @@ export default function InstallmentsPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setExpanded(new Set());
     api.reports
       .productInstallments({ productId })
       .then((res) => {
@@ -126,14 +168,51 @@ export default function InstallmentsPage() {
           r.orderNumber.includes(q)
       );
     }
-    if (onlyUnpaid) rows = rows.filter((r) => r.paidInstallmentCount < r.installmentCount);
-    rows.sort((a, b) =>
-      sortDesc
-        ? b.createdAt.localeCompare(a.createdAt)
-        : a.createdAt.localeCompare(b.createdAt)
-    );
+    if (statusFilter === "active") {
+      rows = rows.filter((r) => r.remainingToman > 0);
+    } else if (statusFilter === "overdue") {
+      rows = rows.filter(isRowOverdue);
+    } else if (statusFilter === "settled") {
+      rows = rows.filter((r) => r.remainingToman === 0);
+    }
+
+    const nearestDue = (r: Row): number => {
+      const dues = r.stages
+        .filter((s) => s.status !== "paid" && s.dueAt)
+        .map((s) => new Date(s.dueAt as string).getTime());
+      return dues.length ? Math.min(...dues) : Number.POSITIVE_INFINITY;
+    };
+
+    switch (sortKey) {
+      case "oldest":
+        rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        break;
+      case "debt":
+        rows.sort((a, b) => b.remainingToman - a.remainingToman);
+        break;
+      case "due":
+        rows.sort((a, b) => nearestDue(a) - nearestDue(b));
+        break;
+      default:
+        rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
     return rows;
-  }, [report, search, onlyUnpaid, sortDesc]);
+  }, [report, search, statusFilter, sortKey]);
+
+  // Overdue aggregates for the KPI bar (computed on the filtered view).
+  const overdue = useMemo(() => {
+    let count = 0;
+    let toman = 0;
+    for (const r of filteredRows) {
+      for (const s of r.stages) {
+        if (s.status === "overdue") {
+          count += 1;
+          toman += s.amountToman;
+        }
+      }
+    }
+    return { count, toman };
+  }, [filteredRows]);
 
   function toggleExtra(key: ExtraKey) {
     setExtras((prev) => {
@@ -144,9 +223,301 @@ export default function InstallmentsPage() {
     });
   }
 
+  function toggleExpanded(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const has = (key: ExtraKey) => extras.has(key);
   const gridTemplate =
     "minmax(160px,1.2fr) 90px 110px 90px 110px minmax(220px,2fr)";
+
+  // ── Excel (CSV) export of the current filtered view ───────────────
+  function exportExcel() {
+    const esc = (v: string | number | null | undefined) =>
+      `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const head = [
+      "ردیف",
+      "شماره سفارش",
+      "نام خریدار",
+      "تلفن",
+      "استان",
+      "شهر",
+      "آدرس پستی",
+      "کد پستی",
+      "تعداد",
+      "قیمت",
+      "تخفیف",
+      "قیمت نهایی",
+      "پرداختی",
+      "باقی‌مانده",
+      "طرح اقساط",
+      "تعداد اقساط",
+      "اقساط پرداخت‌شده",
+      "جزئیات اقساط",
+      "تاریخ سفارش",
+      "یادداشت مشتری",
+    ];
+    const rows = filteredRows.map((r, idx) => {
+      const stageDetails = r.stages
+        .map(
+          (s) =>
+            `قسط ${formatNumberFa(s.installmentNumber)}: ${stageStatusFa(s.status)}` +
+            (s.status === "paid" && s.paidAt
+              ? ` (${formatDateFa(s.paidAt)})`
+              : s.dueAt
+                ? ` (سررسید ${formatDateFa(s.dueAt)})`
+                : "")
+        )
+        .join(" | ");
+      return [
+        idx + 1,
+        r.orderNumber,
+        r.customerName,
+        r.customerPhone ?? "",
+        r.province ?? "",
+        r.city ?? "",
+        r.fullAddress ?? "",
+        r.postalCode ?? "",
+        r.quantity,
+        r.grossToman,
+        r.discountToman,
+        r.finalToman,
+        r.paidToman,
+        r.remainingToman,
+        r.installmentPlanTitle ?? "",
+        r.installmentCount,
+        `${r.paidInstallmentCount} از ${r.installmentCount}`,
+        stageDetails,
+        formatDateFa(r.createdAt),
+        r.customerNotes ?? "",
+      ]
+        .map(esc)
+        .join(",");
+    });
+    // BOM keeps Persian readable in Excel.
+    const csv = "\uFEFF" + [head.map(esc).join(","), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `installments-${(product?.titleFa ?? "report").replace(/\s+/g, "-")}-${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // ── PDF export via the browser print dialog (A4 landscape, RTL) ───
+  function exportPdf() {
+    const printWin = window.open("", "_blank");
+    if (!printWin) {
+      alert("لطفاً اجازه باز شدن پاپ‌آپ (Pop-up) مرورگر را صادر نمایید تا خروجی PDF باز شود.");
+      return;
+    }
+    const reportDateFa = new Intl.DateTimeFormat("fa-IR", {
+      dateStyle: "full",
+      timeStyle: "short",
+    }).format(new Date());
+
+    const fmt = (n: number) => new Intl.NumberFormat("fa-IR").format(n ?? 0);
+    const money = (n: number) => `${fmt(n)} تومان`;
+
+    const stageChip = (s: Row["stages"][number]) => {
+      const title =
+        (s.status === "paid"
+          ? `پرداخت‌شده — ${formatDateFa(s.paidAt)}`
+          : `سررسید: ${formatDateFa(s.dueAt)}`) + ` — ${money(s.amountToman)}`;
+      const cls =
+        s.status === "paid"
+          ? "chip chip-paid"
+          : s.status === "overdue"
+            ? "chip chip-overdue"
+            : s.status === "under_review" || s.status === "pending_review"
+              ? "chip chip-review"
+              : "chip";
+      return `<span class="${cls}" title="${title}">${fmt(s.installmentNumber)}</span>`;
+    };
+
+    const totalsGross = filteredRows.reduce((s, r) => s + r.grossToman, 0);
+    const totalsDiscount = filteredRows.reduce((s, r) => s + r.discountToman, 0);
+    const totalsFinal = filteredRows.reduce((s, r) => s + r.finalToman, 0);
+    const totalsPaid = filteredRows.reduce((s, r) => s + r.paidToman, 0);
+    const totalsRemaining = filteredRows.reduce((s, r) => s + r.remainingToman, 0);
+
+    const bodyRows = filteredRows
+      .map(
+        (r, idx) => `
+      <tr>
+        <td style="text-align:center;">${fmt(idx + 1)}</td>
+        <td><strong>${r.customerName}</strong>${
+          r.customerPhone
+            ? `<div class="sub" dir="ltr">${r.customerPhone}</div>`
+            : ""
+        }${
+          has("address") && (r.city || r.province || r.fullAddress)
+            ? `<div class="sub">${[r.province, r.city].filter(Boolean).join("، ")}${
+                r.fullAddress ? ` — ${r.fullAddress}` : ""
+              }</div>`
+            : ""
+        }</td>
+        <td style="font-family:monospace;direction:ltr;text-align:right;">${r.orderNumber}</td>
+        <td style="text-align:center;">${fmt(r.quantity)}</td>
+        <td style="text-align:left;">${money(r.finalToman)}${
+          r.discountToman > 0
+            ? `<div class="sub" style="color:#b45309;">تخفیف: ${money(r.discountToman)}</div>`
+            : ""
+        }${
+          has("plan") && r.installmentPlanTitle
+            ? `<div class="sub">${r.installmentPlanTitle}</div>`
+            : ""
+        }</td>
+        <td style="text-align:left;color:#047857;">${money(r.paidToman)}</td>
+        <td style="text-align:left;color:#be123c;">${money(r.remainingToman)}</td>
+        <td>
+          <div class="chips">${r.stages.map(stageChip).join("")}</div>
+          <div class="sub" style="text-align:center;">${fmt(r.paidInstallmentCount)} از ${fmt(
+            r.installmentCount
+          )} قسط</div>
+        </td>
+        <td style="font-size:9px;">${formatDateFa(r.createdAt)}</td>
+      </tr>`
+      )
+      .join("");
+
+    const htmlContent = `
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>گزارش اقساط ${product?.titleFa ?? ""}</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/webfonts/Vazirmatn-font-face.css');
+    @page { size: A4 landscape; margin: 8mm; }
+    *, *::before, *::after { box-sizing: border-box; font-family: 'Vazirmatn', 'Tahoma', system-ui, sans-serif; }
+    body { direction: rtl; margin: 0; padding: 12px; color: #0f172a; background: #fff; font-size: 11px; line-height: 1.5; }
+    .top-official-banner {
+      background: #f0f9ff; border: 1.5px solid #7dd3fc; border-right: 6px solid #0284c7;
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .top-official-banner .system-title { font-size: 13px; font-weight: 900; color: #0c4a6e; }
+    .top-official-banner .system-subtitle { font-size: 10.5px; font-weight: 700; color: #0369a1; margin-top: 3px; }
+    .top-official-banner .banner-notice {
+      background: #dc2626; color: #fff; font-weight: 900; font-size: 11px;
+      padding: 6px 14px; border-radius: 6px; white-space: nowrap;
+    }
+    .header-box { border-bottom: 2px solid #0284c7; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .header-title h1 { margin: 0; font-size: 18px; font-weight: 900; color: #075985; }
+    .header-title p { margin: 3px 0 0 0; font-size: 12px; color: #64748b; }
+    .header-meta { text-align: left; font-size: 10px; color: #475569; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi-card { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px; padding: 8px 10px; text-align: center; }
+    .kpi-card .label { font-size: 10px; color: #475569; font-weight: 600; margin-bottom: 2px; }
+    .kpi-card .value { font-size: 13px; font-weight: 900; color: #0f172a; }
+    .kpi-card.rose .value { color: #be123c; }
+    .kpi-card.green .value { color: #047857; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: right; }
+    th { background-color: #f1f5f9; color: #1e293b; font-weight: 700; }
+    tr:nth-child(even) { background-color: #f8fafc; }
+    .sub { font-size: 8.5px; color: #64748b; margin-top: 1px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
+    .chip {
+      display: inline-block; min-width: 14px; text-align: center; font-weight: 800;
+      border: 1px solid #94a3b8; border-radius: 4px; padding: 0 3px; font-size: 9px; color: #475569; background: #fff;
+    }
+    .chip-paid { background: #10b981; border-color: #059669; color: #fff; }
+    .chip-overdue { border-color: #fb7185; color: #be123c; }
+    .chip-review { border-color: #38bdf8; color: #0369a1; }
+    .footer { margin-top: 18px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; font-size: 9px; color: #94a3b8; }
+    .totals td { background: #f1f5f9; font-weight: 800; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } tr { page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <div class="top-official-banner">
+    <div>
+      <div class="system-title">سامانه مدیریت و گزارشگیری اختصاصی اونیتو (Onito Crowdfunding &amp; Store)</div>
+      <div class="system-subtitle">گزارش اقساط خریداران — خروجی رسمی PDF جهت بایگانی و پیگیری وصول مطالبات</div>
+    </div>
+    <div class="banner-notice">⚠️ صرفاً جهت بررسی ناشر است</div>
+  </div>
+
+  <div class="header-box">
+    <div class="header-title">
+      <h1>گزارش اقساط: ${product?.titleFa ?? "—"}</h1>
+      <p>${report ? `ناشر: ${report.product.publisherName ?? "اختصاصی اونیتو"} |` : ""} منبع: پنل اختصاصی ناشران اونیتو</p>
+    </div>
+    <div class="header-meta">
+      <div><strong>تاریخ صدور:</strong> ${reportDateFa}</div>
+      <div><strong>تعداد ردیف‌ها:</strong> ${fmt(filteredRows.length)} خریدار</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="label">خریداران</div><div class="value">${fmt(filteredRows.length)}</div></div>
+    <div class="kpi-card"><div class="label">قیمت نهایی کل</div><div class="value">${money(totalsFinal)}</div></div>
+    <div class="kpi-card green"><div class="label">وصول‌شده</div><div class="value">${money(totalsPaid)}</div></div>
+    <div class="kpi-card rose"><div class="label">باقی‌مانده</div><div class="value">${money(totalsRemaining)}</div></div>
+    <div class="kpi-card rose"><div class="label">اقساط معوق</div><div class="value">${fmt(overdue.count)} قسط — ${money(overdue.toman)}</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:30px;text-align:center;">#</th>
+        <th>خریدار</th>
+        <th style="width:80px;">سفارش</th>
+        <th style="width:40px;text-align:center;">تعداد</th>
+        <th style="width:95px;text-align:left;">قیمت نهایی</th>
+        <th style="width:95px;text-align:left;">پرداختی</th>
+        <th style="width:95px;text-align:left;">باقی‌مانده</th>
+        <th style="min-width:150px;">زمان‌بندی اقساط</th>
+        <th style="width:70px;">تاریخ</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${
+        filteredRows.length === 0
+          ? `<tr><td colspan="9" style="text-align:center;padding:18px;color:#94a3b8;">خریداری مطابق فیلتر یافت نشد.</td></tr>`
+          : bodyRows
+      }
+      <tr class="totals">
+        <td colspan="3">جمع کل (${fmt(filteredRows.length)} خریدار)</td>
+        <td style="text-align:center;">${fmt(filteredRows.reduce((s, r) => s + r.quantity, 0))}</td>
+        <td style="text-align:left;">${money(totalsGross - totalsDiscount)}</td>
+        <td style="text-align:left;color:#047857;">${money(totalsPaid)}</td>
+        <td style="text-align:left;color:#be123c;">${money(totalsRemaining)}</td>
+        <td style="text-align:center;">${fmt(
+          filteredRows.reduce((s, r) => s + r.paidInstallmentCount, 0)
+        )} از ${fmt(filteredRows.reduce((s, r) => s + r.installmentCount, 0))} قسط</td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>سامانه مدیریت و گزارش‌گیری اختصاصی ناشران اونیتو</span>
+    <span>سبز: پرداخت‌شده | آبی: در انتظار بررسی | قرمز: معوق | خاکستری: پرداخت‌نشده</span>
+  </div>
+
+  <script>
+    window.onload = function() { setTimeout(function() { window.print(); }, 400); };
+  </script>
+</body>
+</html>`;
+
+    printWin.document.open();
+    printWin.document.write(htmlContent);
+    printWin.document.close();
+  }
 
   return (
     <div className="mx-auto max-w-[1400px]">
@@ -154,7 +525,8 @@ export default function InstallmentsPage() {
         <h1 className="text-xl font-bold text-slate-900">اقساط</h1>
         <p className="mt-1 text-xs text-slate-500">
           یکی از بازی‌های خود را انتخاب کنید تا لیست همهٔ خریداران و وضعیت اقساطشان را ببینید —
-          چسبانِ سبز یعنی قسط پرداخت شده، سفید یعنی پرداخت نشده
+          با کلیک روی هر ردیف، زمان‌بندی کامل اقساط باز می‌شود؛ خروجی اکسل و PDF هم از همین صفحه
+          در دسترس است
         </p>
       </header>
 
@@ -260,7 +632,7 @@ export default function InstallmentsPage() {
       ) : report ? (
         <>
           {/* Totals bar */}
-          <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
+          <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 lg:grid-cols-7">
             <TotalCell label="خریداران" value={formatNumberFa(report.totals.buyers)} />
             <TotalCell label="قیمت نهایی کل" value={formatToman(report.totals.finalToman)} tone="slate" />
             <TotalCell label="تخفیف کل" value={formatToman(report.totals.discountToman)} tone="amber" />
@@ -271,9 +643,14 @@ export default function InstallmentsPage() {
               value={`${formatNumberFa(report.totals.stagesPaid)} از ${formatNumberFa(report.totals.stagesTotal)}`}
               tone="green"
             />
+            <TotalCell
+              label="معوق (سررسید گذشته)"
+              value={`${formatNumberFa(overdue.count)} قسط — ${formatToman(overdue.toman)}`}
+              tone="rose"
+            />
           </div>
 
-          {/* Toolbar */}
+          {/* Toolbar: search / status / sort / optional columns / exports */}
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <div className="relative min-w-56 flex-1">
               <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -284,27 +661,48 @@ export default function InstallmentsPage() {
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none focus:border-sky-500"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setOnlyUnpaid((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                onlyUnpaid
-                  ? "border-amber-300 bg-amber-50 text-amber-700"
-                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              <AlertTriangle className="h-4 w-4" />
-              فقط اقساط پرداخت‌نشده
-            </button>
-            <button
-              type="button"
-              onClick={() => setSortDesc((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              <ListFilter className="h-4 w-4" />
-              {sortDesc ? "جدیدترین" : "قدیمی‌ترین"}
-            </button>
 
+            {/* Status segments */}
+            <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white text-xs">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setStatusFilter(f.key)}
+                  className={`px-3 py-2 font-medium transition-colors ${
+                    statusFilter === f.key
+                      ? f.key === "overdue"
+                        ? "bg-rose-50 text-rose-700"
+                        : "bg-sky-50 text-sky-700"
+                      : "text-slate-500 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.key === "overdue" ? (
+                    <span className="inline-flex items-center gap-1">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      {f.label}
+                    </span>
+                  ) : (
+                    f.label
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Sort */}
+            <select
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 outline-none focus:border-sky-500"
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Optional columns dropdown */}
             <div className="relative">
               <details className="group">
                 <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50">
@@ -334,6 +732,28 @@ export default function InstallmentsPage() {
                 </div>
               </details>
             </div>
+
+            {/* Exports */}
+            <div className="ms-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exportExcel}
+                disabled={filteredRows.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                خروجی اکسل
+              </button>
+              <button
+                type="button"
+                onClick={exportPdf}
+                disabled={filteredRows.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Printer className="h-4 w-4" />
+                خروجی PDF
+              </button>
+            </div>
           </div>
 
           {/* Spreadsheet */}
@@ -355,123 +775,233 @@ export default function InstallmentsPage() {
                   <div className="text-center">قیمت</div>
                   <div className="text-center">تخفیف</div>
                   <div className="text-center">قیمت نهایی</div>
-                  <div className="text-center">اقساط (سبز = پرداخت‌شده)</div>
+                  <div className="text-center">اقساط (سبز = پرداخت‌شده — کلیک = جزئیات)</div>
                 </div>
 
-                {filteredRows.map((r) => (
-                  <div
-                    key={r.orderItemId}
-                    className="grid items-center gap-2 border-b border-slate-100 px-3 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-slate-50/60"
-                    style={{ gridTemplateColumns: gridTemplate }}
-                  >
-                    {/* buyer */}
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-slate-900">{r.customerName}</div>
-                      <div className="truncate text-[11px] text-slate-400">
-                        {r.orderNumber}
-                        {has("phone") && r.customerPhone ? ` — ${r.customerPhone}` : ""}
-                        {has("date") ? ` — ${formatDateFa(r.createdAt)}` : ""}
-                      </div>
-                      {has("address") && (r.city || r.province || r.fullAddress) ? (
-                        <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                          {[r.province, r.city].filter(Boolean).join("، ")}
-                          {r.fullAddress ? ` — ${r.fullAddress}` : ""}
-                          {r.postalCode ? ` (${r.postalCode})` : ""}
-                        </div>
-                      ) : null}
-                      {has("addons") && r.addons?.length ? (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                          <Puzzle className="h-3 w-3 text-violet-500" />
-                          {r.addons.map((a) => (
-                            <span
-                              key={a.titleFa}
-                              className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-700"
-                            >
-                              {a.titleFa} ×{formatNumberFa(a.quantity)}
+                {filteredRows.map((r) => {
+                  const isOpen = expanded.has(r.orderItemId);
+                  return (
+                    <React.Fragment key={r.orderItemId}>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleExpanded(r.orderItemId)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") toggleExpanded(r.orderItemId);
+                        }}
+                        className="grid cursor-pointer items-center gap-2 border-b border-slate-100 px-3 py-2.5 text-sm transition-colors last:border-b-0 hover:bg-sky-50/40"
+                        style={{ gridTemplateColumns: gridTemplate }}
+                      >
+                        {/* buyer */}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            {isOpen ? (
+                              <ChevronUp className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                            )}
+                            <span className="truncate font-semibold text-slate-900">
+                              {r.customerName}
                             </span>
-                          ))}
+                            {isRowOverdue(r) ? (
+                              <span
+                                title="این خریدار قسط معوق (سررسید گذشته) دارد"
+                                className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600"
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                معوق
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="truncate text-[11px] text-slate-400">
+                            {r.orderNumber}
+                            {has("phone") && r.customerPhone ? ` — ${r.customerPhone}` : ""}
+                            {has("date") ? ` — ${formatDateFa(r.createdAt)}` : ""}
+                          </div>
+                          {has("address") && (r.city || r.province || r.fullAddress) ? (
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                              {[r.province, r.city].filter(Boolean).join("، ")}
+                              {r.fullAddress ? ` — ${r.fullAddress}` : ""}
+                              {r.postalCode ? ` (${r.postalCode})` : ""}
+                            </div>
+                          ) : null}
+                          {has("addons") && r.addons?.length ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              <Puzzle className="h-3 w-3 text-violet-500" />
+                              {r.addons.map((a) => (
+                                <span
+                                  key={a.titleFa}
+                                  className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-700"
+                                >
+                                  {a.titleFa} ×{formatNumberFa(a.quantity)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {has("notes") && r.customerNotes ? (
+                            <div className="mt-0.5 truncate text-[11px] italic text-slate-400">
+                              یادداشت: {r.customerNotes}
+                            </div>
+                          ) : null}
                         </div>
-                      ) : null}
-                      {has("notes") && r.customerNotes ? (
-                        <div className="mt-0.5 truncate text-[11px] italic text-slate-400">
-                          یادداشت: {r.customerNotes}
+
+                        {/* qty */}
+                        <div className="text-center tabular-nums text-slate-700">
+                          {formatNumberFa(r.quantity)}
                         </div>
-                      ) : null}
-                    </div>
 
-                    {/* qty */}
-                    <div className="text-center tabular-nums text-slate-700">
-                      {formatNumberFa(r.quantity)}
-                    </div>
-
-                    {/* price */}
-                    <div className="text-center">
-                      <div className="tabular-nums text-slate-700">{formatToman(r.grossToman)}</div>
-                      {r.discountToman > 0 ? (
-                        <div className="text-[10px] tabular-nums text-amber-600">
-                          −{formatToman(r.discountToman)}
+                        {/* price */}
+                        <div className="text-center">
+                          <div className="tabular-nums text-slate-700">{formatToman(r.grossToman)}</div>
+                          {r.discountToman > 0 ? (
+                            <div className="text-[10px] tabular-nums text-amber-600">
+                              −{formatToman(r.discountToman)}
+                            </div>
+                          ) : null}
+                          {has("plan") && r.installmentPlanTitle ? (
+                            <div className="text-[10px] text-slate-400">{r.installmentPlanTitle}</div>
+                          ) : null}
                         </div>
-                      ) : null}
-                      {has("plan") && r.installmentPlanTitle ? (
-                        <div className="text-[10px] text-slate-400">{r.installmentPlanTitle}</div>
-                      ) : null}
-                    </div>
 
-                    {/* discount */}
-                    <div className="text-center tabular-nums">
-                      {r.discountToman > 0 ? (
-                        <span className="font-semibold text-amber-600">
-                          {formatToman(r.discountToman)}
-                        </span>
-                      ) : (
-                        <span className="text-slate-300">—</span>
-                      )}
-                    </div>
-
-                    {/* final */}
-                    <div className="text-center">
-                      <div className="font-bold tabular-nums text-slate-900">
-                        {formatToman(r.finalToman)}
-                      </div>
-                      {has("remaining") ? (
-                        <div className="text-[10px] tabular-nums text-rose-500">
-                          باقی {formatToman(r.remainingToman)}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {/* installment chips */}
-                    <div>
-                      <div className="flex flex-wrap items-center justify-center gap-1">
-                        {r.stages.map((s) => {
-                          const paid = s.status === "paid";
-                          return (
-                            <span
-                              key={s.id}
-                              title={
-                                (paid ? `پرداخت‌شده — ${formatDateFa(s.paidAt)}` : `سررسید: ${formatDateFa(s.dueAt)}`) +
-                                ` — ${formatToman(s.amountToman)}`
-                              }
-                              className={`inline-flex h-7 min-w-9 items-center justify-center gap-0.5 rounded-lg border text-[11px] font-bold tabular-nums transition-colors ${
-                                paid
-                                  ? "border-emerald-600 bg-emerald-500 text-white shadow-sm"
-                                  : s.status === "overdue"
-                                    ? "border-rose-300 bg-white text-rose-600"
-                                    : "border-slate-300 bg-white text-slate-500"
-                              }`}
-                            >
-                              {paid ? <Check className="h-3 w-3" /> : null}
-                              {formatNumberFa(s.installmentNumber)}
+                        {/* discount */}
+                        <div className="text-center tabular-nums">
+                          {r.discountToman > 0 ? (
+                            <span className="font-semibold text-amber-600">
+                              {formatToman(r.discountToman)}
                             </span>
-                          );
-                        })}
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </div>
+
+                        {/* final */}
+                        <div className="text-center">
+                          <div className="font-bold tabular-nums text-slate-900">
+                            {formatToman(r.finalToman)}
+                          </div>
+                          {has("remaining") ? (
+                            <div className="text-[10px] tabular-nums text-rose-500">
+                              باقی {formatToman(r.remainingToman)}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {/* installment chips */}
+                        <div>
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            {r.stages.map((s) => {
+                              const paid = s.status === "paid";
+                              return (
+                                <span
+                                  key={s.id}
+                                  title={
+                                    (paid
+                                      ? `پرداخت‌شده — ${formatDateFa(s.paidAt)}`
+                                      : `سررسید: ${formatDateFa(s.dueAt)}`) +
+                                    ` — ${formatToman(s.amountToman)}`
+                                  }
+                                  className={`inline-flex h-7 min-w-9 items-center justify-center gap-0.5 rounded-lg border text-[11px] font-bold tabular-nums transition-colors ${
+                                    paid
+                                      ? "border-emerald-600 bg-emerald-500 text-white shadow-sm"
+                                      : s.status === "overdue"
+                                        ? "border-rose-300 bg-white text-rose-600"
+                                        : s.status === "under_review" || s.status === "pending_review"
+                                          ? "border-sky-300 bg-sky-50 text-sky-600"
+                                          : "border-slate-300 bg-white text-slate-500"
+                                  }`}
+                                >
+                                  {paid ? <Check className="h-3 w-3" /> : null}
+                                  {formatNumberFa(s.installmentNumber)}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <div className="mt-0.5 text-center text-[10px] tabular-nums text-slate-400">
+                            {formatToman(r.paidToman)} پرداختی از {formatToman(r.finalToman)}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-center text-[10px] tabular-nums text-slate-400">
-                        {formatToman(r.paidToman)} پرداختی از {formatToman(r.finalToman)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+
+                      {/* Expanded schedule detail */}
+                      {isOpen ? (
+                        <div
+                          className="border-b border-sky-100 bg-sky-50/40 px-4 py-3 last:border-b-0"
+                          style={{ gridColumn: "1 / -1" }}
+                        >
+                          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                            <span className="font-bold text-slate-700">
+                              زمان‌بندی اقساط — {r.customerName} ({r.orderNumber})
+                            </span>
+                            {r.installmentPlanTitle ? (
+                              <span>طرح: {r.installmentPlanTitle}</span>
+                            ) : null}
+                            <span>
+                              پرداختی: {formatToman(r.paidToman)} از {formatToman(r.finalToman)}
+                            </span>
+                            <span className="text-rose-500">
+                              باقی‌مانده: {formatToman(r.remainingToman)}
+                            </span>
+                            {r.customerPhone ? <span dir="ltr">{r.customerPhone}</span> : null}
+                          </div>
+                          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                            <table className="w-full text-xs">
+                              <thead>
+                                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500">
+                                  <th className="px-3 py-1.5 text-start font-bold">قسط</th>
+                                  <th className="px-3 py-1.5 text-start font-bold">مبلغ</th>
+                                  <th className="px-3 py-1.5 text-start font-bold">سررسید</th>
+                                  <th className="px-3 py-1.5 text-start font-bold">وضعیت</th>
+                                  <th className="px-3 py-1.5 text-start font-bold">تاریخ پرداخت</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {r.stages.map((s) => {
+                                  const paid = s.status === "paid";
+                                  const reviewing =
+                                    s.status === "under_review" || s.status === "pending_review";
+                                  const isOverdue = s.status === "overdue";
+                                  return (
+                                    <tr key={s.id}>
+                                      <td className="px-3 py-1.5 font-bold tabular-nums text-slate-700">
+                                        قسط {formatNumberFa(s.installmentNumber)}
+                                      </td>
+                                      <td className="px-3 py-1.5 tabular-nums text-slate-700">
+                                        {formatToman(s.amountToman)}
+                                      </td>
+                                      <td className="px-3 py-1.5 text-slate-500">
+                                        {formatDateFa(s.dueAt)}
+                                      </td>
+                                      <td className="px-3 py-1.5">
+                                        <span
+                                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                            paid
+                                              ? "bg-emerald-50 text-emerald-700"
+                                              : isOverdue
+                                                ? "bg-rose-50 text-rose-600"
+                                                : reviewing
+                                                  ? "bg-sky-50 text-sky-600"
+                                                  : "bg-slate-100 text-slate-500"
+                                          }`}
+                                        >
+                                          {paid ? <Check className="h-3 w-3" /> : null}
+                                          {isOverdue ? <Minus className="h-3 w-3" /> : null}
+                                          {stageStatusFa(s.status)}
+                                        </span>
+                                      </td>
+                                      <td className="px-3 py-1.5 text-slate-500">
+                                        {paid ? formatDateFa(s.paidAt) : "—"}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ) : null}
+                    </React.Fragment>
+                  );
+                })}
 
                 {/* Footer totals row */}
                 <div
@@ -506,6 +1036,12 @@ export default function InstallmentsPage() {
                 <Check className="h-3 w-3" />
               </span>
               قسط پرداخت‌شده
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-sky-300 bg-sky-50 font-bold text-sky-600">
+                ۲
+              </span>
+              در انتظار بررسی رسید
             </span>
             <span className="flex items-center gap-1.5">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white font-bold text-slate-500">
