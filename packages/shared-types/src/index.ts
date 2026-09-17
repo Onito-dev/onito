@@ -294,10 +294,34 @@ export const publisherSchema = z.object({
 });
 export type Publisher = z.infer<typeof publisherSchema>;
 
-export const createPublisherBodySchema = publisherSchema
+/**
+ * Publisher create/update: the admin modal sends `null` for untouched fields
+ * (cleared inputs), so every optional field must accept null too — then a
+ * runtime transform strips the nulls so Prisma treats them as "leave unset".
+ */
+const stripNulls = <T extends Record<string, unknown>>(v: T): T => {
+  const out = { ...v };
+  for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
+  return out;
+};
+
+const nullablePartialPublisher = publisherSchema
   .partial()
-  .extend({ nameFa: z.string().min(1), slug: slug() });
-export type CreatePublisherBody = z.infer<typeof createPublisherBodySchema>;
+  .extend(
+    Object.fromEntries(
+      Object.keys(publisherSchema.shape)
+        .filter((k) => k !== "id" && k !== "createdAt" && k !== "updatedAt")
+        .map((k) => [k, publisherSchema.shape[k as keyof typeof publisherSchema.shape].nullish()])
+    )
+  );
+
+export type CreatePublisherBody = Partial<
+  Omit<z.infer<typeof publisherSchema>, "id" | "createdAt" | "updatedAt">
+> & { nameFa: string; slug: string };
+
+export const createPublisherBodySchema = nullablePartialPublisher
+  .extend({ nameFa: z.string().min(1), slug: slug() })
+  .transform((v) => stripNulls(v) as CreatePublisherBody);
 
 export const publisherCredentialsSchema = z.object({
   publisherId: uuid(),
@@ -324,11 +348,16 @@ export const updatePublisherCredentialsSchema = z.object({
 });
 export type UpdatePublisherCredentialsBody = z.infer<typeof updatePublisherCredentialsSchema>;
 
-export const updatePublisherBodySchema = publisherSchema.partial().extend({
-  panelPassword: z.string().optional(),
-  panelPhone: z.string().optional(),
-});
-export type UpdatePublisherBody = z.infer<typeof updatePublisherBodySchema>;
+export type UpdatePublisherBody = Partial<
+  Omit<z.infer<typeof publisherSchema>, "id" | "createdAt" | "updatedAt">
+> & { panelPassword?: string; panelPhone?: string };
+
+export const updatePublisherBodySchema = nullablePartialPublisher
+  .extend({
+    panelPassword: z.string().optional(),
+    panelPhone: z.string().optional(),
+  })
+  .transform((v) => stripNulls(v) as UpdatePublisherBody);
 
 // ─── Product ────────────────────────────────────────────────────────────
 
