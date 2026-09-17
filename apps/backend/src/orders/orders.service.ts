@@ -321,7 +321,11 @@ export class OrdersService {
     }
 
     // Customer isolation: customers can only see their own orders.
-    if (user.roles.includes("customer") && !user.roles.includes("admin") && !user.roles.includes("super_admin")) {
+    // (A user may hold several roles — e.g. a publisher account also created as
+    // a customer — so the customer rule must not fire for staff/publisher
+    // roles; those are isolated further below.)
+    const isStaffRole = user.roles.includes("admin") || user.roles.includes("super_admin");
+    if (user.roles.includes("customer") && !isStaffRole && !isPublisher(user)) {
       const customer = await this.prisma.customer.findUnique({ where: { userId: user.id } });
       if (!customer || order.customerId !== customer.id) {
         throw new ForbiddenException("دسترسی غیرمجاز.");
