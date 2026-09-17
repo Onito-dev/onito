@@ -616,15 +616,22 @@ export class ReportsService {
     ] = await Promise.all([
       this.prisma.product.count({ where: { publisherId, status: "active" } }),
       this.prisma.order.count({
-        where: { ...ownProducts, orderStatus: { notIn: ["cancelled", "refunded"] } },
+        where: { ...ownProducts, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
+      // Money actually received: paid + partially_paid orders only.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { ...ownProducts, paymentStatus: { in: PAID_ORDER_STATUSES } },
+        where: {
+          ...ownProducts,
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
+        },
       }),
+      // Total real sales value: every non-cancelled order (incl. unpaid
+      // installment orders) — matches the «فروش کل (واقعی)» label.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { ...ownProducts, orderStatus: { notIn: ["cancelled", "refunded"] } },
+        where: { ...ownProducts, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
       // Sales counted by ORDER status: any non-cancelled order is a sale.
       this.prisma.order.count({
@@ -727,23 +734,37 @@ export class ReportsService {
       monthlySales,
       cancelled,
     ] = await Promise.all([
+      // Money actually received (paid + partially_paid), excluding dead orders.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { paymentStatus: { in: PAID_ORDER_STATUSES } },
+        where: {
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
+        },
       }),
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { paymentStatus: { in: PAID_ORDER_STATUSES }, createdAt: { gte: startOfDay } },
+        where: {
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
+          createdAt: { gte: startOfDay },
+        },
       }),
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { paymentStatus: { in: PAID_ORDER_STATUSES }, createdAt: { gte: startOfMonth } },
+        where: {
+          paymentStatus: { in: PAID_ORDER_STATUSES },
+          orderStatus: { notIn: DEAD_ORDER_STATUSES },
+          createdAt: { gte: startOfMonth },
+        },
       }),
+      // Total real sales value: every non-cancelled order (incl. unpaid
+      // installment orders) — matches the «فروش کل (واقعی)» label.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { orderStatus: { notIn: ["cancelled", "refunded"] } },
+        where: { orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
-      this.prisma.order.count(),
+      this.prisma.order.count({ where: { orderStatus: { notIn: DEAD_ORDER_STATUSES } } }),
       this.prisma.order.count({ where: { createdAt: { gte: startOfDay } } }),
       this.prisma.order.count({
         where: {

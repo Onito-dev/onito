@@ -208,6 +208,11 @@ export class CampaignsService {
     const existing = await this.prisma.campaign.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("کمپین یافت نشد.");
 
+    // Publisher isolation: publishers may only publish their own campaigns.
+    if (isPublisher(actor) && existing.publisherId !== actor.publisherId) {
+      throw new ForbiddenException("دسترسی غیرمجاز.");
+    }
+
     if (existing.status !== "draft" && existing.status !== "scheduled") {
       throw new BadRequestException("فقط کمپین‌های پیش‌نویس یا زمان‌بندی‌شده قابل انتشار هستند.");
     }

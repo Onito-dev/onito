@@ -154,7 +154,7 @@ export default function DashboardPage() {
           <StatCard
             label="وصول‌شده (پرداخت‌شده)"
             value={formatToman(stats.salesTotalToman)}
-            hint="جمع مبلغ سفارش‌هایی که پولشان وصول شده"
+            hint="جمع مبلغ سفارش‌های غیرلغو که پولشان وصول شده — اقساطیِ پرداخت جزئی هم همین‌جا است"
           />
           <StatCard
             label="فروش این ماه"
@@ -235,7 +235,7 @@ export default function DashboardPage() {
               <StatCard
                 label="باقی‌مانده اقساط"
                 value={formatToman(inst.outstandingToman)}
-                hint={`${formatNumberFa(inst.pendingCount)} قسط آینده`}
+                hint={`${formatNumberFa(inst.pendingCount)} قسطِ هنوز پرداخت‌نشده (شامل معوق)`}
               />
               <StatCard
                 label="اقساط معوق (سررسید گذشته)"

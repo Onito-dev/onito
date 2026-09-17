@@ -174,7 +174,7 @@ export default function DashboardPage() {
               <StatCard
                 label="وصول‌شده (پرداخت‌شده)"
                 value={formatToman(stats.salesTotalToman)}
-                hint="جمع مبلغ سفارش‌هایی که پولشان وصول شده"
+                hint="جمع مبلغ سفارش‌های غیرلغو که پولشان وصول شده — اقساطیِ پرداخت جزئی هم همین‌جا است"
               />
               <StatCard
                 label="سفارش‌های پرداخت‌شده"

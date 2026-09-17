@@ -42,8 +42,8 @@ export class ProductsController {
 
   @Get(":id")
   @Permissions("products.read")
-  async get(@Param("id") id: string) {
-    return { success: true, data: await this.products.get(id) };
+  async get(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.products.get(id, user) };
   }
 
   @Post()

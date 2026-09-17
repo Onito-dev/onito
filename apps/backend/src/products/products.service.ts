@@ -74,12 +74,22 @@ export class ProductsService {
     return buildPaginated(data, total, params);
   }
 
-  async get(id: string) {
+  async get(id: string, user: AuthUser) {
     const product = await this.prisma.product.findUnique({
       where: { id },
       include: { publisher: { select: publisherSelect } },
     });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
+
+    // Publisher isolation: publishers may only read their own products —
+    // changing the ID in the URL must never leak another publisher's data.
+    if (
+      user.publisherId &&
+      user.roles.includes("publisher") &&
+      product.publisherId !== user.publisherId
+    ) {
+      throw new ForbiddenException("دسترسی غیرمجاز.");
+    }
     return product;
   }
 
@@ -88,7 +98,13 @@ export class ProductsService {
       body as unknown as Record<string, unknown>,
       PRODUCT_UPDATE_FIELDS
     );
-    data.publisher = { connect: { id: body.publisherId } };
+    // Publisher isolation: publishers may only create products under their own
+    // publisher account — the body's publisherId is ignored/overridden.
+    if (actor.publisherId && actor.roles.includes("publisher")) {
+      data.publisher = { connect: { id: actor.publisherId } };
+    } else {
+      data.publisher = { connect: { id: body.publisherId } };
+    }
 
     const product = await this.prisma.product.create({ data });
     await this.audit.write({
@@ -267,6 +283,13 @@ export class ProductsService {
   async remove(id: string, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.product.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("محصول یافت نشد.");
+
+    // Publisher isolation: publishers may only archive their own products.
+    if (actor.publisherId && actor.roles.includes("publisher")) {
+      if (existing.publisherId !== actor.publisherId) {
+        throw new ForbiddenException("دسترسی غیرمجاز.");
+      }
+    }
 
     const product = await this.prisma.product.update({
       where: { id },

@@ -69,9 +69,12 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
   publisher: [
     "dashboard.read",
-    "products.read", "products.update", // addons management for own products
+    "products.read", "products.create", "products.update", "products.delete",
+    // products.* are service-scoped to the publisher's own products.
     "orders.read", "orders.update", // scoped to orders containing their own products
-    "campaigns.read",
+    // campaigns.*: the publisher panel creates/edits/publishes/cancels its own
+    // campaigns; service-level isolation restricts every action to publisherId.
+    "campaigns.read", "campaigns.create", "campaigns.update", "campaigns.publish",
     "payments.read",
     "payments.verify", // scoped to orders containing their own products
     "shipping.read", // scoped to shipments of orders containing their own products
