@@ -1,24 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
+import { useParams } from "next/navigation";
 import ProductForm from "@/components/ProductForm";
-import { Spinner } from "@/components/ui";
 
 export default function EditProductPage() {
-  const [id, setId] = useState<string>("");
-
-  useEffect(() => {
-    const parts = window.location.pathname.split("/");
-    setId(parts[parts.length - 1]);
-  }, []);
-
-  if (!id) {
-    return (
-      <div className="flex justify-center py-24">
-        <Spinner className="h-8 w-8" />
-      </div>
-    );
-  }
+  // Next.js route params — /products/<id>/edit. The old pathname-splitting
+  // approach grabbed the last URL segment ("edit"), which reached Prisma as
+  // a product id and crashed the UUID cast.
+  const params = useParams<{ id: string }>();
+  const id = typeof params?.id === "string" ? params.id : "";
 
   return <ProductForm productId={id} />;
 }
