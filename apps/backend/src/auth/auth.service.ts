@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -16,8 +17,12 @@ import type {
 } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { OtpService } from "./otp.service";
+import { OtpGatewayService } from "./otp-gateway.service";
 import { RbacService } from "./rbac.service";
 import { hashPassword, sha256, verifyPassword } from "./crypto.util";
+
+/** Roles that always authenticate with phone + password (no OTP). */
+const PASSWORD_ONLY_ROLES = ["admin", "super_admin", "publisher"];
 
 export interface TokenPair {
   accessToken: string;
@@ -27,17 +32,27 @@ export interface TokenPair {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly otp: OtpService,
+    private readonly otpGateway: OtpGatewayService,
     private readonly rbac: RbacService
   ) {}
 
   // ── OTP ────────────────────────────────────────────────────────────
+  /**
+   * OTP is for end customers only — staff (admin/super_admin/publisher) must
+   * log in with phone + password, so we never send codes to their numbers.
+   */
   async requestOtp(dto: RequestOtpBody) {
-    const existing = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+    const existing = await this.prisma.user.findUnique({
+      where: { phone: dto.phone },
+      include: { roles: { include: { role: true } } },
+    });
 
     // Smart flow: a store login form only asks for the phone once. If the
     // number is not registered yet and the caller asked for a login code, we
@@ -49,6 +64,45 @@ export class AuthService {
       needsRegister = true;
     } else if (dto.purpose === "register" && existing) {
       throw new ConflictException("این شماره قبلاً ثبت شده است.");
+    }
+
+    // Staff accounts are password-only: reject OTP requests for them.
+    if (
+      existing &&
+      existing.roles.some((r) => PASSWORD_ONLY_ROLES.includes(r.role.slug))
+    ) {
+      throw new UnauthorizedException(
+        "این شماره با کد تایید وارد نمی‌شود. لطفاً از رمز عبور استفاده کنید."
+      );
+    }
+
+    // Delegated flow: the central sms-gateway generates & delivers the code.
+    if (this.otpGateway.enabled) {
+      try {
+        const gw = await this.otpGateway.request(dto.phone, purpose);
+        await this.prisma.gatewayOtpRequest.create({
+          data: {
+            requestId: gw.requestId,
+            phone: dto.phone,
+            purpose,
+          },
+        });
+        return {
+          success: true,
+          message: "کد تایید ارسال شد.",
+          needsRegister,
+          requestId: gw.requestId,
+          expiresIn: gw.expiresIn,
+          resendAfter: gw.resendAfter,
+        };
+      } catch (err) {
+        // Gateway misconfigured/unreachable: fail loudly in prod; keep dev
+        // usable by falling through to the local OTP flow.
+        if (this.config.get("nodeEnv") === "production") {
+          throw new Error(`سرویس پیامکی در دسترس نیست: ${(err as Error).message}`);
+        }
+        // fall through to local flow below
+      }
     }
 
     const code = await this.otp.issue(dto.phone, purpose);
@@ -67,7 +121,7 @@ export class AuthService {
     if (existing) throw new ConflictException("این شماره قبلاً ثبت شده است.");
 
     if (dto.otp) {
-      const ok = await this.otp.consume(dto.phone, dto.otp, "register");
+      const ok = await this.verifyOtp(dto.phone, dto.otp, "register");
       if (!ok) throw new UnauthorizedException("کد تایید نامعتبر یا منقضی است.");
     } else if (!dto.password) {
       throw new BadRequestException("رمز عبور یا کد تایید الزامی است.");
@@ -96,16 +150,25 @@ export class AuthService {
 
   // ── Login (password OR OTP) ────────────────────────────────────────
   async login(dto: LoginBody) {
-    const user = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+    const user = await this.prisma.user.findUnique({
+      where: { phone: dto.phone },
+      include: { roles: { include: { role: true } } },
+    });
     if (!user) throw new UnauthorizedException("شماره موبایل یا رمز عبور اشتباه است.");
     if (user.status === "suspended") throw new UnauthorizedException("حساب غیرفعال است.");
+
+    const isStaff = user.roles.some((r) => PASSWORD_ONLY_ROLES.includes(r.role.slug));
 
     if (dto.password) {
       if (!user.passwordHash || !verifyPassword(dto.password, user.passwordHash)) {
         throw new UnauthorizedException("شماره موبایل یا رمز عبور اشتباه است.");
       }
     } else if (dto.otp) {
-      const ok = await this.otp.consume(dto.phone, dto.otp, "login");
+      // Staff must never log in with an OTP — password only.
+      if (isStaff) {
+        throw new UnauthorizedException("ورود این حساب فقط با رمز عبور امکان‌پذیر است.");
+      }
+      const ok = await this.verifyOtp(dto.phone, dto.otp, "login");
       if (!ok) throw new UnauthorizedException("کد تایید نامعتبر یا منقضی است.");
     } else {
       throw new BadRequestException("رمز عبور یا کد تایید الزامی است.");
@@ -203,5 +266,40 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken, expiresIn: 900 };
+  }
+
+  // ── OTP verification (gateway first, local fallback) ───────────────
+  /**
+   * Verify a customer-submitted code. When the sms-gateway is enabled the
+   * check happens there (matched against the newest unconsumed request id for
+   * this phone+purpose); otherwise the built-in hashed-code table is used.
+   */
+  private async verifyOtp(phone: string, code: string, purpose: string): Promise<boolean> {
+    if (this.otpGateway.enabled) {
+      const pending = await this.prisma.gatewayOtpRequest.findFirst({
+        where: { phone, purpose, verified: false },
+        orderBy: { createdAt: "desc" },
+      });
+      if (pending) {
+        try {
+          const ok = await this.otpGateway.verify(phone, code, pending.requestId);
+          if (ok) {
+            await this.prisma.gatewayOtpRequest.update({
+              where: { id: pending.id },
+              data: { verified: true },
+            });
+          }
+          return ok;
+        } catch (err) {
+          // Gateway down at verify time — fail closed in prod, open in dev.
+          if (this.config.get("nodeEnv") === "production") return false;
+          this.logger.warn(`OTP gateway verify failed: ${(err as Error).message}`);
+        }
+      } else {
+        // No gateway request in flight: fall back to local check so a code
+        // issued before the gateway was configured still works.
+      }
+    }
+    return this.otp.consume(phone, code, purpose);
   }
 }

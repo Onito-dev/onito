@@ -23,6 +23,12 @@ export const configuration = () => {
   smsApiToken: process.env.SMS_API_TOKEN || "",
   smsPatternCode: process.env.SMS_PATTERN_CODE || "",
   smsFromNumber: process.env.SMS_FROM_NUMBER || "+983000505",
+  // Central OTP & SMS gateway (external project "sms-gateway") — when all
+  // three are set, OTP request/verify is delegated to it instead of the
+  // built-in local OTP flow. See apps/backend/src/auth/otp-gateway.service.ts.
+  otpGatewayUrl: process.env.OTP_GATEWAY_URL || "",
+  otpGatewayApiKey: process.env.OTP_GATEWAY_API_KEY || "",
+  otpGatewayApiSecret: process.env.OTP_GATEWAY_API_SECRET || "",
   };
 };
 

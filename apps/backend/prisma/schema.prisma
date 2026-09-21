@@ -109,6 +109,20 @@ model Otp {
   @@map("otps")
 }
 
+/// Tracks OTP requests delegated to the external sms-gateway. The code never
+/// touches this backend — only the gateway's request id does.
+model GatewayOtpRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  requestId  String    @unique @map("request_id") // gateway's request_id (uuid)
+  phone      String
+  purpose    String    @default("login") // login | register
+  verified   Boolean   @default(false)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([phone, purpose])
+  @@map("gateway_otp_requests")
+}
+
 // ═════════════════════════════════════════════════════════════════════════
 // 2. CUSTOMERS (CRM)
 // ═════════════════════════════════════════════════════════════════════════

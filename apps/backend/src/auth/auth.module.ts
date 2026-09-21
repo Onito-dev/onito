@@ -6,6 +6,7 @@ import { AuthController } from "./auth.controller";
 import { MeController } from "./me.controller";
 import { AuthService } from "./auth.service";
 import { OtpService } from "./otp.service";
+import { OtpGatewayService } from "./otp-gateway.service";
 import { RbacService } from "./rbac.service";
 
 @Global()
@@ -23,7 +24,7 @@ import { RbacService } from "./rbac.service";
     }),
   ],
   controllers: [AuthController, MeController],
-  providers: [AuthService, OtpService, RbacService],
+  providers: [AuthService, OtpService, OtpGatewayService, RbacService],
   exports: [RbacService],
 })
 export class AuthModule {}
