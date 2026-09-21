@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle } from "lucide-react";
 import type { Product } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
@@ -13,7 +15,7 @@ import {
   PRODUCT_STATUS,
   PRODUCT_TYPE,
 } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, Field, inputCls, primaryBtn, ghostBtn } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, ghostBtn } from "@/components/ui";
 import AddonsManager from "@/components/AddonsManager";
 import GameSalesExportModal from "@/components/GameSalesExportModal";
 
@@ -35,6 +37,7 @@ const PAGE_SIZE = 10;
 
 export default function ProductsPage() {
   const { api } = useAuth();
+  const router = useRouter();
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -105,23 +108,6 @@ export default function ProductsPage() {
   // ── Sales & Customers PDF Export Modal ──
   const [exportFor, setExportFor] = useState<ProductRow | null>(null);
 
-  // ── Create / edit product form ──
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<ProductRow | null>(null);
-  const [form, setForm] = useState({
-    titleFa: "",
-    titleEn: "",
-    slug: "",
-    priceToman: "",
-    originalPriceToman: "",
-    status: "draft",
-    productType: "regular",
-    publisherId: "",
-  });
-  const [publishers, setPublishers] = useState<{ id: string; nameFa: string }[]>([]);
-  const [formBusy, setFormBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
   // ── Delete product state ──
   const [deleteTarget, setDeleteTarget] = useState<ProductRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -142,83 +128,6 @@ export default function ProductsPage() {
     }
   };
 
-  const openCreate = useCallback(() => {
-    setEditing(null);
-    setForm({
-      titleFa: "",
-      titleEn: "",
-      slug: "",
-      priceToman: "",
-      originalPriceToman: "",
-      status: "draft",
-      productType: "regular",
-      publisherId: publishers[0]?.id ?? "",
-    });
-    setFormError(null);
-    setFormOpen(true);
-  }, [publishers]);
-
-  useEffect(() => {
-    if (!publishers.length) {
-      api.publishers
-        .list({ pageSize: 100 })
-        .then((res) => {
-          const pag = res as unknown as { data?: { id: string; nameFa: string }[] };
-          setPublishers(pag.data ?? []);
-        })
-        .catch(() => undefined);
-    }
-  }, [api, publishers.length]);
-
-  const openEdit = useCallback((row: ProductRow) => {
-    setEditing(row);
-    setForm({
-      titleFa: row.titleFa ?? "",
-      titleEn: row.titleEn ?? "",
-      slug: row.slug ?? "",
-      priceToman: row.priceToman !== undefined && row.priceToman !== null ? String(row.priceToman) : "",
-      originalPriceToman: row.originalPriceToman !== undefined && row.originalPriceToman !== null ? String(row.originalPriceToman) : "",
-      status: row.status ?? "draft",
-      productType: row.productType ?? "regular",
-      publisherId: row.publisher?.id ?? row.publisherId ?? "",
-    });
-    setFormError(null);
-    setFormOpen(true);
-  }, []);
-
-  const submitForm = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!form.titleFa.trim()) return;
-      setFormBusy(true);
-      setFormError(null);
-      const body: Record<string, unknown> = {
-        titleFa: form.titleFa.trim(),
-        titleEn: form.titleEn.trim() || undefined,
-        slug: form.slug.trim() || undefined,
-        priceToman: form.priceToman ? Number(form.priceToman) : 0,
-        originalPriceToman: form.originalPriceToman ? Number(form.originalPriceToman) : undefined,
-        status: form.status,
-        productType: form.productType,
-        publisherId: form.publisherId,
-      };
-      try {
-        if (editing) {
-          await api.products.update(editing.id, body);
-        } else {
-          await api.products.create(body);
-        }
-        setFormOpen(false);
-        fetchPage(page);
-      } catch (err) {
-        setFormError(err instanceof Error ? err.message : "خطا در ذخیرهٔ محصول");
-      } finally {
-        setFormBusy(false);
-      }
-    },
-    [api, editing, form, fetchPage, page]
-  );
-
   return (
     <div className="mx-auto max-w-6xl">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -228,10 +137,13 @@ export default function ProductsPage() {
             مدیریت کاتالوگ محصولات فروشگاه
           </p>
         </div>
-        <button type="button" onClick={openCreate} className={primaryBtn}>
+        <Link
+          href="/products/new"
+          className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700"
+        >
           <Plus className="me-1 h-4 w-4" />
           محصول جدید
-        </button>
+        </Link>
       </header>
 
       {/* Toolbar */}
@@ -338,7 +250,7 @@ export default function ProductsPage() {
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => openEdit(row)}
+                          onClick={() => router.push(`/products/${row.id}/edit`)}
                           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -410,74 +322,6 @@ export default function ProductsPage() {
         {addonsFor ? (
           <AddonsManager api={api} productId={addonsFor.id} productTitle={addonsFor.titleFa} />
         ) : null}
-      </Modal>
-
-      {/* Create / edit modal */}
-      <Modal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        title={editing ? `ویرایش «${editing.titleFa}»` : "محصول جدید"}
-        wide
-      >
-        <form onSubmit={submitForm} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="عنوان فارسی *">
-              <input className={inputCls} value={form.titleFa} onChange={(e) => setForm({ ...form, titleFa: e.target.value })} required />
-            </Field>
-            <Field label="عنوان انگلیسی">
-              <input dir="ltr" className={inputCls} value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} />
-            </Field>
-            <Field label="اسلاگ (شناسهٔ URL)">
-              <input dir="ltr" className={inputCls} value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="my-board-game" />
-            </Field>
-            <Field label={editing ? "تغییر ناشر" : "ناشر *"}>
-              <select
-                className={inputCls}
-                value={form.publisherId}
-                onChange={(e) => setForm({ ...form, publisherId: e.target.value })}
-                required={!editing}
-              >
-                {editing && !form.publisherId ? <option value="">انتخاب ناشر…</option> : null}
-                {!editing ? <option value="">انتخاب ناشر…</option> : null}
-                {publishers.map((p) => (
-                  <option key={p.id} value={p.id}>{p.nameFa}</option>
-                ))}
-              </select>
-              {editing ? (
-                <p className="mt-1 text-[11px] leading-4 text-slate-400">
-                  با تغییر ناشر، محصول به‌طور کامل به ناشر جدید منتقل می‌شود.
-                </p>
-              ) : null}
-            </Field>
-            <Field label="قیمت (تومان)">
-              <input type="number" min={0} className={inputCls} value={form.priceToman} onChange={(e) => setForm({ ...form, priceToman: e.target.value })} />
-            </Field>
-            <Field label="قیمت قبل از تخفیف (تومان)">
-              <input type="number" min={0} className={inputCls} value={form.originalPriceToman} onChange={(e) => setForm({ ...form, originalPriceToman: e.target.value })} />
-            </Field>
-            <Field label="نوع محصول">
-              <select className={inputCls} value={form.productType} onChange={(e) => setForm({ ...form, productType: e.target.value })}>
-                {TYPE_OPTIONS.filter(Boolean).map((opt) => (
-                  <option key={opt} value={opt}>{statusMeta(PRODUCT_TYPE, opt).label}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="وضعیت">
-              <select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {STATUS_OPTIONS.filter(Boolean).map((opt) => (
-                  <option key={opt} value={opt}>{statusMeta(PRODUCT_STATUS, opt).label}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          {formError ? <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{formError}</p> : null}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setFormOpen(false)} className={ghostBtn}>انصراف</button>
-            <button type="submit" disabled={formBusy} className={primaryBtn}>
-              {formBusy ? "در حال ذخیره…" : editing ? "ذخیرهٔ تغییرات" : "ایجاد محصول"}
-            </button>
-          </div>
-        </form>
       </Modal>
 
       {/* Delete Confirmation Modal */}

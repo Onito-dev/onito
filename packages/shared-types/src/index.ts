@@ -398,9 +398,11 @@ export const productSchema = z.object({
   descriptionFa: z.string().optional(),
   featuresFa: z.array(z.string()),
   contentsListFa: z.array(z.string()),
-  coverUrl: z.string().url().optional(),
-  galleryUrls: z.array(z.string().url()),
-  videoUrl: z.string().url().optional(),
+  // URL-ish but not validated as strict URLs — admin forms may paste
+  // relative paths (/uploads/x.jpg) or images without a scheme.
+  coverUrl: z.string().optional(),
+  galleryUrls: z.array(z.string()),
+  videoUrl: z.string().optional(),
   installmentSupported: z.boolean(),
   targetQuotaCount: z.number().int().optional(),
   minAdvanceDepositPercent: z.number().int().optional(),
