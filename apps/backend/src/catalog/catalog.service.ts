@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
- * Public storefront catalog — returns the store's rich shapes (BoardGame,
- * Vendor, KickstarterCampaign) stored verbatim in each record's `payload`
- * column, merged over the normalized columns. No auth: this is the public
- * storefront.
+ * Public storefront catalog — merges each record's storefront `payload`
+ * (when present) over the normalized columns. Records created from the
+ * admin/publisher panels render purely from the normalized columns; the
+ * storefront's shape normalizer fills in the rest. No auth: this is the
+ * public storefront (sensitive payload keys are stripped).
  */
 @Injectable()
 export class CatalogService {
@@ -19,16 +19,36 @@ export class CatalogService {
     ) as Record<string, unknown>;
   }
 
+  /** Keys that must never reach the public catalog (panel credentials etc.). */
+  private static readonly SENSITIVE_PAYLOAD_KEYS = [
+    "credentials",
+    "plainPassword",
+    "panelPassword",
+  ];
+
+  /** Payload copy safe for public exposure — strips credentials/secrets. */
+  private publicPayload(payload: unknown): Record<string, unknown> {
+    if (!payload || typeof payload !== "object") return {};
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+      if (CatalogService.SENSITIVE_PAYLOAD_KEYS.includes(key)) continue;
+      out[key] = value;
+    }
+    return out;
+  }
+
   async listProducts() {
     const rows = await this.prisma.product.findMany({
-      // Only storefront records carry a payload; demo/admin records (payload
-      // null) are not part of the public catalog.
-      where: { status: "active", payload: { not: Prisma.DbNull } },
+      // Every active product is part of the public catalog. Records created
+      // from the admin/publisher panels have no storefront payload — they
+      // render from the normalized columns (the storefront's shape
+      // normalizer fills in the rest).
+      where: { status: "active" },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
       const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...(payload as Record<string, unknown> | null) };
+      return { ...rest, ...this.publicPayload(payload) };
     });
   }
 
@@ -38,21 +58,23 @@ export class CatalogService {
     const row =
       (await this.prisma.product.findUnique({ where: { slug: slugOrId } })) ??
       (await this.prisma.product.findUnique({ where: { id: slugOrId } }));
-    if (!row || row.status !== "active" || !row.payload) {
+    if (!row || row.status !== "active") {
       throw new NotFoundException("بازی مورد نظر یافت نشد.");
     }
     const { payload, ...rest } = this.safe(row);
-    return { ...rest, ...(payload as Record<string, unknown> | null) };
+    return { ...rest, ...this.publicPayload(payload) };
   }
 
   async listPublishers() {
     const rows = await this.prisma.publisher.findMany({
-      where: { status: "active", payload: { not: Prisma.DbNull } },
+      // Same as products: panel-created publishers (no payload) belong in
+      // the public list too.
+      where: { status: "active" },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
       const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...(payload as Record<string, unknown> | null) };
+      return { ...rest, ...this.publicPayload(payload) };
     });
   }
 
@@ -60,21 +82,20 @@ export class CatalogService {
     const row =
       (await this.prisma.publisher.findUnique({ where: { slug: slugOrId } })) ??
       (await this.prisma.publisher.findUnique({ where: { id: slugOrId } }));
-    if (!row || row.status !== "active" || !row.payload) {
+    if (!row || row.status !== "active") {
       throw new NotFoundException("ناشر یافت نشد.");
     }
     const { payload, ...rest } = this.safe(row);
-    return { ...rest, ...(payload as Record<string, unknown> | null) };
+    return { ...rest, ...this.publicPayload(payload) };
   }
 
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
-      where: { payload: { not: Prisma.DbNull } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
       const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...(payload as Record<string, unknown> | null) };
+      return { ...rest, ...this.publicPayload(payload) };
     });
   }
 
@@ -82,8 +103,8 @@ export class CatalogService {
     const row =
       (await this.prisma.campaign.findUnique({ where: { slug: slugOrId } })) ??
       (await this.prisma.campaign.findUnique({ where: { id: slugOrId } }));
-    if (!row || !row.payload) throw new NotFoundException("کمپین یافت نشد.");
+    if (!row) throw new NotFoundException("کمپین یافت نشد.");
     const { payload, ...rest } = this.safe(row);
-    return { ...rest, ...(payload as Record<string, unknown> | null) };
+    return { ...rest, ...this.publicPayload(payload) };
   }
 }
