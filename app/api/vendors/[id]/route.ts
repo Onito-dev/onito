@@ -1,18 +1,21 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
+import {
+  normalizeVendor,
+  normalizeGame,
+  normalizeCampaign,
+  type RawRecord,
+} from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-type StoreVendor = { id: string; slug: string; nameFa: string };
-type StoreGame = { id: string; vendorId?: string; slug: string };
-type StoreCampaign = { id: string; vendorId?: string; slug: string };
-
 /**
  * GET /api/vendors/:id — publisher detail (payload) plus its games and
  * campaigns, all from the backend catalog. The route param is the publisher's
- * slug (the store navigates with `slug || id`).
+ * slug (the store navigates with `slug || id`). Everything is normalized
+ * defensively so missing payload fields can't break the detail page.
  */
 export async function GET(_request: Request, { params }: RouteContext) {
   const { id } = await params;
@@ -20,23 +23,28 @@ export async function GET(_request: Request, { params }: RouteContext) {
   try {
     const result = (await backendFetch(`/api/v1/catalog/publishers/${id}`)) as {
       success: boolean;
-      data?: StoreVendor;
+      data?: RawRecord;
     };
-    const vendor = result.data;
-    if (!vendor) {
+    const raw = result.data;
+    if (!raw) {
       return NextResponse.json(
         { success: false, message: 'فروشنده / ناشر یافت نشد.' },
         { status: 404 },
       );
     }
+    const vendor = normalizeVendor(raw);
 
     const [gamesRes, campaignsRes] = await Promise.all([
-      backendFetch('/api/v1/catalog/products') as Promise<{ data?: StoreGame[] }>,
-      backendFetch('/api/v1/catalog/campaigns') as Promise<{ data?: StoreCampaign[] }>,
+      backendFetch('/api/v1/catalog/products') as Promise<{ data?: RawRecord[] }>,
+      backendFetch('/api/v1/catalog/campaigns') as Promise<{ data?: RawRecord[] }>,
     ]);
 
-    const games = (gamesRes.data ?? []).filter((g) => g.vendorId === vendor.id);
-    const campaigns = (campaignsRes.data ?? []).filter((c) => c.vendorId === vendor.id);
+    const games = (gamesRes.data ?? [])
+      .map(normalizeGame)
+      .filter((g) => g.vendorId === vendor.id);
+    const campaigns = (campaignsRes.data ?? [])
+      .map(normalizeCampaign)
+      .filter((c) => c.vendorId === vendor.id);
 
     return NextResponse.json({
       success: true,

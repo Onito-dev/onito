@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
+import { normalizeCampaign, type RawRecord } from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
-type StoreCampaign = { id: string; slug: string; titleFa: string };
-
 /**
  * GET /api/campaigns/:slug — campaign detail. The backend payload already
- * embeds the linked game and vendor, so this is a straight passthrough.
+ * embeds the linked game and vendor; the whole record is normalized
+ * defensively (including the nested game/vendor) before returning.
  */
 export async function GET(_request: Request, { params }: RouteContext) {
   const { slug } = await params;
@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
   try {
     const result = (await backendFetch(`/api/v1/catalog/campaigns/${slug}`)) as {
       success: boolean;
-      data?: StoreCampaign;
+      data?: RawRecord;
     };
     if (!result.data) {
       return NextResponse.json(
@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
         { status: 404 },
       );
     }
-    return NextResponse.json({ success: true, data: result.data });
+    return NextResponse.json({ success: true, data: normalizeCampaign(result.data) });
   } catch (err: unknown) {
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(

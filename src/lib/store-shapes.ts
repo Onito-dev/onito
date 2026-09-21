@@ -1,0 +1,159 @@
+/**
+ * Defensive shape normalizers for the storefront's catalog data.
+ *
+ * The backend catalog merges each record's `payload` column over the
+ * normalized columns, but records imported from WooCommerce (order-history
+ * only) have no storefront payload at all — `images`, `vendorId`, numeric
+ * specs etc. are missing. The UI (GameCard, GameDetailView, …) assumes the
+ * full `BoardGame` shape, so a single malformed row used to crash the whole
+ * page ("Cannot read properties of undefined (reading 'cover')").
+ *
+ * Every list/detail proxy route funnels its backend response through here so
+ * the components always receive complete, type-safe objects.
+ */
+
+const STR_EMPTY = "";
+const NUM_0 = 0;
+
+function asString(value: unknown, fallback = STR_EMPTY): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNumber(value: unknown, fallback = NUM_0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return fallback;
+}
+
+function asBool(value: unknown, fallback = false): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is string => typeof v === "string");
+}
+
+/** Coerce the nested images object; derive cover/gallery from flat columns. */
+function normalizeImages(raw: unknown, coverUrl?: unknown, galleryUrls?: unknown) {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const fallbackCover =
+    asString(coverUrl) || asString(obj.cover) || "/placeholder-game.svg";
+  const gallery = asStringArray(obj.gallery ?? galleryUrls);
+  return {
+    cover: fallbackCover,
+    box3D: asString(obj.box3D) || undefined,
+    gallery: gallery.length > 0 ? gallery : [fallbackCover],
+    components: asStringArray(obj.components),
+  };
+}
+
+export type RawRecord = Record<string, unknown>;
+
+/** Coerce any backend product row (imported or full storefront payload). */
+export function normalizeGame(raw: RawRecord): RawRecord {
+  const images = normalizeImages(
+    raw.images,
+    raw.coverUrl,
+    raw.galleryUrls,
+  );
+
+  // Imported rows keep the publisher in `publisherId`; storefront payloads
+  // use `vendorId`. Fall back across both so vendor lookups still work.
+  const vendorId =
+    asString(raw.vendorId) || asString(raw.publisherId) || undefined;
+
+  return {
+    ...raw,
+    id: asString(raw.id),
+    slug: asString(raw.slug),
+    titleFa: asString(raw.titleFa, "بدون عنوان"),
+    titleEn: asString(raw.titleEn) || asString(raw.titleFa, "بدون عنوان"),
+    priceToman: asNumber(raw.priceToman),
+    originalPriceToman:
+      raw.originalPriceToman == null ? undefined : asNumber(raw.originalPriceToman),
+    inStock: raw.inStock !== undefined ? asBool(raw.inStock) : asString(raw.productType) !== "out_of_stock",
+    stockCount: asNumber(raw.stockCount),
+    minPlayers: asNumber(raw.minPlayers, 1),
+    maxPlayers: asNumber(raw.maxPlayers, 1),
+    bestPlayerCount: asString(raw.bestPlayerCount, "-"),
+    recommendedPlayerCount: asString(raw.recommendedPlayerCount, "-"),
+    minPlaytime: asNumber(raw.minPlaytime ?? raw.minPlaytimeMin),
+    maxPlaytime: asNumber(raw.maxPlaytime ?? raw.maxPlaytimeMin),
+    minAge: asNumber(raw.minAge, 1),
+    complexityWeight: asNumber(raw.complexityWeight, 1),
+    sleeves: Array.isArray(raw.sleeves) ? raw.sleeves : [],
+    editions: Array.isArray(raw.editions) ? raw.editions : [],
+    mechanisms: asStringArray(raw.mechanisms),
+    categories: asStringArray(raw.categories),
+    descriptionFa: asString(raw.descriptionFa) || asString(raw.shortDescriptionFa),
+    shortDescriptionFa: asString(raw.shortDescriptionFa),
+    featuresFa: asStringArray(raw.featuresFa),
+    contentsListFa: asStringArray(raw.contentsListFa),
+    images,
+    vendorId: vendorId ?? "",
+    rating: asNumber(raw.rating),
+    reviewsCount: asNumber(raw.reviewsCount),
+    tags: asStringArray(raw.tags),
+  };
+}
+
+/** Coerce any backend publisher row into the store's Vendor shape. */
+export function normalizeVendor(raw: RawRecord): RawRecord {
+  const logo = asString(raw.logo) || asString(raw.coverUrl) || "/placeholder-publisher.svg";
+  const banner = asString(raw.banner) || logo;
+
+  return {
+    ...raw,
+    id: asString(raw.id),
+    slug: asString(raw.slug),
+    nameFa: asString(raw.nameFa, "ناشر"),
+    nameEn: asString(raw.nameEn) || asString(raw.nameFa, "ناشر"),
+    logo,
+    banner,
+    descriptionFa: asString(raw.descriptionFa),
+    verified: asBool(raw.verified),
+    rating: asNumber(raw.rating),
+    gamesCount: asNumber(raw.gamesCount),
+    campaignsCount: asNumber(raw.campaignsCount),
+    city: asString(raw.city, "-"),
+    foundedYear: asNumber(raw.foundedYear),
+    bankCardInfo: {
+      bankName: asString((raw.bankCardInfo as RawRecord | undefined)?.bankName),
+      cardNumber: asString((raw.bankCardInfo as RawRecord | undefined)?.cardNumber),
+      shebaNumber: asString((raw.bankCardInfo as RawRecord | undefined)?.shebaNumber),
+      accountHolderName: asString(
+        (raw.bankCardInfo as RawRecord | undefined)?.accountHolderName,
+      ),
+    },
+  };
+}
+
+/** Coerce any backend campaign row into the store's campaign shape. */
+export function normalizeCampaign(raw: RawRecord): RawRecord {
+  return {
+    ...raw,
+    id: asString(raw.id),
+    slug: asString(raw.slug),
+    titleFa: asString(raw.titleFa, "کمپین بدون عنوان"),
+    titleEn: asString(raw.titleEn) || asString(raw.titleFa, "کمپین بدون عنوان"),
+    goalToman: asNumber(raw.goalToman),
+    raisedToman: asNumber(raw.raisedToman),
+    backersCount: asNumber(raw.backersCount),
+    tiers: Array.isArray(raw.tiers) ? raw.tiers : [],
+    stretchGoals: Array.isArray(raw.stretchGoals) ? raw.stretchGoals : [],
+    updates: Array.isArray(raw.updates) ? raw.updates : [],
+    faqs: Array.isArray(raw.faqs) ? raw.faqs : [],
+    prototypeImages: asStringArray(raw.prototypeImages),
+    // Nested game/vendor, when the payload embeds them, get the same defense.
+    ...(raw.game && typeof raw.game === "object"
+      ? { game: normalizeGame(raw.game as RawRecord) }
+      : {}),
+    ...(raw.vendor && typeof raw.vendor === "object"
+      ? { vendor: normalizeVendor(raw.vendor as RawRecord) }
+      : {}),
+  };
+}

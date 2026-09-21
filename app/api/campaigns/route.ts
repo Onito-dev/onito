@@ -1,21 +1,21 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
+import { normalizeCampaign, type RawRecord } from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
-
-type StoreCampaign = { id: string; slug: string; titleFa: string };
 
 /**
  * GET /api/campaigns — kickstarter campaigns from the backend's public
  * catalog (payload carries tiers, stretch goals, embedded game + vendor).
+ * Rows are normalized defensively before hitting the UI.
  */
 export async function GET() {
   try {
     const result = (await backendFetch('/api/v1/catalog/campaigns')) as {
       success: boolean;
-      data?: StoreCampaign[];
+      data?: RawRecord[];
     };
-    const data = result.data ?? [];
+    const data = (result.data ?? []).map(normalizeCampaign);
     return NextResponse.json({ success: true, count: data.length, data });
   } catch (err: unknown) {
     const status = (err as { status?: number }).status ?? 500;

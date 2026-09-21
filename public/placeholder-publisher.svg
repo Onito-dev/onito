@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#g)"/>
+  <g fill="#ddd6fe" opacity="0.9" transform="translate(160,105)">
+    <rect x="0" y="0" width="80" height="90" rx="10" opacity="0.25"/>
+    <path d="M25 25 h30 M25 40 h30 M25 55 h18" stroke="#ddd6fe" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="200" y="235" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#e9d5ff">ناشر</text>
+</svg>

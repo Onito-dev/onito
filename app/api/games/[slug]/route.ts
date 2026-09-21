@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
+import { normalizeGame, normalizeCampaign, type RawRecord } from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
-type StoreGame = { id: string; campaignId?: string };
-type StoreCampaign = { id: string; slug: string };
-
 /**
  * GET /api/games/:slug — game detail from the backend catalog, enriched with
  * its linked kickstarter campaign (like the old in-memory store did).
+ * Normalized defensively before returning.
  */
 export async function GET(_request: Request, { params }: RouteContext) {
   const { slug } = await params;
@@ -18,23 +17,25 @@ export async function GET(_request: Request, { params }: RouteContext) {
   try {
     const result = (await backendFetch(`/api/v1/catalog/products/${slug}`)) as {
       success: boolean;
-      data?: StoreGame;
+      data?: RawRecord;
     };
-    const game = result.data;
-    if (!game) {
+    const raw = result.data;
+    if (!raw) {
       return NextResponse.json(
         { success: false, message: 'بازی مورد نظر یافت نشد.' },
         { status: 404 },
       );
     }
+    const game = normalizeGame(raw);
 
-    let campaign: StoreCampaign | undefined;
+    let campaign: RawRecord | undefined;
     if (game.campaignId) {
       const campRes = (await backendFetch('/api/v1/catalog/campaigns')) as {
         success: boolean;
-        data?: StoreCampaign[];
+        data?: RawRecord[];
       };
-      campaign = (campRes.data ?? []).find((c) => c.id === game.campaignId);
+      const found = (campRes.data ?? []).find((c) => c.id === game.campaignId);
+      if (found) campaign = normalizeCampaign(found);
     }
 
     return NextResponse.json({
