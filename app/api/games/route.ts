@@ -37,7 +37,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, count: games.length, data: games });
+    return NextResponse.json(
+      { success: true, count: games.length, data: games },
+      // Catalog changes the moment a product is archived/created in the panel
+      // — never let CDN or browser cache a stale list.
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err: unknown) {
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(

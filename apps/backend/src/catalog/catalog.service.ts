@@ -44,7 +44,9 @@ export class CatalogService {
       // render from the normalized columns (the storefront's shape
       // normalizer fills in the rest).
       where: { status: "active" },
-      orderBy: { createdAt: "asc" },
+      // Newest first — the storefront's homepage picks the top N games, so
+      // latest additions must lead the list.
+      orderBy: { createdAt: "desc" },
     });
     return rows.map((r) => {
       const { payload, ...rest } = this.safe(r);

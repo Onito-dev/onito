@@ -16,7 +16,10 @@ export async function GET() {
       data?: RawRecord[];
     };
     const data = (result.data ?? []).map(normalizeCampaign);
-    return NextResponse.json({ success: true, count: data.length, data });
+    return NextResponse.json(
+      { success: true, count: data.length, data },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err: unknown) {
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(

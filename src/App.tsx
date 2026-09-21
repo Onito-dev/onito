@@ -749,6 +749,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
   const heroCampaign = campaigns[0] || null;
 
+  // Homepage showcase: the first in-stock games of the (already sorted)
+  // catalog list — keeps the "موجود در انبار" promise honest and puts
+  // freshly added products up front.
+  const homeShowcaseGames = useMemo(
+    () => filteredGames.filter((g) => g.inStock).slice(0, 4),
+    [filteredGames]
+  );
+
   return (
     <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-[var(--cs-text)] font-sans selection:bg-purple-600 selection:text-white flex flex-col justify-between">
 
@@ -1295,9 +1303,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 )}
               </div>
 
-              {games.length > 0 ? (
+              {homeShowcaseGames.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
-                  {games.slice(0, 4).map((game) => (
+                  {homeShowcaseGames.map((game) => (
                     <GameCard
                       key={game.id}
                       game={game}
