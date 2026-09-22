@@ -35,6 +35,8 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
         <img
           src={campaign.heroBanner}
           alt={campaign.titleFa}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />

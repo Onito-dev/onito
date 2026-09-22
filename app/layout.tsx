@@ -37,8 +37,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* Vazirmatn only, as ONE variable font (100..900) — the old URL pulled
+            15 static font files across 3 families (Sahel/Samim are never
+            referenced) which dominated mobile load time. */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100;200;300;400;500;600;700;800;900&family=Sahel:wght@300;400;700;900&family=Samim:wght@400;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap"
           rel="stylesheet"
         />
       </head>

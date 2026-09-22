@@ -3,25 +3,40 @@
  * handlers.  Kept deliberately thin so each route handler can tweak the
  * request / response shape when the backend contract diverges from the
  * store's expectations.
+ *
+ * Catalog reads (`path` listed in CATALOG_CACHE_PATHS) are cached in-process
+ * with SWR semantics (stale-while-revalidate): the first mobile user pays the
+ * backend round-trip, everyone else gets the cached payload instantly while a
+ * background refresh keeps it fresh. Mutable, user-scoped paths are never
+ * cached.
  */
 
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:4200";
 
-export class BackendError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly body?: unknown,
-  ) {
-    super(message);
-    this.name = "BackendError";
-  }
+/** Public catalog endpoints that are safe to cache server-side. */
+const CATALOG_CACHE_PATHS = new Set([
+  "/api/v1/catalog/products",
+  "/api/v1/catalog/publishers",
+  "/api/v1/catalog/campaigns",
+  "/api/v1/shipping/methods/public",
+]);
+
+/** Cache TTL: while an entry is younger than this it is served as-is. */
+const CATALOG_CACHE_MS = 30_000;
+/** After TTL the stale entry is still served, but refreshed in the background. */
+const CATALOG_STALE_MS = 120_000;
+
+interface CacheEntry {
+  value: unknown;
+  fetchedAt: number;
+  /** In-flight revalidation promise, so concurrent misses share one refresh. */
+  refreshing?: Promise<unknown>;
 }
 
-export async function backendFetch<T = unknown>(
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
+/** Module-level on purpose: one cache per server process. */
+const catalogCache = new Map<string, CacheEntry>();
+
+async function fetchUncached<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${BACKEND_URL}${path}`;
   const res = await fetch(url, {
     ...init,
@@ -41,6 +56,87 @@ export async function backendFetch<T = unknown>(
   }
 
   return (body as T) ?? (undefined as T);
+}
+
+export class BackendError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly body?: unknown,
+  ) {
+    super(message);
+    this.name = "BackendError";
+  }
+}
+
+export async function backendFetch<T = unknown>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  // Only cache clean GETs of public catalog endpoints — anything carrying a
+  // request body, auth header, or a non-cacheable path goes straight through.
+  const isGet = !init?.method || init.method.toUpperCase() === "GET";
+  const hasBody = init?.body != null;
+  const hasAuth =
+    init?.headers != null &&
+    Object.keys(init.headers as Record<string, unknown>).some(
+      (k) => k.toLowerCase() === "authorization",
+    );
+  if (
+    !isGet ||
+    hasBody ||
+    hasAuth ||
+    !CATALOG_CACHE_PATHS.has(path)
+  ) {
+    return fetchUncached<T>(path, init);
+  }
+
+  const now = Date.now();
+  const cached = catalogCache.get(path);
+
+  // Fresh (or stale-but-young) entry: serve immediately, refresh in background
+  // once the hard TTL has passed.
+  if (cached) {
+    const age = now - cached.fetchedAt;
+    if (age < CATALOG_CACHE_MS) return cached.value as T;
+    if (age < CATALOG_STALE_MS) {
+      if (!cached.refreshing) {
+        cached.refreshing = fetchUncached<T>(path)
+          .then((value) => {
+            catalogCache.set(path, { value, fetchedAt: Date.now() });
+            return value;
+          })
+          .catch(() => {
+            // Refresh failed — keep serving the stale entry.
+            cached.refreshing = undefined;
+            return cached.value;
+          })
+          .finally(() => {
+            const entry = catalogCache.get(path);
+            if (entry) entry.refreshing = undefined;
+          });
+      }
+      return cached.value as T;
+    }
+  }
+
+  // Cold or fully-expired cache: block on the backend (single in-flight fetch
+  // shared by concurrent requests via the refreshing promise).
+  const refreshing = fetchUncached<T>(path)
+    .then((value) => {
+      catalogCache.set(path, { value, fetchedAt: Date.now() });
+      return value;
+    })
+    .finally(() => {
+      const entry = catalogCache.get(path);
+      if (entry) entry.refreshing = undefined;
+    });
+  catalogCache.set(path, {
+    value: cached?.value,
+    fetchedAt: cached?.fetchedAt ?? 0,
+    refreshing,
+  });
+  return refreshing as Promise<T>;
 }
 
 /**

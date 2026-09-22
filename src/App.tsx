@@ -94,6 +94,18 @@ interface AppProps {
 
 const CART_STORAGE_KEY = 'onito-storefront-cart-v1';
 
+/**
+ * In-memory catalog cache. App Router remounts <App> on every navigation and
+ * the old code re-downloaded campaigns/games/vendors each time — the single
+ * biggest mobile slowdown. Stale data paints instantly and revalidates in the
+ * background; fully-fresh data (< 60s old) skips the network entirely.
+ */
+const CATALOG_CACHE_TTL_MS = 60_000;
+let catalogCache: {
+  at: number;
+  data: { campaigns: KickstarterCampaign[]; games: BoardGame[]; vendors: Vendor[] } | null;
+} = { at: 0, data: null };
+
 export default function App({ route = { view: 'home' } }: AppProps) {
   const router = useRouter();
 
@@ -179,10 +191,21 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [campaignFilter, setCampaignFilter] = useState<'all' | 'active' | 'ending' | 'funded'>('all');
   const [sortBy, setSortBy] = useState<'bgg' | 'priceAsc' | 'priceDesc' | 'newest'>('bgg');
 
-  // Load from API on mount
+  // Load from API on mount — catalog via the in-memory cache (instant paint on
+  // navigation), orders always fresh (user-scoped, must not be cached).
   useEffect(() => {
+    let cancelled = false;
+
     async function loadData() {
-      setIsLoading(true);
+      const cached = catalogCache.data;
+      const isFresh = !!cached && Date.now() - catalogCache.at < CATALOG_CACHE_TTL_MS;
+      if (cached) {
+        setCampaigns(cached.campaigns);
+        setGames(cached.games);
+        setVendors(cached.vendors);
+      }
+      setIsLoading(!isFresh);
+
       try {
         const [cRes, gRes, vRes, oRes] = await Promise.allSettled([
           fetch('/api/campaigns').then(r => r.json()),
@@ -192,27 +215,26 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             headers: tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {},
           }).then(r => r.json())
         ]);
+        if (cancelled) return;
 
         let hasDbError = false;
+        const next: Partial<NonNullable<typeof catalogCache.data>> = {};
 
         if (cRes.status === 'fulfilled' && cRes.value?.success) {
-          setCampaigns(cRes.value.data || []);
+          next.campaigns = cRes.value.data || [];
         } else {
-          setCampaigns([]);
           hasDbError = true;
         }
 
         if (gRes.status === 'fulfilled' && gRes.value?.success) {
-          setGames(gRes.value.data || []);
+          next.games = gRes.value.data || [];
         } else {
-          setGames([]);
           hasDbError = true;
         }
 
         if (vRes.status === 'fulfilled' && vRes.value?.success) {
-          setVendors(vRes.value.data || []);
+          next.vendors = vRes.value.data || [];
         } else {
-          setVendors([]);
           hasDbError = true;
         }
 
@@ -222,19 +244,31 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           setOrders([]);
         }
 
-        setDbError(hasDbError);
+        if (next.campaigns || next.games || next.vendors) {
+          const merged = { ...cached, ...next } as NonNullable<typeof catalogCache.data>;
+          catalogCache = { at: Date.now(), data: merged };
+          setCampaigns(merged.campaigns);
+          setGames(merged.games);
+          setVendors(merged.vendors);
+        }
+
+        // With a cached copy on screen, a failed refresh must not blank the UI.
+        setDbError(hasDbError && !catalogCache.data);
       } catch (e) {
         console.error('Error loading data from database', e);
-        setCampaigns([]);
-        setGames([]);
-        setVendors([]);
-        setOrders([]);
-        setDbError(true);
+        if (!catalogCache.data) {
+          setCampaigns([]);
+          setGames([]);
+          setVendors([]);
+          setOrders([]);
+          setDbError(true);
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
     loadData();
+    return () => { cancelled = true; };
   }, [tokens]);
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
@@ -791,7 +825,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       />
 
       {/* Main Content Area */}
-      <main className="w-full min-w-0 overflow-x-clip flex-1 pb-20 lg:pb-0">
+      <main className="w-full min-w-0 overflow-x-clip flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
 
         {/* Database Connection Error Notice */}
         {dbError && (
