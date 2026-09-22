@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
-import { normalizeGame, normalizeCampaign, type RawRecord } from '@/src/lib/store-shapes';
+import { normalizeGame, normalizeCampaign, normalizeVendor, type RawRecord } from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,20 @@ export async function GET(_request: Request, { params }: RouteContext) {
         { status: 404 },
       );
     }
-    const game = normalizeGame(raw);
+    // Resolve the publisher too, so panel-created products (which carry only
+    // a bare publisherId and no storefront payload) still render their
+    // vendor block instead of crashing on `game.vendor.nameFa`.
+    let publishers: RawRecord[] = [];
+    try {
+      const pubRes = (await backendFetch('/api/v1/catalog/publishers')) as {
+        success: boolean;
+        data?: RawRecord[];
+      };
+      publishers = (pubRes.data ?? []).map(normalizeVendor);
+    } catch {
+      publishers = [];
+    }
+    const game = normalizeGame(raw, publishers);
 
     let campaign: RawRecord | undefined;
     if (game.campaignId) {

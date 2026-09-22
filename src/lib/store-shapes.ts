@@ -53,13 +53,43 @@ function normalizeImages(raw: unknown, coverUrl?: unknown, galleryUrls?: unknown
 
 export type RawRecord = Record<string, unknown>;
 
+/** Coerce the nested boxDimensions object from flat panel-created columns. */
+function normalizeBoxDimensions(raw: RawRecord) {
+  const obj = (raw.boxDimensions && typeof raw.boxDimensions === "object"
+    ? raw.boxDimensions
+    : {}) as RawRecord;
+  return {
+    lengthMm: asNumber(obj.lengthMm ?? raw.boxLengthMm),
+    widthMm: asNumber(obj.widthMm ?? raw.boxWidthMm),
+    heightMm: asNumber(obj.heightMm ?? raw.boxHeightMm),
+    weightGrams: asNumber(obj.weightGrams ?? raw.weightGrams),
+  };
+}
+
+/**
+ * Build the embedded `vendor` object GameDetailView renders from. Prefers a
+ * payload/vendor-provided object, else resolves the product's publisher from
+ * the publishers list (panel-created rows only carry `publisherId`).
+ */
+function normalizeGameVendor(raw: RawRecord, publishers?: RawRecord[]): RawRecord | undefined {
+  const existing = raw.vendor && typeof raw.vendor === "object" ? (raw.vendor as RawRecord) : undefined;
+  if (existing) return normalizeVendor(existing);
+  const pubId = asString(raw.vendorId) || asString(raw.publisherId) || "";
+  if (!pubId || !publishers?.length) return undefined;
+  const match = publishers.find(
+    (p) => asString(p.id) === pubId || asString(p.slug) === pubId,
+  );
+  return match ? normalizeVendor(match) : undefined;
+}
+
 /** Coerce any backend product row (imported or full storefront payload). */
-export function normalizeGame(raw: RawRecord): RawRecord {
+export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawRecord {
   const images = normalizeImages(
     raw.images,
     raw.coverUrl,
     raw.galleryUrls,
   );
+  const vendor = normalizeGameVendor(raw, publishers);
 
   // Imported rows keep the publisher in `publisherId`; storefront payloads
   // use `vendorId`. Fall back across both so vendor lookups still work.
@@ -94,7 +124,9 @@ export function normalizeGame(raw: RawRecord): RawRecord {
     featuresFa: asStringArray(raw.featuresFa),
     contentsListFa: asStringArray(raw.contentsListFa),
     images,
+    boxDimensions: normalizeBoxDimensions(raw),
     vendorId: vendorId ?? "",
+    ...(vendor ? { vendor } : {}),
     rating: asNumber(raw.rating),
     reviewsCount: asNumber(raw.reviewsCount),
     tags: asStringArray(raw.tags),

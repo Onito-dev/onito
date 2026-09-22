@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
-import { normalizeGame, type RawRecord } from '@/src/lib/store-shapes';
+import { normalizeGame, normalizeVendor, type RawRecord } from '@/src/lib/store-shapes';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,11 +19,21 @@ export async function GET(request: NextRequest) {
   const search = searchParams.get('search')?.toLowerCase();
 
   try {
-    const result = (await backendFetch('/api/v1/catalog/products')) as {
-      success: boolean;
-      data?: RawRecord[];
-    };
-    let games = (result.data ?? []).map(normalizeGame);
+    // Fetch products and publishers in parallel; the publishers list lets the
+    // normalizer embed a `vendor` object for panel-created products that only
+    // carry a bare publisherId (GameDetailView renders game.vendor.nameFa).
+    const [result, pubRes] = await Promise.all([
+      backendFetch('/api/v1/catalog/products') as Promise<{
+        success: boolean;
+        data?: RawRecord[];
+      }>,
+      backendFetch('/api/v1/catalog/publishers') as Promise<{
+        success: boolean;
+        data?: RawRecord[];
+      }>,
+    ]);
+    const publishers = (pubRes.data ?? []).map(normalizeVendor);
+    let games = (result.data ?? []).map((g) => normalizeGame(g, publishers));
 
     if (category) games = games.filter((g) => (g.categories as string[])?.includes(category));
     if (mechanism) games = games.filter((g) => (g.mechanisms as string[])?.includes(mechanism));

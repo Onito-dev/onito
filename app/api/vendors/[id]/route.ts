@@ -40,7 +40,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     ]);
 
     const games = (gamesRes.data ?? [])
-      .map(normalizeGame)
+      .map((g) => normalizeGame(g))
       .filter((g) => g.vendorId === vendor.id);
     const campaigns = (campaignsRes.data ?? [])
       .map(normalizeCampaign)
