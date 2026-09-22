@@ -261,12 +261,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </span>
                       <span className="text-[10px] opacity-80">سفارشات، اقساط، کیف پول ←</span>
                     </button>
-                    <button
-                      onClick={() => { handleTabChange('admin'); setUserDropdownOpen(false); }}
-                      className="w-full text-right px-3 py-2 rounded-xl bg-[var(--cs-surface-high)] hover:bg-purple-500/10 text-xs font-semibold text-purple-600 dark:text-purple-400 border border-[var(--cs-border-subtle)] transition-colors"
-                    >
-                      🛡️ پنل ادمین و تایید فیش‌ها
-                    </button>
                   </div>
                 </div>
               )}

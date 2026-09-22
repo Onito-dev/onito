@@ -52,26 +52,15 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
             <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex flex-wrap items-center gap-2 max-w-[calc(100%-1.5rem)]">
               <span className="bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[11px] sm:text-xs font-black px-3 py-1 rounded-full shadow-md flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
-                کمپین برگزیده کیک‌استارتر
-              </span>
-              <span className="bg-[var(--cs-surface)]/90 backdrop-blur-md text-[var(--cs-text)] text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full border border-[var(--cs-border-subtle)]">
-                چاپ فاخر اختصاصی
+                پیش‌خرید ویژه
               </span>
             </div>
 
             {/* Bottom Caption on Media */}
             <div className="absolute bottom-3 right-3 left-3 sm:bottom-4 sm:right-4 sm:left-4">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="bg-purple-500/25 text-purple-300 text-[10px] font-bold px-2 py-0.5 rounded border border-purple-400/30 tracking-widest uppercase backdrop-blur-sm">
-                  FEATURED CAMPAIGN
-                </span>
-                <span className="text-xs on-media-sub font-medium">
-                  تولیدکننده: {campaign.vendor?.nameFa || 'مستفیل گیمز'}
-                </span>
-              </div>
-              <h3 className="text-base sm:text-2xl font-black on-media line-clamp-1 drop-shadow-md">
-                {campaign.titleFa}
-              </h3>
+              <span className="text-xs on-media-sub font-medium">
+                {campaign.vendor?.nameFa || 'تولیدکننده'}
+              </span>
             </div>
           </div>
 
@@ -93,12 +82,6 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
         <div className="lg:col-span-6 space-y-4 sm:space-y-5">
 
           <div>
-            <div className="flex items-center gap-2.5 mb-2">
-              <span className="bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-purple-500/20 tracking-wider">
-                ONITO CROWDFUNDING
-              </span>
-              <span className="text-[var(--cs-text-muted)] text-xs">پروژه فعال جذب سرمایه جمعی</span>
-            </div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] leading-tight tracking-tight">
               {campaign.titleFa}
             </h1>

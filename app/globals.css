@@ -62,6 +62,23 @@
   .on-media { color: rgb(255 255 255 / .96); }
   .on-media-sub { color: rgb(255 255 255 / .78); }
   p, span, strong, button, label { overflow-wrap: anywhere; }
+  /* Ambient brand glow — one fixed layer behind everything. Adds depth to
+     the flat canvas without any extra DOM or clutter. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(42rem 42rem at 88% -8%, color-mix(in oklab, var(--cap-500) 13%, transparent), transparent 62%),
+      radial-gradient(36rem 36rem at -12% 26%, color-mix(in oklab, var(--cap-400) 9%, transparent), transparent 60%);
+  }
+  [data-mode="dark"] body::before {
+    background:
+      radial-gradient(42rem 42rem at 88% -8%, color-mix(in oklab, var(--cap-500) 17%, transparent), transparent 62%),
+      radial-gradient(36rem 36rem at -12% 26%, color-mix(in oklab, var(--cap-400) 12%, transparent), transparent 60%);
+  }
   ::-webkit-scrollbar { width: 6px; height: 6px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--cap-400) 35%, transparent); border-radius: 9999px; }
@@ -159,15 +176,34 @@
   --color-rose-50:var(--cad-50);--color-rose-100:var(--cad-100);--color-rose-200:var(--cad-200);--color-rose-300:var(--cad-300);--color-rose-400:var(--cad-400);--color-rose-500:var(--cad-500);--color-rose-600:var(--cad-600);--color-rose-700:var(--cad-700);--color-rose-800:var(--cad-800);--color-rose-900:var(--cad-900);--color-rose-950:var(--cad-950);
 }
 
-/* ── Crisp White Text on Buttons & Colored Badges (Both Light & Dark) ── */
-button[class*="bg-violet-"], button[class*="bg-purple-"], button[class*="from-violet-"], button[class*="from-purple-"],
-a[class*="bg-violet-"], a[class*="bg-purple-"], a[class*="from-violet-"], a[class*="from-purple-"],
-span[class*="bg-violet-600"], span[class*="bg-purple-600"], div[class*="bg-violet-600"], div[class*="bg-purple-600"],
+/* ── Crisp White Text on Buttons & Colored Badges (Both Light & Dark) ──
+   NOTE: selectors are space-boundary anchored ([class^=…] / [class*=" …"])
+   so hover:/sm:/md: prefixed utilities (e.g. `hover:from-violet-600`)
+   do NOT match — otherwise any button that merely *hovers* purple gets
+   permanent white text (invisible on a white surface). */
+button[class^="bg-violet-"], button[class*=" bg-violet-"],
+button[class^="bg-purple-"], button[class*=" bg-purple-"],
+button[class^="from-violet-"], button[class*=" from-violet-"],
+button[class^="from-purple-"], button[class*=" from-purple-"],
+a[class^="bg-violet-"], a[class*=" bg-violet-"],
+a[class^="bg-purple-"], a[class*=" bg-purple-"],
+a[class^="from-violet-"], a[class*=" from-violet-"],
+a[class^="from-purple-"], a[class*=" from-purple-"],
+span[class^="bg-violet-600"], span[class*=" bg-violet-600"],
+span[class^="bg-purple-600"], span[class*=" bg-purple-600"],
+div[class^="bg-violet-600"], div[class*=" bg-violet-600"],
+div[class^="bg-purple-600"], div[class*=" bg-purple-600"],
 .btn-solid-purple {
   color: #ffffff !important;
 }
-button[class*="bg-violet-"] *, button[class*="bg-purple-"] *, button[class*="from-violet-"] *, button[class*="from-purple-"] *,
-a[class*="bg-violet-"] *, a[class*="bg-purple-"] *, a[class*="from-violet-"] *, a[class*="from-purple-"] * {
+button[class^="bg-violet-"] *, button[class*=" bg-violet-"] *,
+button[class^="bg-purple-"] *, button[class*=" bg-purple-"] *,
+button[class^="from-violet-"] *, button[class*=" from-violet-"] *,
+button[class^="from-purple-"] *, button[class*=" from-purple-"] *,
+a[class^="bg-violet-"] *, a[class*=" bg-violet-"] *,
+a[class^="bg-purple-"] *, a[class*=" bg-purple-"] *,
+a[class^="from-violet-"] *, a[class*=" from-violet-"] *,
+a[class^="from-purple-"] *, a[class*=" from-purple-"] * {
   color: #ffffff;
 }
 
@@ -190,7 +226,25 @@ a[class*="bg-violet-"] *, a[class*="bg-purple-"] *, a[class*="from-violet-"] *, 
 }
 
 /* ── Selection ── */
-[data-theme] ::selection { background: var(--cap-500); color: #ffffff; }
+[data-theme] ::selection { background: var(--cap-500); color: #ffffff; }  /* ── Min font size 12 px — tiny arbitrary sizes collapse into xs ── */
+  .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--text-xs) !important; }
 
-/* ── Min font size 12 px — tiny arbitrary sizes collapse into xs ── */
-.text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--text-xs) !important; }
+  /* ── Quiet luxury touches ────────────────────────────────────────────
+     Section titles: gradient ink on the first word feels branded without
+     extra elements. Pure CSS on existing h1/h2. */
+  [data-theme] h1, [data-theme] h2 {
+    background: linear-gradient(115deg, var(--cs-text) 55%, var(--cap-500) 130%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  [data-mode="dark"] [data-theme] h1,
+  [data-mode="dark"] [data-theme] h2 {
+    background: linear-gradient(115deg, var(--cs-text) 55%, var(--cap-300) 130%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  /* Gradient text must not inherit heading letter/word shadows */
+  [data-theme] h1, [data-theme] h2 { text-shadow: none; }
+
+  /* Cards: whisper of color on hover instead of heavy shadows */
+  [data-theme] .group { transition-timing-function: cubic-bezier(.2,.7,.3,1); }

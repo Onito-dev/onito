@@ -43,29 +43,13 @@ export const Footer: React.FC<FooterProps> = ({
   return (
     <footer className="bg-[var(--cs-surface-deep)] border-t border-[var(--cs-border-subtle)] text-[var(--cs-text-muted)] text-xs mt-12 sm:mt-16">
 
-      {/* Top Value Badges */}
+      {/* Top Value Badges — quiet pill chips, one row on mobile */}
       <div className="border-b border-[var(--cs-border-subtle)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
-          <ValueItem
-            icon={<Flame className="w-5 h-5" />}
-            title="پیش‌ثبت‌نام و تولید بردگیم"
-            sub="شروع تولید با رسیدن به حدنصاب معین"
-          />
-          <ValueItem
-            icon={<CreditCard className="w-5 h-5" />}
-            title="کارت‌به‌کارت مستقیم به ناشر"
-            sub="واریز بدون واسطه به حساب رسمی تولیدکننده"
-          />
-          <ValueItem
-            icon={<Calendar className="w-5 h-5" />}
-            title="طرح اقساط مرحله‌ای"
-            sub="پرداخت همگام با پیشرفت چاپ و تولید بازی"
-          />
-          <ValueItem
-            icon={<Store className="w-5 h-5" />}
-            title="فروشگاه بازی‌های آماده"
-            sub="کالاهای ۱۰۰٪ موجود در انبار با تحویل فوری"
-          />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex items-center justify-center gap-x-2.5 gap-y-2 flex-wrap text-[11px]">
+          <span className="flex items-center gap-1.5 font-bold text-[var(--cs-text-secondary)] bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-full px-3 py-1.5 shadow-xs"><Flame className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />پیش‌خرید اقساطی</span>
+          <span className="flex items-center gap-1.5 font-bold text-[var(--cs-text-secondary)] bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-full px-3 py-1.5 shadow-xs"><CreditCard className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />کارت‌به‌کارت مستقیم</span>
+          <span className="flex items-center gap-1.5 font-bold text-[var(--cs-text-secondary)] bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-full px-3 py-1.5 shadow-xs"><Calendar className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />اقساط مرحله‌ای</span>
+          <span className="flex items-center gap-1.5 font-bold text-[var(--cs-text-secondary)] bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-full px-3 py-1.5 shadow-xs"><Store className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />ارسال فوری</span>
         </div>
       </div>
 
@@ -84,7 +68,7 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
           <p className="text-xs text-[var(--cs-text-muted)] leading-relaxed">
-            اونیتو پلتفرم تخصصی پیش‌خرید، کراودفاندینگ و خرید بازی‌های رومیزی و بردگیم‌های اختصاصی در ایران با پایگاه داده استاندارد بین‌المللی BGG.
+            پلتفرم پیش‌خرید و فروش تخصصی بازی‌های رومیزی در ایران.
           </p>
         </div>
 
@@ -158,14 +142,6 @@ export const Footer: React.FC<FooterProps> = ({
 
       {/* Bottom Bar */}
       <div className="border-t border-[var(--cs-border-subtle)] py-4 px-4 sm:px-6 lg:px-8 bg-[var(--cs-surface)] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[var(--cs-text-muted)] gap-2">
-        <div className="flex items-center gap-4 flex-wrap">
-          <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            سیستم آنلاین
-          </span>
-          <span>کاتالوگ: <code className="text-[var(--cs-text-secondary)] font-mono">v4.2-Live</code></span>
-        </div>
-
         <p className="flex items-center gap-1">
           <span>تمامی حقوق متعلق به پلتفرم اونیتو است • ساخته‌شده با</span>
           <Heart className="w-3.5 h-3.5 text-purple-600 fill-purple-600" />

@@ -101,25 +101,19 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
 
   return (
     <section className="space-y-4 sm:space-y-6">
-      {/* Clean Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] tracking-tight">
-            بخش‌های اصلی پلتفرم
-          </h2>
-          <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
-            پیش‌خرید اقساطی، فروشگاه بازی‌های رومیزی و سامانه‌های متصل
-          </p>
-        </div>
+      {/* Clean Header — compact on mobile */}
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-3">
+        <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] tracking-tight">
+          بخش‌های اصلی
+        </h2>
 
         {/* User Panel Link */}
         <button
           onClick={() => onNavigate('profile')}
-          className="self-start sm:self-auto bg-[var(--cs-surface)] hover:bg-gradient-to-r hover:from-violet-600 hover:to-purple-600 hover:text-white border border-[var(--cs-border-medium)] px-3.5 py-2 rounded-2xl text-xs font-bold text-[var(--cs-text)] flex items-center gap-2 transition-all group shrink-0 shadow-xs"
+          className="bg-[var(--cs-surface)] hover:bg-gradient-to-r hover:from-violet-600 hover:to-purple-600 hover:text-white border border-[var(--cs-border-medium)] px-3 py-1.5 rounded-xl text-xs font-bold text-[var(--cs-text)] flex items-center gap-1.5 transition-all group shrink-0 shadow-xs"
         >
-          <Wallet className="w-4 h-4 text-purple-600 group-hover:text-white transition-colors" />
-          <span>پنل کاربری و اقساط</span>
-          <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
+          <Wallet className="w-3.5 h-3.5 text-purple-600 group-hover:text-white transition-colors" />
+          <span>پنل کاربری</span>
         </button>
       </div>
 
@@ -147,9 +141,9 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
                 <div className="absolute inset-0 bg-gradient-to-r from-[var(--cs-hero-side)] via-transparent to-transparent" />
               </div>
 
-              {/* Top Tag & Icon */}
+              {/* Top Tag & Icon — smaller badges on mobile to avoid wrapping */}
               <div className="relative z-10 flex items-center justify-between">
-                <span className={`text-[11px] sm:text-xs font-black px-2.5 sm:px-3 py-1 rounded-full ${card.badgeColor} shadow-md`}>
+                <span className={`text-[10px] sm:text-xs font-black px-2 sm:px-3 py-1 rounded-full whitespace-nowrap max-w-[75%] truncate ${card.badgeColor} shadow-md`}>
                   {card.badge}
                 </span>
 

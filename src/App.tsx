@@ -4,8 +4,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Flame,
-  Layers,
-  Building2,
   Search,
   Filter,
   ShieldCheck,
@@ -792,7 +790,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   );
 
   return (
-    <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-[var(--cs-text)] font-sans selection:bg-purple-600 selection:text-white flex flex-col justify-between">
+    <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-[var(--cs-text)] font-sans selection:bg-purple-600 selection:text-white flex flex-col">
 
       {/* Toast Notification Alert */}
       {toastMessage && (
@@ -1006,13 +1004,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           /* VIEW 8: Publishers Directory */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
             <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 px-3 py-1 rounded-xl border border-violet-500/20 mb-2">
-                <Building2 className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                <span>تولیدکنندگان و استودیوهای نشر بازی‌های رومیزی</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">ناشران و تولیدکنندگان تاییدشده</h1>
-              <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
-                مشاهده بیوگرافی، سوابق تولید، بازی‌های چاپ‌شده و شماره حساب‌های مستقیم بانکی هر استودیو.
+              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">ناشران</h1>
+              <p className="text-xs text-[var(--cs-text-muted)] mt-1">
+                استودیوهای تاییدشده با سابقه تولید و اطلاعات تماس مستقیم.
               </p>
             </div>
 
@@ -1070,13 +1064,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             {/* Catalog Header */}
             <div>
-              <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 px-3 py-1 rounded-xl border border-violet-500/20 mb-2">
-                <Layers className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                <span>فروشگاه بازی‌های آماده ارسال (موجود در انبار)</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">فروشگاه بردگیم‌های موجود در انبار</h1>
-              <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
-                کلیه بازی‌های این بخش به صورت فیزیکی در انبار موجود بوده و بلافاصله پس از ثبت سفارش ارسال خواهند شد.
+              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">فروشگاه</h1>
+              <p className="text-xs text-[var(--cs-text-muted)] mt-1">
+                بازی‌های موجود در انبار با ارسال فوری.
               </p>
             </div>
 
@@ -1182,14 +1172,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             <div className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Flame className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                    <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">کمپین‌های پیش‌فروش و تامین مالی جمعی</h2>
-                  </div>
-                  <p className="text-xs text-[var(--cs-text-muted)] mt-1">
-                    از تولید نسخه‌های لوکس و کالکتور بردگیم حمایت کنید و با پرداخت اقساطی یا کارت‌به‌کارت مستقیم سهیم شوید.
-                  </p>
+                <div className="flex items-center gap-2">
+                  <Flame className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">پیش‌خریدها</h2>
                 </div>
 
                 {/* Filter Pills */}
@@ -1267,24 +1252,16 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             {/* Mobile Category Quick Bar */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-xs">
-              <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-1 rounded-xl shrink-0">
-                دسته‌بندی‌ها:
-              </span>
               {[
                 { name: 'همه بازی‌ها', tab: 'games' },
                 { name: 'پیش‌خریدها', tab: 'kickstarter' },
-                { name: 'استراتژیک', tab: 'games' },
-                { name: 'دورهمی و پارتی', tab: 'games' },
-                { name: 'کارت‌بازی', tab: 'games' },
-                { name: 'محاسبه‌گر کاور', modal: true },
+                { name: 'ناشران', tab: 'vendors' },
                 { name: 'موسیقی زمینه', tab: 'music' },
               ].map((item, idx) => (
                 <button
                   key={idx}
                   onClick={() => {
-                    if (item.modal && games[0]) {
-                      setSleeveAdvisorGame(games[0]);
-                    } else if (item.tab) {
+                    if (item.tab) {
                       handleNavClick(item.tab as any);
                     }
                   }}
@@ -1317,22 +1294,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             {/* In-Stock Store Highlights */}
             <div className="pt-6 border-t border-[var(--cn-200)]/60 dark:border-white/5 space-y-6">
               <div className="flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-violet-600 dark:text-violet-400" />
-                    <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">بازی‌های موجود در انبار (تحویل فوری)</h2>
-                  </div>
-                  <p className="text-xs text-[var(--cs-text-muted)] mt-1">
-                    نسخه‌های چاپ‌شده و موجود در انبار با قابلیت ارسال فوری پست پیشتاز و تسویه با کارت یا کیف‌پول.
-                  </p>
-                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">بازی‌های موجود در انبار</h2>
 
                 {games.length > 0 && (
                   <button
                     onClick={() => handleNavClick('games')}
-                    className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
+                    className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline shrink-0"
                   >
-                    مشاهده تمام {games.length} بازی ←
+                    مشاهده همه ←
                   </button>
                 )}
               </div>

@@ -31,7 +31,7 @@ export const GameCard: React.FC<GameCardProps> = ({
   return (
     <div
       id={`game-card-${game.id}`}
-      className="group min-w-0 bg-[var(--cs-surface)] border border-purple-500/10 hover:border-purple-500/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-purple-950/10 transition-all duration-300 flex flex-col justify-between"
+      className="group min-w-0 bg-[var(--cs-surface)] border border-purple-500/10 hover:border-purple-500/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-lg)] hover:-translate-y-1 transition-all duration-300 ease-out flex flex-col justify-between"
     >
       {/* Cover Image & Badges */}
       <div
@@ -131,7 +131,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             id={`quick-add-btn-${game.id}`}
             onClick={(e) => { e.stopPropagation(); onAddToCart(game); }}
-            className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white p-2.5 rounded-xl font-bold shadow-md shadow-purple-900/20 active:scale-95 transition-all flex items-center justify-center shrink-0"
+            className="bg-gradient-to-br from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 text-white p-2.5 rounded-xl font-bold shadow-md shadow-purple-600/30 hover:shadow-lg hover:shadow-purple-600/40 active:scale-95 transition-all flex items-center justify-center shrink-0"
             title="افزودن به سبد خرید"
             aria-label="افزودن به سبد خرید"
           >
