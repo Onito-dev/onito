@@ -51,6 +51,44 @@ function saveTokens(tokens: AuthTokens | null) {
   }
 }
 
+type BackendProfile = Parameters<typeof mapBackendUser>[0];
+
+/** Exchange a refresh token for a fresh pair (the backend rotates + revokes it). */
+async function rotateTokens(refreshToken: string): Promise<AuthTokens | null> {
+  try {
+    const res = await fetch('/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const data = body?.data ?? body;
+    if (!data?.accessToken || !data?.refreshToken) return null;
+    return {
+      accessToken: String(data.accessToken),
+      refreshToken: String(data.refreshToken),
+      expiresIn: Number(data.expiresIn) || 900,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** `/api/auth/me` for a token — `null` when the token is expired/invalid. */
+async function fetchProfile(accessToken: string): Promise<BackendProfile | null> {
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body?.success && body.data ? (body.data as BackendProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Map backend /v1/me response to the store's User type. */
 async function loadCustomerAddresses(token: string): Promise<User['addresses']> {
   try {
@@ -63,6 +101,8 @@ async function loadCustomerAddresses(token: string): Promise<User['addresses']> 
 function mapBackendUser(data: {
   user: { id: string; phone: string; displayName: string; username?: string; email?: string; status?: string; createdAt?: string; customer?: { id?: string; totalOrders?: number; totalSpentToman?: number } };
   roles: string[];
+  permissions?: string[];
+  publisherId?: string | null;
 }): User {
   return {
     id: data.user.id,
@@ -71,6 +111,11 @@ function mapBackendUser(data: {
     username: data.user.username || `user_${data.user.phone.slice(-4)}`,
     email: data.user.email,
     role: data.roles.includes('admin') ? 'admin' : data.roles.includes('publisher') ? 'vendor' : 'user',
+    // Keep the backend roles/permissions: a storefront admin view that offers
+    // receipt review without them would only fake the action in local state.
+    roles: data.roles,
+    permissions: data.permissions ?? [],
+    publisherId: data.publisherId ?? null,
     addresses: [],
     wallet: undefined,
     createdAt: data.user.createdAt || new Date().toISOString(),
@@ -82,32 +127,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [tokens, setTokens] = useState<AuthTokens | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Restore tokens from localStorage on mount
+  // Restore tokens from localStorage on mount.
+  //
+  // Access tokens live 15 minutes while refresh tokens live 7 days, so an
+  // expired access token means "rotate", NOT "log the customer out" — the
+  // previous version threw away the refresh token on the first 401.
   useEffect(() => {
     const saved = loadTokens();
-    if (saved) {
-      setTokens(saved);
-      // Fetch user info
-      fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${saved.accessToken}` },
-      })
-        .then((r) => r.json())
-        .then(async (res) => {
-          if (res.success && res.data) {
-            const mapped = mapBackendUser(res.data);
-            mapped.addresses = await loadCustomerAddresses(saved.accessToken);
-            setUser(mapped);
-          }
-        })
-        .catch(() => {
-          // Token expired or invalid — clear
-          setTokens(null);
-          saveTokens(null);
-        })
-        .finally(() => setLoading(false));
-    } else {
+    if (!saved) {
       setLoading(false);
+      return;
     }
+    let cancelled = false;
+    setTokens(saved);
+
+    void (async () => {
+      let tokens = saved;
+      let profile = await fetchProfile(tokens.accessToken);
+
+      if (!profile) {
+        const rotated = await rotateTokens(tokens.refreshToken);
+        if (rotated) {
+          tokens = rotated;
+          setTokens(rotated);
+          saveTokens(rotated);
+          profile = await fetchProfile(tokens.accessToken);
+        }
+      }
+
+      if (cancelled) return;
+      if (!profile) {
+        setTokens(null);
+        saveTokens(null);
+        setLoading(false);
+        return;
+      }
+
+      const mapped = mapBackendUser(profile);
+      mapped.addresses = await loadCustomerAddresses(tokens.accessToken);
+      if (cancelled) return;
+      setUser(mapped);
+      setLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const login = useCallback(async (phone: string, password: string) => {

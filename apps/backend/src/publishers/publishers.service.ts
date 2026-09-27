@@ -6,6 +6,7 @@ import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { hashPassword } from "../auth/crypto.util";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 const PUBLISHER_UPDATE_FIELDS = [
   "slug", "nameFa", "nameEn", "logoUrl", "bannerUrl", "descriptionFa", "website",
@@ -266,7 +267,10 @@ export class PublishersService {
       }
     }
 
-    const publisher = await this.prisma.publisher.create({ data });
+    // `slug` is unique — a duplicate publisher slug is a 409, not a 500.
+    const publisher = await withUniqueConflict("ناشر", () =>
+      this.prisma.publisher.create({ data })
+    );
     await this.audit.write({
       actor,
       ip,
@@ -289,7 +293,9 @@ export class PublishersService {
       }
     }
 
-    const publisher = await this.prisma.publisher.update({ where: { id }, data });
+    const publisher = await withUniqueConflict("ناشر", () =>
+      this.prisma.publisher.update({ where: { id }, data })
+    );
 
     const hasPanelPassword =
       body.panelPassword !== undefined &&

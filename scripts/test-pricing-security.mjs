@@ -5,8 +5,34 @@
  *   3. A forged campaignTierId (other campaign / missing) → 400.
  *   4. campaignId must belong to the product → 400.
  * Cleans up after itself.
+ *
+ * POST /orders REQUIRES `shippingMethodId` (the fee is priced server-side), so
+ * every body below carries the FREE method — that keeps the money assertions
+ * exact (no shipping fee added on top of the product price).
  */
+import { readFileSync } from "node:fs";
+
 const BASE = "http://localhost:4000/api/v1";
+
+/**
+ * The cleanup below talks to Postgres directly, and Prisma Client does NOT load
+ * `apps/backend/.env` by itself — without this the cleanup dies with
+ * "Environment variable not found: DATABASE_URL" and leaves test orders behind.
+ */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DATABASE_URL = readDatabaseUrl();
 
 let passed = 0;
 let failed = 0;
@@ -53,6 +79,17 @@ async function main() {
   customerToken = cLogin.json?.data?.accessToken;
   ok("customer login", (cLogin.status === 200 || cLogin.status === 201) && !!customerToken);
 
+  // Shipping is mandatory on POST /orders — prefer the free method so the
+  // expected totals below stay the bare product price.
+  const methodsRes = await api("/shipping/methods/public");
+  const methodList = methodsRes.json?.data ?? [];
+  const freeMethod =
+    methodList.find((m) => m.pricingMode === "free") ??
+    methodList.find((m) => m.isActive) ??
+    methodList[0];
+  const shippingMethodId = freeMethod?.id;
+  ok("a shipping method is available", !!shippingMethodId, `mode=${freeMethod?.pricingMode}`);
+
   const prods = await api("/products?pageSize=100", { token: adminToken });
   const list = prods.json?.data?.data ?? [];
   const kingdomino = list.find((p) => p.slug === "kingdomino");
@@ -67,6 +104,7 @@ async function main() {
     body: {
       items: [{ productId: kingdomino.id, quantity: 1 }],
       // deliberately NOT sending unitPriceToman at all; schema rejects it
+      shippingMethodId,
       recipientName: "تست امنیت",
       recipientPhone: "09121111111",
     },
@@ -87,6 +125,7 @@ async function main() {
     token: customerToken,
     body: {
       items: [{ productId: kingdomino.id, quantity: 1, unitPriceToman: 1 }],
+      shippingMethodId,
       recipientName: "تست امنیت",
       recipientPhone: "09121111111",
     },
@@ -106,6 +145,7 @@ async function main() {
     body: {
       items: [{ productId: kingdomino.id, quantity: 1 }],
       discountToman: 9999999, // schema ignores it; server must not honor it
+      shippingMethodId,
       recipientName: "تست امنیت",
       recipientPhone: "09121111111",
     },
@@ -155,7 +195,9 @@ async function main() {
 
   // ── Cleanup ──────────────────────────────────────────────────────
   const { PrismaClient } = await import("@prisma/client");
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({
+    ...(DATABASE_URL ? { datasources: { db: { url: DATABASE_URL } } } : {}),
+  });
   for (const id of createdOrderIds) {
     await prisma.orderItem.deleteMany({ where: { orderId: id } });
     await prisma.orderEvent.deleteMany({ where: { orderId: id } });

@@ -10,5 +10,7 @@ import { CampaignsService } from "./campaigns.service";
 @Module({
   controllers: [CampaignsController],
   providers: [CampaignsService],
+  // Exported so publisher change-approvals can apply an approved campaign edit.
+  exports: [CampaignsService],
 })
 export class CampaignsModule {}

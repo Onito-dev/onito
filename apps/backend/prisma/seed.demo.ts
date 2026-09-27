@@ -772,41 +772,11 @@ async function main() {
     },
   });
 
-  // ── Settlements ───────────────────────────────────────────────────────
-  await prisma.settlement.create({
-    data: {
-      publisherId: p1.id,
-      periodStart: daysAgo(56),
-      periodEnd: daysAgo(26),
-      grossSalesToman: T(3000000),
-      discountsToman: T(150000),
-      refundsToman: T(150000),
-      netSalesToman: T(2700000),
-      publisherShareToman: T(810000),
-      storeShareToman: T(1890000),
-      finalAmountToman: T(810000),
-      status: "pending",
-      notes: "دوره مرداد — در انتظار تایید مالی",
-    },
-  });
-  await prisma.settlement.create({
-    data: {
-      publisherId: p2.id,
-      periodStart: daysAgo(56),
-      periodEnd: daysAgo(26),
-      grossSalesToman: T(5000000),
-      discountsToman: T(200000),
-      refundsToman: T(300000),
-      netSalesToman: T(4500000),
-      publisherShareToman: T(1125000),
-      storeShareToman: T(3375000),
-      finalAmountToman: T(1125000),
-      status: "paid",
-      paidAt: daysAgo(5),
-      transactionId: "TRX-778899",
-      notes: "کارت‌به‌کارت انجام شد",
-    },
-  });
+  // ── No settlement rows ────────────────────────────────────────────────
+  // Onito does not pay publishers out: the customer transfers card-to-card
+  // into the publisher's own card and the publisher confirms the receipt, so a
+  // demo "pending/paid settlement" would advertise a process nobody performs.
+  // The cleanup above still clears the table on a re-seed.
 
   // ── Publisher demo account (نگار صادقی — ایران گیمز) ────────────────
   const publisherRole = await prisma.role.findUniqueOrThrow({ where: { slug: "publisher" } });

@@ -904,6 +904,11 @@ export const settlementSchema = z.object({
 });
 export type Settlement = z.infer<typeof settlementSchema>;
 
+// NOTE: there is deliberately NO create/approve body schema here. Onito has no
+// publisher payout flow — the customer transfers card-to-card into the
+// publisher's own card and the publisher confirms the receipt — so settlements
+// are read-only historical rows (`GET /v1/settlements`).
+
 // ─── Coupon ─────────────────────────────────────────────────────────────
 
 export const couponRestrictionScopeEnum = z.enum([
@@ -969,7 +974,13 @@ export const validateCouponBodySchema = z.object({
       z.object({
         productId: uuid(),
         campaignId: uuid().optional(),
+        // Tier + add-ons travel too: the pre-check prices the cart with the SAME
+        // rules as the order transaction (tier price overrides the product
+        // price, add-ons are charged once per line), otherwise the shown
+        // discount would not be the discount the order applies.
+        campaignTierId: uuid().optional(),
         quantity: z.number().int().positive(),
+        addons: z.array(orderItemAddonInputSchema).optional(),
       })
     )
     .min(1),
@@ -1096,7 +1107,6 @@ export const dashboardStatsSchema = z.object({
   activeCampaigns: z.number().int().nonnegative(),
   kickstarterSalesToman: tomans(),
   publishersCount: z.number().int().nonnegative(),
-  unsettledAmountToman: tomans(),
   /** Installment collection overview (اقساط: پرداخت‌شده / باقی‌مانده). */
   installments: installmentStatsSchema,
   /** Cancelled & refunded orders — kept separate so they never inflate sales. */
@@ -1363,3 +1373,164 @@ export const auditLogEntrySchema = z.object({
   createdAt: timestamptz(),
 });
 export type AuditLogEntry = z.infer<typeof auditLogEntrySchema>;
+
+// ─── Content (محتوا: وبلاگ / صفحات / پرسش‌ها / بنرها / تنظیمات) ─────────
+
+export const contentStatusEnum = z.enum(["draft", "published", "archived"]);
+export type ContentStatus = z.infer<typeof contentStatusEnum>;
+
+/** Rows exactly as the API returns them (Prisma columns; nullable stays null). */
+export const blogPostSchema = z.object({
+  id: uuid(),
+  slug: z.string(),
+  titleFa: z.string(),
+  bodyFa: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  status: z.string(),
+  authorId: uuid().nullable(),
+  publishedAt: timestamptz().nullable(),
+  seoTitle: z.string().nullable(),
+  seoDescription: z.string().nullable(),
+  canonicalUrl: z.string().nullable(),
+  ogImageUrl: z.string().nullable(),
+  robots: z.string().nullable(),
+  createdAt: timestamptz(),
+});
+export type BlogPost = z.infer<typeof blogPostSchema>;
+
+export const pageSchema = z.object({
+  id: uuid(),
+  slug: z.string(),
+  titleFa: z.string(),
+  bodyFa: z.string().nullable(),
+  status: z.string(),
+  seoTitle: z.string().nullable(),
+  seoDescription: z.string().nullable(),
+  canonicalUrl: z.string().nullable(),
+  ogImageUrl: z.string().nullable(),
+  robots: z.string().nullable(),
+  updatedAt: timestamptz(),
+});
+export type Page = z.infer<typeof pageSchema>;
+
+export const faqSchema = z.object({
+  id: uuid(),
+  questionFa: z.string(),
+  answerFa: z.string(),
+  sortOrder: z.number().int(),
+  isPublished: z.boolean(),
+});
+export type Faq = z.infer<typeof faqSchema>;
+
+export const bannerSchema = z.object({
+  id: uuid(),
+  placement: z.string(),
+  titleFa: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  linkUrl: z.string().nullable(),
+  isActive: z.boolean(),
+  sortOrder: z.number().int(),
+});
+export type Banner = z.infer<typeof bannerSchema>;
+
+export const settingSchema = z.object({
+  key: z.string(),
+  value: z.any(),
+  updatedAt: timestamptz(),
+});
+export type Setting = z.infer<typeof settingSchema>;
+
+/** SEO columns every public page carries (nullable in the DB → optional here). */
+const seoFields = {
+  seoTitle: z.string().max(200).optional(),
+  seoDescription: z.string().max(500).optional(),
+  canonicalUrl: z.string().max(500).optional(),
+  ogImageUrl: z.string().max(500).optional(),
+  robots: z.string().max(100).optional(),
+};
+
+export const blogPostBodySchema = z.object({
+  slug: slug(),
+  titleFa: z.string().min(1).max(300),
+  bodyFa: z.string().max(200_000).optional(),
+  coverUrl: z.string().max(500).optional(),
+  status: contentStatusEnum.default("draft"),
+  ...seoFields,
+});
+export type BlogPostBody = z.infer<typeof blogPostBodySchema>;
+
+export const blogPostUpdateBodySchema = blogPostBodySchema.partial();
+export type BlogPostUpdateBody = z.infer<typeof blogPostUpdateBodySchema>;
+
+export const pageBodySchema = z.object({
+  slug: slug(),
+  titleFa: z.string().min(1).max(300),
+  bodyFa: z.string().max(200_000).optional(),
+  status: contentStatusEnum.default("draft"),
+  ...seoFields,
+});
+export type PageBody = z.infer<typeof pageBodySchema>;
+
+export const pageUpdateBodySchema = pageBodySchema.partial();
+
+export const faqBodySchema = z.object({
+  questionFa: z.string().min(1).max(500),
+  answerFa: z.string().min(1).max(20_000),
+  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  isPublished: z.boolean().default(true),
+});
+export type FaqBody = z.infer<typeof faqBodySchema>;
+
+export const faqUpdateBodySchema = faqBodySchema.partial();
+
+export const bannerBodySchema = z.object({
+  placement: z.string().min(1).max(100),
+  titleFa: z.string().max(300).optional(),
+  imageUrl: z.string().max(500).optional(),
+  linkUrl: z.string().max(500).optional(),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(10_000).default(0),
+});
+export type BannerBody = z.infer<typeof bannerBodySchema>;
+
+export const bannerUpdateBodySchema = bannerBodySchema.partial();
+
+/** `PUT /v1/content/settings/:key` — the whole value is replaced (JSON). */
+export const settingValueBodySchema = z.object({
+  value: z.any(),
+});
+export type SettingValueBody = z.infer<typeof settingValueBodySchema>;
+
+// ─── Approvals (تأیید تغییرات حساس ناشران) ───────────────────────────────
+
+export const approvalRequestSchema = z.object({
+  id: uuid(),
+  publisherId: uuid(),
+  requesterId: uuid(),
+  entityKind: z.string(),
+  entityId: uuid(),
+  proposedChanges: z.record(z.any()),
+  status: approvalStatusEnum,
+  reviewerId: uuid().optional(),
+  reviewNote: z.string().optional(),
+  reviewedAt: timestamptz().optional(),
+  createdAt: timestamptz(),
+});
+export type ApprovalRequest = z.infer<typeof approvalRequestSchema>;
+
+/** Publishers may only ask for changes to entities they own; the service checks it. */
+export const createApprovalBodySchema = z.object({
+  entityKind: z.enum(["Product", "Campaign", "Publisher"]),
+  entityId: uuid(),
+  proposedChanges: z.record(z.any()),
+});
+export type CreateApprovalBody = z.infer<typeof createApprovalBodySchema>;
+
+// Approval needs `approvals.review`; approving APPLIES the stored changes.
+// Withdrawing is the requester's own move (no staff permission), so it is a
+// separate endpoint and a separate shape.
+export const reviewApprovalBodySchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+  reviewNote: z.string().max(2000).optional(),
+});
+export type ReviewApprovalBody = z.infer<typeof reviewApprovalBodySchema>;

@@ -8,10 +8,10 @@ import {
   Package,
   ShoppingCart,
   ReceiptText,
-  Wallet,
   Megaphone,
   CalendarClock,
   BarChart3,
+  ClipboardList,
   LogOut,
   Menu,
   X,
@@ -25,7 +25,7 @@ const NAV_ITEMS = [
   { href: "/products", label: "محصولات", icon: Package },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
-  { href: "/settlements", label: "تسویه‌ها", icon: Wallet },
+  { href: "/approvals", label: "درخواست‌های من", icon: ClipboardList },
   { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3 },
 ];
 

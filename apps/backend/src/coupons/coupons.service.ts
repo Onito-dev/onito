@@ -12,7 +12,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { withUniqueConflict } from "../common/utils/prisma-errors";
 
+/** Mass-assignment whitelist — never trust the client beyond these fields. */
 /** Mass-assignment whitelist — never trust the client beyond these fields. */
 const COUPON_FIELDS = [
   "code", "kind", "value", "minPurchaseToman", "maxDiscountToman",
@@ -85,7 +87,13 @@ export class CouponsService {
       data.restrictions = { create: body.restrictions };
     }
 
-    const coupon = await this.prisma.coupon.create({ data });
+    // `code` is unique: a duplicate must be a 409 with a readable message, not a
+    // raw Prisma constraint error bubbling up as a 500.
+    const coupon = await withUniqueConflict(
+      "کد تخفیف",
+      () => this.prisma.coupon.create({ data }),
+      `کد تخفیف «${data.code}» قبلاً استفاده شده است.`,
+    );
     await this.audit.write({
       actor,
       ip,
@@ -115,7 +123,11 @@ export class CouponsService {
       };
     }
 
-    const coupon = await this.prisma.coupon.update({ where: { id }, data });
+    const coupon = await withUniqueConflict(
+      "کد تخفیف",
+      () => this.prisma.coupon.update({ where: { id }, data }),
+      "کد تخفیف جدید قبلاً استفاده شده است.",
+    );
     await this.audit.write({
       actor,
       ip,
@@ -260,7 +272,16 @@ export class CouponsService {
    * validates without consuming usage. Throws a Persian message on failure.
    */
   async validateForCustomer(
-    body: { code: string; items: { productId: string; campaignId?: string; quantity: number }[] },
+    body: {
+      code: string;
+      items: {
+        productId: string;
+        campaignId?: string;
+        campaignTierId?: string;
+        quantity: number;
+        addons?: { addonId: string; quantity: number }[];
+      }[];
+    },
     user: AuthUser
   ) {
     const customer = await this.prisma.customer.findUnique({
@@ -280,10 +301,64 @@ export class CouponsService {
       throw new BadRequestException("یک یا چند محصول نامعتبر یا غیرفعال است.");
     }
     const priceById = new Map(products.map((p) => [p.id, p.priceToman]));
-    const totalItemsToman = body.items.reduce(
-      (sum, i) => sum + (priceById.get(i.productId) ?? 0n) * BigInt(i.quantity),
-      0n
-    );
+
+    // Campaign tiers: same rule as OrdersService.create — the tier must exist,
+    // and when a campaign is stated it must own the tier.
+    const tierIds = [
+      ...new Set(
+        body.items
+          .map((i) => i.campaignTierId)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ];
+    const tierById = new Map<string, bigint>();
+    if (tierIds.length) {
+      const tiers = await this.prisma.campaignTier.findMany({
+        where: { id: { in: tierIds } },
+        select: { id: true, campaignId: true, priceToman: true },
+      });
+      if (tiers.length !== tierIds.length) {
+        throw new BadRequestException("تیِر کمپین نامعتبر است.");
+      }
+      for (const t of tiers) tierById.set(t.id, t.priceToman);
+      for (const i of body.items) {
+        if (!i.campaignTierId || !i.campaignId) continue;
+        const tier = tiers.find((t) => t.id === i.campaignTierId);
+        if (tier && tier.campaignId !== i.campaignId) {
+          throw new BadRequestException("تیِر به این کمپین تعلق ندارد.");
+        }
+      }
+    }
+
+    // Price every line exactly as the order transaction does: the tier price
+    // overrides the product price, add-ons are resolved from the product's
+    // active add-ons and charged ONCE per line (not per unit). Ignoring tiers
+    // and add-ons here made the shown discount — and the min-purchase test —
+    // disagree with the discount the order would actually apply.
+    let totalItemsToman = 0n;
+    for (const i of body.items) {
+      const unitPrice =
+        tierById.get(i.campaignTierId ?? "") ?? priceById.get(i.productId) ?? 0n;
+
+      let addonsToman = 0n;
+      if (i.addons?.length) {
+        const addonIds = [...new Set(i.addons.map((a) => a.addonId))];
+        const addons = await this.prisma.productAddon.findMany({
+          where: { id: { in: addonIds }, productId: i.productId, isActive: true },
+        });
+        if (addons.length !== addonIds.length) {
+          throw new BadRequestException("افزونهٔ نامعتبر برای این محصول.");
+        }
+        const addonById = new Map(addons.map((a) => [a.id, a]));
+        for (const a of i.addons) {
+          const addon = addonById.get(a.addonId);
+          if (!addon) continue;
+          addonsToman += addon.priceToman * BigInt(Math.max(1, a.quantity));
+        }
+      }
+
+      totalItemsToman += unitPrice * BigInt(i.quantity) + addonsToman;
+    }
 
     return this.validate(
       body.code,

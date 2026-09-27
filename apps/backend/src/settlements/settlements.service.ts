@@ -4,6 +4,19 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, parsePagination } from "../common/utils/pagination";
 
+/**
+ * Historical settlement rows — READ-ONLY.
+ *
+ * The payout flow this module was built around does NOT exist in Onito: the
+ * customer pays card-to-card directly into the publisher's own card and the
+ * PUBLISHER confirms the receipt (money never passes through the platform), so
+ * there is nothing for finance to "create" or "pay". The write methods and the
+ * `settlements.create` / `settlements.approve` permissions were removed;
+ * `list`/`get` remain only so the rows that already exist stay queryable.
+ *
+ * Do not reintroduce a payout mutation here without a product decision — the
+ * code would compute a payment the customer already made.
+ */
 @Injectable()
 export class SettlementsService {
   constructor(private readonly prisma: PrismaService) {}

@@ -69,6 +69,28 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   );
   const installmentOrders = orders.filter(isInstallmentOrder);
 
+  /**
+   * What the schedule actually owes. `finalPayableToman` deliberately excludes
+   * the plan's interest and per-installment fees (they live in the schedule
+   * rows), so printing it as «کل مبلغ اقساطی» next to rows whose sum is larger
+   * made the two totals on this page disagree.
+   */
+  const scheduleTotal = (order: Order) =>
+    (order.installmentSchedule ?? []).reduce((sum, inst) => sum + inst.amountToman, 0);
+
+  /**
+   * True while the order still owes money OUTSIDE its schedule (cash lines +
+   * shipping). Only then is the order-level receipt action meaningful: a cart
+   * fully covered by its schedule keeps its receipts on the installment rows,
+   * and re-uploading the same receipt at the order level would record it twice.
+   */
+  const owesOutsideSchedule = (order: Order) =>
+    scheduleTotal(order) < order.finalPayableToman;
+
+  /** The server takes an order-level receipt only in these two states. */
+  const canUploadOrderReceipt = (order: Order) =>
+    order.paymentStatus === 'pending' || order.paymentStatus === 'rejected';
+
   let totalInstallmentsAmount = 0;
   let totalPaidAmount = 0;
   let nextDueInstallment: { order: Order; item: InstallmentScheduleItem } | null = null;
@@ -81,7 +103,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         totalPaidAmount += installment.amountToman;
       } else {
         totalPendingCount++;
-        if (!nextDueInstallment) {
+        // «نزدیک‌ترین قسط» must be one the customer can actually pay: a row
+        // already waiting for review accepts no second receipt, so the banner
+        // button on it only produced a failed upload.
+        const awaitingReview =
+          installment.status === 'under_review' || installment.status === 'pending_review';
+        if (!awaitingReview && !nextDueInstallment) {
           nextDueInstallment = { order, item: installment };
         }
       }
@@ -378,8 +405,8 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <span className="text-[10px] text-gray-400 block">کل مبلغ اقساطی:</span>
-                      <strong className="text-sm text-violet-600 dark:text-violet-400 font-bold">{formatToman(order.finalPayableToman)}</strong>
+                      <span className="text-[10px] text-gray-400 block">کل مبلغ اقساطی (با سود و کارمزد):</span>
+                      <strong className="text-sm text-violet-600 dark:text-violet-400 font-bold">{formatToman(scheduleTotal(order) || order.finalPayableToman)}</strong>
                     </div>
                   </div>
 
@@ -387,6 +414,8 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                   <div className="p-4 space-y-2.5">
                     {order.installmentSchedule?.map(inst => {
                       const isPaid = inst.status === 'paid';
+                      const isUnderReview = inst.status === 'under_review' || inst.status === 'pending_review';
+                      const isRejected = inst.status === 'rejected';
                       return (
                         <div
                           key={`${inst.cartItemId || 'legacy'}-${inst.installmentNumber}`}
@@ -417,12 +446,19 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                               <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
                                 <Check className="w-3 h-3" /> تسویه شد
                               </span>
+                            ) : isUnderReview ? (
+                              /* A receipt is already waiting for review — the server
+                                 refuses a second one, so offering the button only
+                                 produced a failed upload. */
+                              <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                                <Clock className="w-3 h-3" /> در حال بررسی رسید
+                              </span>
                             ) : (
                               <button
                                 onClick={() => handleOpenReceiptModal(order.id, inst.installmentNumber, inst.amountToman, order.items[0]?.vendorName, inst.cartItemId, inst.receiptImageUrl)}
                                 className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm"
                               >
-                                <span>واریز / ارسال رسید</span>
+                                <span>{isRejected ? 'ارسال مجدد رسید' : 'واریز / ارسال رسید'}</span>
                               </button>
                             )}
                           </div>
@@ -569,12 +605,14 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                 <Receipt className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                                 <span>رسید کارت‌به‌کارت مستقیم به حساب ناشر ({order.cardToCardDetails.vendorName})</span>
                               </span>
-                              <button
-                                onClick={() => handleOpenReceiptModal(order.id, undefined, order.finalPayableToman, order.cardToCardDetails?.vendorName, undefined, order.cardToCardDetails?.receiptImageUrl)}
-                                className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
-                              >
-                                ویرایش فیش
-                              </button>
+                              {canUploadOrderReceipt(order) && owesOutsideSchedule(order) && (
+                                <button
+                                  onClick={() => handleOpenReceiptModal(order.id, undefined, order.finalPayableToman, order.cardToCardDetails?.vendorName, undefined, order.cardToCardDetails?.receiptImageUrl)}
+                                  className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
+                                >
+                                  {order.paymentStatus === 'rejected' ? 'ارسال مجدد رسید' : 'ثبت / ویرایش فیش'}
+                                </button>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-3 bg-[var(--cs-surface-deep)] p-2.5 rounded-xl border border-white/5">

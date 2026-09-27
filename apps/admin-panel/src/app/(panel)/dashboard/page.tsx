@@ -174,7 +174,7 @@ export default function DashboardPage() {
               <StatCard
                 label="وصول‌شده (پرداخت‌شده)"
                 value={formatToman(stats.salesTotalToman)}
-                hint="جمع مبلغ سفارش‌های غیرلغو که پولشان وصول شده — اقساطیِ پرداخت جزئی هم همین‌جا است"
+                hint="مبالغی که واقعاً دریافت شده‌اند (رسیدهای تأییدشده + اقساط پرداخت‌شده + تسویه با کیف پول). اقساط پرداخت‌نشده در بخش «اقساط و مطالبات» است"
               />
               <StatCard
                 label="سفارش‌های پرداخت‌شده"
@@ -286,10 +286,12 @@ export default function DashboardPage() {
                 label="فروش کیک‌استارتر"
                 value={formatToman(stats.kickstarterSalesToman)}
               />
+              {/* No «تسویه‌نشده» hint: publishers are paid directly
+                  (card-to-card) and confirm the receipt themselves, so the
+                  platform holds no payable balance for them. */}
               <StatCard
                 label="ناشران"
                 value={formatNumberFa(stats.publishersCount)}
-                hint={`${formatToman(stats.unsettledAmountToman)} تسویه‌نشده`}
               />
             </div>
           </section>

@@ -13,6 +13,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 /**
  * Mass-assignment whitelist — only these top-level fields can be written via
@@ -137,7 +138,10 @@ export class CampaignsService {
       data.faqs = { create: body.faqs.map((f) => pick<Prisma.CampaignFaqCreateWithoutCampaignInput>(f as unknown as Record<string, unknown>, ["questionFa", "answerFa", "sortOrder"])) };
     }
 
-    const campaign = await this.prisma.campaign.create({ data });
+    // `slug` is unique — a duplicate campaign slug is a 409, not a 500.
+    const campaign = await withUniqueConflict("کمپین", () =>
+      this.prisma.campaign.create({ data })
+    );
     await this.audit.write({
       actor,
       ip,
@@ -190,7 +194,9 @@ export class CampaignsService {
       };
     }
 
-    const campaign = await this.prisma.campaign.update({ where: { id }, data });
+    const campaign = await withUniqueConflict("کمپین", () =>
+      this.prisma.campaign.update({ where: { id }, data })
+    );
     await this.audit.write({
       actor,
       ip,

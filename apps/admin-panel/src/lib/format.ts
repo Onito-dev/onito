@@ -78,14 +78,14 @@ export const CAMPAIGN_STATUS: Record<string, StatusMeta> = {
   fulfilled: { label: "تکمیل شد", tone: "violet" },
 };
 
-export const SETTLEMENT_STATUS: Record<string, StatusMeta> = {
+export const CONTENT_STATUS: Record<string, StatusMeta> = {
   draft: { label: "پیش‌نویس", tone: "slate" },
-  pending: { label: "در انتظار", tone: "amber" },
-  approved: { label: "تایید شده", tone: "blue" },
-  paid: { label: "پرداخت شد", tone: "green" },
-  cancelled: { label: "لغو شد", tone: "red" },
+  published: { label: "منتشرشده", tone: "green" },
+  archived: { label: "بایگانی", tone: "red" },
 };
 
+// NOTE: there is no SETTLEMENT_STATUS map — Onito has no publisher payout
+// flow, so no panel renders a settlement lifecycle.
 export const PAYMENT_METHOD: Record<string, string> = {
   online_gateway: "درگاه آنلاین",
   card_to_card: "کارت‌به‌کارت",

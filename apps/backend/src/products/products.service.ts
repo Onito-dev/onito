@@ -9,6 +9,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 /** Mass-assignment whitelist — only these fields can be written via the API. */
 const PRODUCT_UPDATE_FIELDS = [
@@ -106,7 +107,10 @@ export class ProductsService {
       data.publisher = { connect: { id: body.publisherId } };
     }
 
-    const product = await this.prisma.product.create({ data });
+    // `slug`/`sku` are unique — a duplicate is a 409, not a 500.
+    const product = await withUniqueConflict("محصول", () =>
+      this.prisma.product.create({ data })
+    );
     await this.audit.write({
       actor,
       ip,
@@ -152,7 +156,9 @@ export class ProductsService {
     delete data.publisher;
     if (publisherReassign) data.publisher = publisherReassign;
 
-    const product = await this.prisma.product.update({ where: { id }, data });
+    const product = await withUniqueConflict("محصول", () =>
+      this.prisma.product.update({ where: { id }, data })
+    );
     await this.audit.write({
       actor,
       ip,

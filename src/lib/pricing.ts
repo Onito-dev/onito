@@ -62,16 +62,38 @@ export interface CartTotals {
   dueNowToman: number;
   /** Everything the customer will ever pay, after the coupon. */
   commitmentToman: number;
-  /** Amount to transfer today: due now + shipping − coupon. */
+  /**
+   * What the customer transfers today: the first (coupon-reduced) installment of
+   * every plan line + `externalDueToman`.
+   */
   payableTodayToman: number;
   hasInstallments: boolean;
+  /** Σ of every plan line's whole schedule, before the coupon. */
+  scheduleTotalToman: number;
+  /** The coupon share the API absorbs into the installment schedule. */
+  scheduleDiscountToman: number;
+  /**
+   * Amount owed OUTSIDE the installment schedule — the card-to-card receipt the
+   * checkout uploads to the ORDER: cash lines + shipping − the coupon share the
+   * schedule did not absorb.
+   */
+  externalDueToman: number;
 }
 
 /**
  * Summarise a cart. `discountToman` is the backend-computed coupon amount and
- * `shippingFeeToman` the selected shipping method's cost — both reduce what is
- * transferred TODAY, and the coupon also reduces the total commitment (the
- * backend spreads it over the earliest installments).
+ * `shippingFeeToman` the selected shipping method's cost.
+ *
+ * The coupon is applied ONCE, on the server, and it lands in two places at the
+ * same time: the order's `finalPayableToman` drops by the full amount, and
+ * `InstallmentsService.applyDiscountToSchedule` spreads the same amount over the
+ * earliest pending installments (clamped at each installment's own amount — so
+ * the schedule can absorb at most its own total). These helpers mirror that
+ * split. The amount transferred outside the schedule (`externalDueToman`) is
+ * therefore `total − Σ(installments after the coupon)`, and it never subtracts
+ * the coupon a second time: doing that used to make the sum of all recorded
+ * payments (schedule + order receipt) come out BELOW the order total whenever a
+ * cart mixed cash and installment lines, or had installments plus shipping.
  */
 export function summarizeCart(
   lines: CartLine[],
@@ -83,19 +105,46 @@ export function summarizeCart(
 
   const isInstallmentLine = (l: CartLine) =>
     (l.plan?.installmentCount ?? 1) > 1 && l.breakdown.stages.length > 1;
+  const installmentLines = lines.filter(isInstallmentLine);
 
   const dueNowToman = lines.reduce(
     (sum, l) => sum + (isInstallmentLine(l) ? l.breakdown.advancePayableTodayToman : l.baseToman),
     0,
   );
   const discount = Math.max(0, discountToman || 0);
+  const shipping = Math.max(0, shippingFeeToman || 0);
+
+  const scheduleTotalToman = installmentLines.reduce(
+    (sum, l) => sum + l.breakdown.totalPayableToman,
+    0,
+  );
+  const scheduleDiscountToman = Math.min(discount, scheduleTotalToman);
+  const scheduleAfterDiscountToman = scheduleTotalToman - scheduleDiscountToman;
+
+  // Everything owed = items + financing + shipping − coupon.
+  const totalOwedToman = Math.max(0, itemsTotalToman + financingToman + shipping - discount);
+  const externalDueToman = Math.max(0, totalOwedToman - scheduleAfterDiscountToman);
+
+  // The coupon eats the earliest installments first, so the advances lose at
+  // most `min(coupon, advances)` — the same figure the API's schedule shows.
+  const advancesToman = installmentLines.reduce(
+    (sum, l) => sum + l.breakdown.advancePayableTodayToman,
+    0,
+  );
+  const advanceAfterCouponToman = Math.max(
+    0,
+    advancesToman - Math.min(scheduleDiscountToman, advancesToman),
+  );
 
   return {
     itemsTotalToman,
     financingToman,
     dueNowToman,
     commitmentToman: Math.max(0, itemsTotalToman + financingToman - discount),
-    payableTodayToman: Math.max(0, dueNowToman + shippingFeeToman - discount),
-    hasInstallments: lines.some(isInstallmentLine),
+    payableTodayToman: externalDueToman + advanceAfterCouponToman,
+    hasInstallments: installmentLines.length > 0,
+    scheduleTotalToman,
+    scheduleDiscountToman,
+    externalDueToman,
   };
 }

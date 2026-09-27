@@ -20,7 +20,9 @@ async function api(path, { method = "GET", token, body } = {}) {
 const custToken = await login("09121111111", "Demo-1234");
 const adminToken = await login("09120000000", "Onito-Admin-1234");
 
-const plans = (await api("/payment-plans")).json.data ?? [];
+// /payment-plans is read by ANY authenticated user (it is not public), so the
+// admin token is enough here.
+const plans = (await api("/payment-plans", { token: adminToken })).json?.data ?? [];
 const plan = plans.find((p) => p.installmentCount === 3) ?? plans[0];
 check("3-installment plan available", Boolean(plan), plan?.slug);
 if (!plan) process.exit(1);

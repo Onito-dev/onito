@@ -12,8 +12,11 @@ next-env.d.ts
 !.env.example
 !.env.docker.example
 
-# Local embedded PostgreSQL (removed) + Freebuff thread-local artifacts
+# Local portable PostgreSQL (scripts/dev-db.mjs): data dir, binaries, pid file,
+# password file — plus Freebuff thread-local artifacts
 .local-pgdata/
+.local-pg-tool/
 .local-pg.pid
+.local-pg.pwfile
 .freebuff/
 metadata.json

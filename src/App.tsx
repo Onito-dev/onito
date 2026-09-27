@@ -492,60 +492,88 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     router.push('/orders');
   };
 
+  /**
+   * Re-read the customer's orders from the API. Every review action below ends
+   * here, so the screen shows what the server actually recorded instead of a
+   * locally patched status.
+   */
+  const refreshOrders = async (): Promise<Order[] | null> => {
+    if (!tokens?.accessToken) return null;
+    try {
+      const res = await fetch('/api/orders', {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success && Array.isArray(body.data)) {
+        setOrders(body.data);
+        return body.data as Order[];
+      }
+    } catch {
+      // The toast below already tells the user the refresh failed.
+    }
+    return null;
+  };
+
+  // Receipt review is a SERVER decision. These handlers used to patch the order
+  // in React state and toast "تایید شد" while the backend never heard about it —
+  // the review permission (`payments.verify`) and the publisher isolation live
+  // in the API, so the storefront must call it and then show server truth.
+  const reviewPost = async (url: string, payload: Record<string, unknown>, okMessage: string) => {
+    if (!tokens?.accessToken) {
+      showToast('برای بررسی رسید ابتدا وارد حساب شوید.', 'error');
+      return;
+    }
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        showToast(body?.message || 'ثبت تصمیم در سرور انجام نشد.', 'error');
+        return;
+      }
+      showToast(okMessage);
+      await refreshOrders();
+    } catch {
+      showToast('ارتباط با سرور برقرار نشد؛ تصمیم ثبت نشد.', 'error');
+    }
+  };
+
   const handleApproveReceipt = (orderId: string) => {
-    setOrders(prev => prev.map(o => o.id === orderId ? {
-      ...o,
-      paymentStatus: 'verified_paid',
-      orderStatus: 'processing'
-    } : o));
-    showToast('فیش واریزی با موفقیت تایید و سفارش وارد خط پردازش شد! ✅');
+    void reviewPost(
+      `/api/orders/${orderId}/verify-receipt`,
+      { action: 'approve' },
+      'فیش واریزی در سرور تأیید شد ✅',
+    );
   };
 
   const handleRejectReceipt = (orderId: string, reason: string) => {
-    setOrders(prev => prev.map(o => o.id === orderId ? {
-      ...o,
-      paymentStatus: 'rejected',
-      notes: reason
-    } : o));
-    showToast('فیش واریزی رد گردید و به کاربر اطلاع‌رسانی شد.', 'error');
+    void reviewPost(
+      `/api/orders/${orderId}/verify-receipt`,
+      { action: 'reject', reason },
+      'فیش واریزی در سرور رد شد.',
+    );
   };
 
-  const handleApproveInstallmentReceipt = (orderId: string, stageNumber: number) => {
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        const updatedStages = o.installmentStages?.map(stage => {
-          if (stage.stageNumber === stageNumber) {
-            return { ...stage, status: 'paid' as const, paidDate: 'امروز (تایید حسابداری)' };
-          }
-          return stage;
-        });
-        const updatedSchedule = o.installmentSchedule?.map(inst => {
-          if (inst.installmentNumber === stageNumber) {
-            return { ...inst, status: 'paid' as const, paidDate: 'امروز' };
-          }
-          return inst;
-        });
-        return { ...o, installmentStages: updatedStages, installmentSchedule: updatedSchedule };
-      }
-      return o;
-    }));
-    showToast(`فیش قسط شماره ${stageNumber} تایید و به عنوان پرداخت‌شده ثبت گردید! ✅`);
+  const handleApproveInstallmentReceipt = (installmentId: string) => {
+    void reviewPost(
+      `/api/installments/${installmentId}/verify`,
+      { action: 'approve' },
+      'قسط در سرور تأیید و پرداخت‌شده ثبت شد ✅',
+    );
   };
 
-  const handleRejectInstallmentReceipt = (orderId: string, stageNumber: number, reason: string) => {
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        const updatedStages = o.installmentStages?.map(stage => {
-          if (stage.stageNumber === stageNumber) {
-            return { ...stage, status: 'pending' as const, paidDate: undefined };
-          }
-          return stage;
-        });
-        return { ...o, installmentStages: updatedStages, notes: reason };
-      }
-      return o;
-    }));
-    showToast(`فیش قسط شماره ${stageNumber} رد شد و قسط در حالت پرداخت‌نشده قرار گرفت.`, 'error');
+  const handleRejectInstallmentReceipt = (installmentId: string, reason: string) => {
+    void reviewPost(
+      `/api/installments/${installmentId}/verify`,
+      { action: 'reject', reason },
+      'قسط در سرور رد شد.',
+    );
   };
 
   // There are deliberately NO local wallet handlers: a wallet balance only ever
@@ -962,6 +990,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             campaigns={campaigns}
             vendors={vendors}
             user={currentUser}
+            canVerifyReceipts={Boolean(currentUser.permissions?.includes('payments.verify'))}
             onApproveReceipt={handleApproveReceipt}
             onRejectReceipt={handleRejectReceipt}
             onApproveInstallmentReceipt={handleApproveInstallmentReceipt}

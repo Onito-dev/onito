@@ -3,9 +3,11 @@ import { SettlementsController } from "./settlements.controller";
 import { SettlementsService } from "./settlements.service";
 
 /**
- * Settlements domain — publisher payouts per period:
- * gross − discounts − refunds = net, publisher share vs store share.
- * Publishers only ever see their own settlements (server-enforced).
+ * Settlements domain — READ-ONLY historical rows.
+ *
+ * Onito has no admin-side payout: the customer pays card-to-card into the
+ * publisher's own card and the publisher confirms the receipt, so this module
+ * exposes no create/approve/pay route (the write engine was removed).
  */
 @Module({
   controllers: [SettlementsController],

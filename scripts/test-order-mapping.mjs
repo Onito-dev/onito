@@ -7,8 +7,27 @@
  *    must return storefront-shaped orders (user, items[].coverImage,
  *    installmentSchedule, createdAtFa…) without crashing.
  */
+import { readFileSync } from "node:fs";
+
 const BASE = "http://localhost:4000/api/v1";
-const STORE = "http://localhost:9192";
+// The storefront dev port is configurable; 9192 was a one-off sandbox port.
+const STORE = process.env.STORE_URL ?? "http://localhost:3000";
+
+/** The direct-DB lookups need DATABASE_URL, which Prisma Client does not load. */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DB_URL = readDatabaseUrl();
 
 let passed = 0;
 let failed = 0;
@@ -56,7 +75,9 @@ async function main() {
 
   // ── Resolve demo ids from the DB ────────────────────────────────────────
   const { PrismaClient } = await import("@prisma/client");
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient(
+    DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+  );
 
   const product = await prisma.product.findFirst({
     where: { status: "active" },
@@ -144,7 +165,9 @@ async function main() {
 
   // ── Cleanup ─────────────────────────────────────────────────────────────
   if (createdOrderId) {
-    const prisma2 = new PrismaClient();
+    const prisma2 = new PrismaClient(
+      DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+    );
     await prisma2.shipment.deleteMany({ where: { orderId: createdOrderId } });
     await prisma2.orderItem.deleteMany({ where: { orderId: createdOrderId } });
     await prisma2.orderEvent.deleteMany({ where: { orderId: createdOrderId } });

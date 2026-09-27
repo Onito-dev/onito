@@ -70,14 +70,8 @@ export const PRODUCT_TYPE: Record<string, StatusMeta> = {
   out_of_stock: { label: "ناموجود", tone: "red" },
 };
 
-export const SETTLEMENT_STATUS: Record<string, StatusMeta> = {
-  draft: { label: "پیش‌نویس", tone: "slate" },
-  pending: { label: "در انتظار", tone: "amber" },
-  approved: { label: "تایید شده", tone: "blue" },
-  paid: { label: "پرداخت شد", tone: "green" },
-  cancelled: { label: "لغو شد", tone: "red" },
-};
-
+// NOTE: there is no SETTLEMENT_STATUS map — Onito has no publisher payout
+// flow (card-to-card straight to the publisher's own card).
 export const PAYMENT_METHOD: Record<string, string> = {
   online_gateway: "درگاه آنلاین",
   card_to_card: "کارت‌به‌کارت",

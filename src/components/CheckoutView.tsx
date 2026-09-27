@@ -150,6 +150,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   // payment with an installment schedule. Partial wallet credit is therefore not
   // offered: it would show a smaller "pay today" number while the server charged
   // (and financed) the full price.
+  //
+  // `payableTodayToman` is the coupon-correct figure: the first (reduced)
+  // installment of every plan line + the amount owed outside the schedule
+  // (cash lines + shipping). It matches the sum of what the API will record.
   const cardPayable = totals.payableTodayToman;
   const walletCoversAll =
     !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
@@ -284,34 +288,34 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       // Attach the receipt the buyer uploaded here — it used to be dropped for
       // cash orders and never reached the installment rows either.
       if (receiptImage && tokens?.accessToken && finalPayable > 0) {
-        // What the CASH lines owe today: everything payable now minus the
-        // installment advances (each advance is recorded by the installments
-        // module from its own receipt). A mixed cart therefore uploads its
-        // cash share to the order-level receipt — otherwise that money was
-        // never recorded anywhere.
-        const advanceToday = lines.reduce(
-          (sum, line) => sum + (line.plan ? line.breakdown.advancePayableTodayToman : 0),
-          0,
-        );
-        const cashToday = Math.max(0, cardPayable - advanceToday);
+        // What the order itself owes OUTSIDE the installment schedule: the cash
+        // lines + shipping, minus only the coupon share the schedule did NOT
+        // absorb (see lib/pricing.ts). Each plan line's advance is recorded by
+        // the installments module from its own receipt. Subtracting the WHOLE
+        // coupon here as well used to make the order-level receipt too small,
+        // so the recorded payments added up below the order total.
+        const externalDue = totals.externalDueToman;
 
-        // Order-level first: it only accepts a receipt while the order is still
-        // awaiting payment.
-        if (cashToday > 0 && created.id) {
+        // Order-level first: it accepts a receipt while the order is still
+        // awaiting payment (or after a rejected one).
+        if (externalDue > 0 && created.id) {
           await fetch(`/api/orders/${created.id}/upload-receipt`, {
             method: 'POST',
             headers: authHeaders,
             body: JSON.stringify({
               receiptImageUrl: receiptImage,
-              amountToman: cashToday,
+              amountToman: externalDue,
               depositTime,
               depositDate: now.toLocaleDateString('fa-IR'),
             }),
           }).catch(() => undefined);
         }
 
+        // A first installment fully covered by the coupon is already settled
+        // server-side — uploading a receipt for 0 toman would open a pointless
+        // review and could never be approved into "paid".
         const firstInstallments = (created.installmentSchedule ?? [])
-          .filter(inst => inst.installmentNumber === 1 && inst.id);
+          .filter(inst => inst.installmentNumber === 1 && inst.id && (inst.amountToman ?? 0) > 0);
         if (hasInstallmentItems && firstInstallments.length > 0) {
           // One installment per plan line: the first one of each line.
           await Promise.all(

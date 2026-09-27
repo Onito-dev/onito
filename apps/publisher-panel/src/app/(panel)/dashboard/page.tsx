@@ -17,7 +17,6 @@ interface PublisherStats {
   salesTodayToman?: number;
   salesMonthToman?: number;
   pendingReceipts: number;
-  unsettledAmountToman: number;
   activeCampaigns: number;
   outOfStockProducts: number;
   installments?: {
@@ -154,7 +153,7 @@ export default function DashboardPage() {
           <StatCard
             label="وصول‌شده (پرداخت‌شده)"
             value={formatToman(stats.salesTotalToman)}
-            hint="جمع مبلغ سفارش‌های غیرلغو که پولشان وصول شده — اقساطیِ پرداخت جزئی هم همین‌جا است"
+            hint="مبالغی که واقعاً دریافت شده‌اند (رسیدهای تأییدشده + اقساط پرداخت‌شده + تسویه با کیف پول). اقساط پرداخت‌نشده در بخش «اقساط و مطالبات» است"
           />
           <StatCard
             label="فروش این ماه"
@@ -274,11 +273,6 @@ export default function DashboardPage() {
             label="رسیدهای در انتظار بررسی"
             value={formatNumberFa(stats.pendingReceipts)}
             hint="سفارش‌هایی که باید تأیید یا رد کنید"
-          />
-          <StatCard
-            label="تسویه‌نشده"
-            value={formatToman(stats.unsettledAmountToman)}
-            hint="سهم شما از دوره‌های باز"
           />
           {stats.cancelled ? (
             <StatCard

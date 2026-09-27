@@ -166,9 +166,16 @@ export class InstallmentsService {
     for (const installment of pending) {
       if (remaining <= 0n) break;
       const cut = remaining < installment.amountToman ? remaining : installment.amountToman;
+      const nextAmount = installment.amountToman - cut;
       await db.paymentInstallment.update({
         where: { id: installment.id },
-        data: { amountToman: installment.amountToman - cut },
+        data: {
+          amountToman: nextAmount,
+          // Fully covered by the coupon → nothing left to collect. Leaving it
+          // "pending" with amount 0 kept the order from ever reaching
+          // paymentStatus "paid", because the all-paid rule counts rows.
+          ...(nextAmount === 0n ? { status: "paid", paidAt: new Date() } : {}),
+        },
       });
       remaining -= cut;
     }
@@ -527,9 +534,13 @@ export class InstallmentsService {
     if (installment.order.customer.userId !== user.id) {
       throw new ForbiddenException("فقط مالک سفارش می‌تواند قسط را پرداخت کند.");
     }
-    if (installment.status !== "pending" && installment.status !== "overdue") {
+    // A rejected receipt MUST be re-uploadable: finance rejected it precisely
+    // because the customer has to send a corrected one, and no other endpoint
+    // lets them. An under_review row is refused — a receipt is already waiting
+    // for review (the storefront hides its button for that state).
+    if (!["pending", "overdue", "rejected"].includes(installment.status)) {
       throw new BadRequestException(
-        "فقط قسط‌های در انتظار یا معوق قابل پرداخت هستند."
+        "فقط قسط‌های در انتظار، معوق یا ردشده قابل پرداخت هستند."
       );
     }
     if (body.paymentMethod === "wallet") {

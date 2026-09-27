@@ -9,8 +9,27 @@
  *     sets the installment to under_review (receipt lands on the installment).
  *  4. Wallet: (verified by code review — the checkout no longer offers it).
  */
+import { readFileSync } from "node:fs";
+
 const BACKEND = "http://localhost:4000/api/v1";
-const STORE = process.env.STORE_URL || "http://localhost:13343";
+// The storefront dev port (override with STORE_URL when running elsewhere).
+const STORE = process.env.STORE_URL || "http://localhost:3000";
+
+/** The direct-DB cleanup needs DATABASE_URL, which Prisma Client does not load. */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DB_URL = readDatabaseUrl();
 
 let passed = 0;
 let failed = 0;
@@ -48,7 +67,9 @@ async function api(path, { method = "GET", body, token, base = BACKEND } = {}) {
 
 async function main() {
   const { PrismaClient } = await import("@prisma/client");
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient(
+    DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+  );
 
   // ── Auth ───────────────────────────────────────────────────────────────
   const login = await api("/auth/login", {
@@ -101,13 +122,17 @@ async function main() {
   ok("validate returns server discount", val.json?.data?.valid === true && Number(val.json?.data?.discountToman) === expected10,
     `discount=${val.json?.data?.discountToman} expected=${expected10}`);
 
-  const invalid = await api("/coupons/validate", {
+  // Through the STOREFRONT proxy: that is the path a user actually takes, and it
+  // must surface the backend's Persian reason (not "Backend returned 400").
+  const invalid = await api("/api/coupons/validate", {
     method: "POST",
     token,
+    base: STORE,
     body: { code: "BOGUS123", items: cart },
   });
-  ok("invalid code rejected (400)", invalid.status === 400 && /نامعتبر|نامعتبر است/.test(invalid.json?.message || ""),
-    `status=${invalid.status} msg=${invalid.json?.message}`);
+  const invalidMsg = invalid.json?.message || invalid.json?.error?.message || "";
+  ok("invalid code rejected (400)", invalid.status === 400 && /نامعتبر/.test(invalidMsg),
+    `status=${invalid.status} msg=${invalidMsg}`);
 
   const welcomeAfter = await prisma.coupon.findUnique({
     where: { code: "WELCOME10" },

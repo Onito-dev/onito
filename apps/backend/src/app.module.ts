@@ -22,6 +22,8 @@ import { CouponsModule } from "./coupons/coupons.module";
 import { ShippingModule } from "./shipping/shipping.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { ReportsModule } from "./reports/reports.module";
+import { ApprovalsModule } from "./approvals/approvals.module";
+import { ContentModule } from "./content/content.module";
 
 /**
  * Modular Monolith — one deployable NestJS app; each domain owns its own
@@ -58,6 +60,9 @@ import { ReportsModule } from "./reports/reports.module";
     SettlementsModule,
     NotificationsModule,
     ReportsModule,
+    // Content & governance (CMS ✓ / publisher change approvals ✓)
+    ContentModule,
+    ApprovalsModule,
   ],
 })
 export class AppModule {}

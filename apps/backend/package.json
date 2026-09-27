@@ -9,8 +9,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev --name",
-    "db:seed": "tsx prisma/seed.ts",
-    "db:seed:demo": "tsx prisma/seed.demo.ts",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
+    "db:seed:demo": "tsx --env-file-if-exists=.env prisma/seed.demo.ts",
+    "db:seed:store": "tsx --env-file-if-exists=.env prisma/seed.store.ts",
     "db:studio": "prisma studio"
   },
   "prisma": {

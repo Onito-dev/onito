@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Search, Truck, Package, MapPin, Clock, Save, Plus, Pencil, X } from "lucide-react";
+import { Search, Save, Plus, Pencil, X } from "lucide-react";
 import type { ShippingMethod, Shipment, CreateShippingMethodBody } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -11,17 +11,17 @@ import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/u
 const SHIPMENT_STATUSES = ["pending", "shipped", "in_transit", "delivered", "returned"];
 
 const SHIPMENT_STATUS_META: Record<string, { label: string; tone: "amber" | "blue" | "green" | "red" | "slate" }> = {
-  pending: { label: "Припрема", tone: "amber" },
-  shipped: { label: "Послато", tone: "blue" },
-  in_transit: { label: "У транзиту", tone: "blue" },
-  delivered: { label: "Достављено", tone: "green" },
-  returned: { label: "Враћено", tone: "red" },
+  pending: { label: "در حال آماده‌سازی", tone: "amber" },
+  shipped: { label: "ارسال شد", tone: "blue" },
+  in_transit: { label: "در مسیر", tone: "blue" },
+  delivered: { label: "تحویل شد", tone: "green" },
+  returned: { label: "مرجوع شد", tone: "red" },
 };
 
 const PRICING_MODE_LABELS: Record<string, string> = {
-  free: "Бесплатно",
-  fixed: "Фиксна цена",
-  recipient_pays: "Плаћа прималац",
+  free: "رایگان",
+  fixed: "مبلغ ثابت",
+  recipient_pays: "پس‌کرایه",
 };
 
 interface MethodForm {
@@ -57,13 +57,13 @@ export default function ShippingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Method create/edit form
+  // فرم ساخت/ویرایش روش ارسال
   const [methodFormOpen, setMethodFormOpen] = useState(false);
   const [editingMethodId, setEditingMethodId] = useState<string | null>(null);
   const [methodForm, setMethodForm] = useState<MethodForm>(EMPTY_METHOD_FORM);
   const [savingMethod, setSavingMethod] = useState(false);
 
-  // Shipment update
+  // ویرایش مرسوله
   const [editingShipmentId, setEditingShipmentId] = useState<string | null>(null);
   const [trackingNumber, setTrackingNumber] = useState("");
   const [newStatus, setNewStatus] = useState("");
@@ -77,7 +77,7 @@ export default function ShippingPage() {
         setMethods(paginated.data ?? []);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : "Грешка при учитавању метода");
+        setError(err instanceof Error ? err.message : "خطا در دریافت روش‌های ارسال");
       });
   }, [api]);
 
@@ -102,7 +102,7 @@ export default function ShippingPage() {
         })
         .catch((err: unknown) => {
           if (!cancelled)
-            setError(err instanceof Error ? err.message : "Грешка при учитавању пошиљки");
+            setError(err instanceof Error ? err.message : "خطا در دریافت مرسولات");
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -149,7 +149,7 @@ export default function ShippingPage() {
   async function submitMethodForm(e: React.FormEvent) {
     e.preventDefault();
     if (!methodForm.nameFa.trim()) {
-      setError("Назив метода је обавезан.");
+      setError("نام روش ارسال الزامی است.");
       return;
     }
     setSavingMethod(true);
@@ -171,7 +171,7 @@ export default function ShippingPage() {
       setMethodFormOpen(false);
       fetchMethods();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Грешка при чувању метода");
+      setError(err instanceof Error ? err.message : "خطا در ذخیرهٔ روش ارسال");
     } finally {
       setSavingMethod(false);
     }
@@ -196,7 +196,7 @@ export default function ShippingPage() {
       setEditingShipmentId(null);
       fetchShipments(page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Грешка при ажурирању пошиљке");
+      setError(err instanceof Error ? err.message : "خطا در به‌روزرسانی مرسوله");
     } finally {
       setUpdatingShipment(false);
     }
@@ -206,9 +206,9 @@ export default function ShippingPage() {
     <div className="mx-auto max-w-6xl">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Арсали</h1>
+          <h1 className="text-xl font-bold text-slate-900">ارسال</h1>
           <p className="mt-1 text-xs text-slate-500">
-            Методе арсалива и праћење пошиљки
+            روش‌های ارسال و پیگیری مرسولات
           </p>
         </div>
         <button
@@ -217,42 +217,42 @@ export default function ShippingPage() {
           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
         >
           <Plus className="h-4 w-4" />
-          Нови метод
+          روش جدید
         </button>
       </header>
 
       {error ? <ErrorBox message={error} /> : null}
 
-      {/* Method create/edit form */}
+      {/* فرم ساخت/ویرایش روش ارسال */}
       {methodFormOpen && (
         <form
           onSubmit={submitMethodForm}
           className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50/50 p-5"
         >
           <h2 className="mb-4 text-sm font-bold text-indigo-900">
-            {editingMethodId ? "Измена метода арсалива" : "Нови метод арсалива"}
+            {editingMethodId ? "ویرایش روش ارسال" : "روش ارسال جدید"}
           </h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Назив *</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">نام *</label>
               <input
                 value={methodForm.nameFa}
                 onChange={(e) => setMethodForm({ ...methodForm, nameFa: e.target.value })}
-                placeholder="Пост експрес"
+                placeholder="پست پیشتاز"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Превозник</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">شرکت حمل</label>
               <input
                 value={methodForm.carrier}
                 onChange={(e) => setMethodForm({ ...methodForm, carrier: e.target.value })}
-                placeholder="Пост Србије"
+                placeholder="پست جمهوری اسلامی"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Режим цене</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">نحوهٔ قیمت‌گذاری</label>
               <select
                 value={methodForm.pricingMode}
                 onChange={(e) =>
@@ -260,13 +260,13 @@ export default function ShippingPage() {
                 }
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
               >
-                <option value="fixed">Фиксна цена</option>
-                <option value="free">Бесплатно</option>
-                <option value="recipient_pays">Плаћа прималац</option>
+                <option value="fixed">مبلغ ثابت</option>
+                <option value="free">رایگان</option>
+                <option value="recipient_pays">پس‌کرایه</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Цена (тومان)</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">هزینه (تومان)</label>
               <input
                 type="number"
                 value={methodForm.baseCostToman}
@@ -285,38 +285,38 @@ export default function ShippingPage() {
                 onChange={(e) => setMethodForm({ ...methodForm, isActive: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
-              Активан
+              فعال
             </label>
             <button
               type="submit"
               disabled={savingMethod}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
             >
-              {savingMethod ? "Чување…" : editingMethodId ? "Сачувај измене" : "Креирај метод"}
+              {savingMethod ? "در حال ذخیره…" : editingMethodId ? "ذخیرهٔ تغییرات" : "ایجاد روش"}
             </button>
             <button
               type="button"
               onClick={() => setMethodFormOpen(false)}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
             >
-              Откажи
+              انصراف
             </button>
           </div>
         </form>
       )}
 
-      {/* Methods table */}
-      <h2 className="mb-3 text-sm font-bold text-slate-700">Методи арсалива</h2>
+      {/* جدول روش‌ها */}
+      <h2 className="mb-3 text-sm font-bold text-slate-700">روش‌های ارسال</h2>
       <div className="mb-8 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-semibold text-slate-500">
-              <th className="px-4 py-3 text-start">Назив</th>
-              <th className="px-4 py-3 text-start">Превозник</th>
-              <th className="px-4 py-3 text-start">Режим</th>
-              <th className="px-4 py-3 text-start">Цена</th>
-              <th className="px-4 py-3 text-start">Статус</th>
-              <th className="px-4 py-3 text-start">Операције</th>
+              <th className="px-4 py-3 text-start">نام</th>
+              <th className="px-4 py-3 text-start">شرکت حمل</th>
+              <th className="px-4 py-3 text-start">نحوهٔ قیمت</th>
+              <th className="px-4 py-3 text-start">هزینه</th>
+              <th className="px-4 py-3 text-start">وضعیت</th>
+              <th className="px-4 py-3 text-start">عملیات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -332,7 +332,7 @@ export default function ShippingPage() {
                 </td>
                 <td className="px-4 py-3">
                   <Badge tone={m.isActive ? "green" : "slate"}>
-                    {m.isActive ? "Активан" : "Неактиван"}
+                    {m.isActive ? "فعال" : "غیرفعال"}
                   </Badge>
                 </td>
                 <td className="px-4 py-3">
@@ -342,7 +342,7 @@ export default function ShippingPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
                   >
                     <Pencil className="h-3.5 w-3.5" />
-                    Измени
+                    ویرایش
                   </button>
                 </td>
               </tr>
@@ -351,17 +351,16 @@ export default function ShippingPage() {
         </table>
       </div>
 
-      {/* Shipments */}
-      <h2 className="mb-3 text-sm font-bold text-slate-700">Пошиљке</h2>
+      {/* مرسولات */}
+      <h2 className="mb-3 text-sm font-bold text-slate-700">مرسولات</h2>
 
-      {/* Shipment toolbar */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form onSubmit={submitSearch} className="relative min-w-64 flex-1">
           <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Претрага по броју наруџбине…"
+            placeholder="جستجوی شمارهٔ سفارش…"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
           />
         </form>
@@ -372,12 +371,12 @@ export default function ShippingPage() {
             setShipmentStatus(e.target.value);
             setPage(1);
           }}
-          aria-label="Филтер статуса пошиљке"
+          aria-label="فیلتر وضعیت مرسوله"
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
         >
           {SHIPMENT_STATUS_OPTIONS.map((s) => (
             <option key={s} value={s}>
-              {s ? SHIPMENT_STATUS_META[s]?.label : "Сви статуси"}
+              {s ? SHIPMENT_STATUS_META[s]?.label : "همه وضعیت‌ها"}
             </option>
           ))}
         </select>
@@ -389,8 +388,8 @@ export default function ShippingPage() {
         </div>
       ) : shipments.length === 0 ? (
         <EmptyState
-          title="Пошиљка није пронађена"
-          description="Са променом претраге или филтера покушајте поново."
+          title="مرسوله‌ای یافت نشد"
+          description="با تغییر جستجو یا فیلتر دوباره تلاش کنید."
         />
       ) : (
         <>
@@ -398,12 +397,12 @@ export default function ShippingPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-semibold text-slate-500">
-                  <th className="px-4 py-3 text-start">Наручбина</th>
-                  <th className="px-4 py-3 text-start">Статус</th>
-                  <th className="px-4 py-3 text-start">Трекинг</th>
-                  <th className="px-4 py-3 text-start">Послато</th>
-                  <th className="px-4 py-3 text-start">Достављено</th>
-                  <th className="px-4 py-3 text-start">Операције</th>
+                  <th className="px-4 py-3 text-start">سفارش</th>
+                  <th className="px-4 py-3 text-start">وضعیت</th>
+                  <th className="px-4 py-3 text-start">کد رهگیری</th>
+                  <th className="px-4 py-3 text-start">تاریخ ارسال</th>
+                  <th className="px-4 py-3 text-start">تاریخ تحویل</th>
+                  <th className="px-4 py-3 text-start">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -435,7 +434,7 @@ export default function ShippingPage() {
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
                           >
                             {isEditing ? <X className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-                            {isEditing ? "Откажи" : "Ажурирај"}
+                            {isEditing ? "انصراف" : "به‌روزرسانی"}
                           </button>
                         </td>
                       </tr>
@@ -446,13 +445,13 @@ export default function ShippingPage() {
                               <input
                                 value={trackingNumber}
                                 onChange={(e) => setTrackingNumber(e.target.value)}
-                                placeholder="Број праћења"
+                                placeholder="کد رهگیری"
                                 className="w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                               />
                               <select
                                 value={newStatus}
                                 onChange={(e) => setNewStatus(e.target.value)}
-                                aria-label="Нови статус"
+                                aria-label="وضعیت جدید"
                                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
                               >
                                 {SHIPMENT_STATUSES.map((s) => (
@@ -468,7 +467,7 @@ export default function ShippingPage() {
                                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
                               >
                                 <Save className="h-4 w-4" />
-                                {updatingShipment ? "Чување…" : "Сачувај"}
+                                {updatingShipment ? "در حال ذخیره…" : "ذخیره"}
                               </button>
                             </div>
                           </td>
@@ -483,7 +482,7 @@ export default function ShippingPage() {
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-500">
-              Укупно: {formatNumberFa(shipmentTotal)} пошиљки
+              مجموع: {formatNumberFa(shipmentTotal)} مرسوله
             </span>
             <Pagination page={page} totalPages={shipmentTotalPages} onChange={setPage} />
           </div>

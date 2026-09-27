@@ -52,18 +52,28 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 
 ### 1b. Remaining backend/integration work
 
-- Customer wallet API/ledger and real wallet payment are not implemented.
-- Online payment gateway is not implemented.
-- Content, approvals, import/export and audit-log read APIs remain planned.
+- Online payment gateway is not implemented (by design: card-to-card receipts).
+- **Built since this plan was written:** the customer wallet ledger + wallet
+  payment credit, the audit-log read API, the content module (`/v1/content`),
+  publisher change approvals (`/v1/approvals`) and the admin screens for
+  approvals/content/audit. The only remaining unwritten API in §6 is
+  `import/export` (CSV/Excel).
+- **Removed by design (2026-09-27): the settlements payout engine.** There is no
+  admin-side settlement in Onito. The customer transfers card-to-card straight
+  into the PUBLISHER's own card (`publishers.bank_card_number`) and the PUBLISHER
+  confirms the receipt — money never passes through the platform, so
+  `POST /v1/settlements` and `PATCH /v1/settlements/:id/status`
+  (`settlements.create` / `settlements.approve`) were deleted instead of being
+  finished. The `settlements` table and `GET /v1/settlements` remain read-only
+  for the rows written before that decision.
 - Storefront wallet/addresses/catalog now use authenticated backend proxies;
   no Supabase persistence remains in the storefront.
-- Admin screens for installments/coupons/shipping/notifications and publisher
-  campaign management remain incomplete.
 
 ### 1c. What must move to PostgreSQL
 
 Orders, order items, payments, installments, wallet, inventory, campaign stats,
-customers, publishers, settlements, coupons, shipments, audit logs, content.
+customers, publishers, coupons, shipments, audit logs, content
+(plus the read-only historical `settlements` rows — see §1b).
 All persistence now lives in the backend PostgreSQL (cloud-hosted on Aiven);
 the storefront keeps no durable state of its own.
 
@@ -108,7 +118,8 @@ auth/ users/ roles/    ← identity + RBAC (Phase 2 ✓)
 products/ publishers/ customers/ payment-plans/   ← Phase 2 ✓
 orders/ payments/ installments/ shipping/ coupons/  ← implemented
 campaigns/             ← implemented
-inventory/ settlements/ notifications/ reports/   ← implemented (read scope varies)
+inventory/ notifications/ reports/   ← implemented
+settlements/           ← READ-ONLY historical rows (no payout flow — see §1b)
 ```
 
 Deployment:
@@ -145,7 +156,7 @@ order_items *─1 payment_plans          (per-line installment plan)
 orders 1─* shipments
 customers 1─1 wallets 1─* wallet_transactions
 products 1─1 inventory 1─* inventory_transactions
-publishers 1─* settlements 1─* settlement_items *─1 orders
+publishers 1─* settlements 1─* settlement_items *─1 orders   (historical, read-only)
 users 1─* notifications / audit_logs / approval_requests
 ```
 
@@ -179,8 +190,12 @@ request (frontend hiding is cosmetic only).
 | orders.refund | ✅ | ✅ | — | — | — | — | ✅ | — |
 | customers.read/update | ✅ | ✅ | ✅ | — | ✅ | — | — | — |
 | publishers.read/create/update | ✅ | ✅ | ✅ | — | — | — | ✅ | profile |
-| settlements.read | ✅ | ✅ | — | — | — | — | ✅ | own |
-| settlements.create/approve | ✅ | ✅ | — | — | — | — | ✅ | — |
+| settlements.read | ✅ | ✅ | — | — | — | — | ✅ | — |
+
+(There is no `settlements.create/approve`: the platform never pays a publisher
+out — the customer pays card-to-card into the publisher's own card and the
+publisher confirms the receipt, so `settlements.read` now only exposes
+historical rows to staff.)
 | campaigns.read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | own |
 | campaigns.create/update/publish | ✅ | ✅ | — | ✅ | — | — | — | submit |
 | payments.read | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | own |
@@ -188,6 +203,8 @@ request (frontend hiding is cosmetic only).
 | inventory.read/adjust | ✅ | ✅ | — | — | — | ✅ | — | — |
 | coupons.* | ✅ | ✅ | ✅ | — | — | — | — | — |
 | content.* | ✅ | ✅ | — | ✅ | — | — | — | — |
+| approvals.read | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | own |
+| approvals.review | ✅ | ✅ | ✅ | ✅ | — | — | — | — |
 | users_roles.read/manage | ✅ | — | — | — | — | — | — | — |
 | audit.read | ✅ | ✅ | — | — | — | — | ✅ | — |
 
@@ -253,18 +270,27 @@ admin creates campaign (product, publisher, goal, capacity, tiers, timeline)
 ```text
 publisher edits own product description/images/specs → approval_request(pending)
   → admin approve → applied / reject → reason
-publisher views only own orders/sales/settlements (server-scoped)
+publisher views only own orders/sales (server-scoped)
+publisher verifies the CARD-TO-CARD receipts of its own products — the money
+landed in the publisher's own card, so the publisher is the confirmer
 ```
 
-### Settlement
+### Publisher money — there is no settlement step
 
 ```text
-finance selects publisher + period
-  → gross − discounts − refunds = net
-  → share = net × publisher share_percent
-  → settlement(draft → pending → approved → paid)
-  → publisher sees own settlements only
+customer checkout → card_to_card
+  → the customer transfers to the PUBLISHER's own card
+    (publishers.bank_card_number / bank_sheba)
+  → the customer uploads the receipt (payments rows: pending → under_review)
+  → the PUBLISHER approves or rejects it (payments.verify, scoped to orders
+    containing its own products)
 ```
+
+Because the money never passes through the platform there is nothing for
+finance to compute, approve or pay out: `POST /v1/settlements` and the
+`settlements.create/approve` permissions were removed. Do not reintroduce a
+payout mutation — it would pay a second time for money the publisher already
+received.
 
 ---
 
@@ -294,7 +320,7 @@ GET  /v1/me
 /v1/inventory           read + transactions + adjust
 /v1/coupons             CRUD
 /v1/shipments           CRUD + tracking
-/v1/settlements         CRUD + approve + pay
+/v1/settlements         read-only historical rows (no payout route)
 /v1/notifications       list + mark-read
 /v1/approvals           list + review (approve/reject)
 /v1/reports             sales/products/publishers/campaigns/financial + export
@@ -323,7 +349,10 @@ Shared pagination contract: `?page=1&pageSize=20&sort=-createdAt&filter[...]=...
 5. Add real login (OTP/password) behind the mock SSO route; keep the mock as a
    dev fallback only.
 6. Run the existing store end-to-end against the backend before deleting any
-   in-memory store usage; keep `src/lib/store.ts` as a test/dev fixture.
+   in-memory store usage. `src/lib/store.ts` (the legacy in-memory store no route
+   imported any more) was deleted on 2026-09-27 together with the temporary
+   `.fb-stub` design-review server; the fixtures in `src/data/mockData.ts` stay,
+   since `src/lib/store-shapes` still normalizes catalog payloads with them.
 
 ---
 
@@ -335,7 +364,9 @@ Shared pagination contract: `?page=1&pageSize=20&sort=-createdAt&filter[...]=...
 3. **Admin** — dashboard, products, orders, customers/CRM, publishers, inventory.
 4. **Commerce** — payments, refunds, coupons, shipping, orders.
 5. **Kickstarter** — campaigns, pre-orders, installments, payment plans.
-6. **Publisher** — dashboard, products, orders, sales, reports, settlements, approvals.
+6. **Publisher** — dashboard, products, orders, sales, reports, receipt
+   verification, approvals. (No settlements: the publisher receives the money
+directly, card-to-card.)
 7. **Business tools** — reports, notifications, audit logs, import/export, content.
 8. **Integration** — connect the store (see §7) without losing features.
 9. **Security & testing** — auth/RBAC/payment/order/inventory tests +

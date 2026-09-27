@@ -5,7 +5,7 @@ import { NotificationsService } from "./notifications.service";
 /**
  * Notifications domain — Phase 7.
  * In-app notifications for admin (new order, failed payment, low stock) and
- * publisher (new sale, approval, settlement). In-app only — no email/SMS
+ * publisher (new sale, approval outcome). In-app only — no email/SMS
  * delivery is planned (the Notification rows are consumed in the panels).
  */
 @Module({

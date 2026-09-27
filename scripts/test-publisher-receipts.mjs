@@ -10,6 +10,8 @@
  *   4. Publisher (ایران گیمز) must NOT see it, and verify → 403.
  * Cleans up after itself.
  */
+import { readFileSync } from "node:fs";
+
 const BASE = "http://localhost:4000/api/v1";
 
 let passed = 0;
@@ -51,6 +53,22 @@ async function api(path, { method = "GET", body, token } = {}) {
 
 const RECEIPT_URL = "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80";
 
+/** The direct-DB cleanup needs DATABASE_URL, which Prisma Client never loads itself. */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DB_URL = readDatabaseUrl();
+
 async function main() {
   const login = await api("/auth/login", { method: "POST", body: { phone: "09120000000", password: "Onito-Admin-1234" } });
   adminToken = login.json?.data?.accessToken;
@@ -72,12 +90,23 @@ async function main() {
   ok("rummikub (iran-games) found", !!rummikub);
   ok("kingdomino (board-game-hub) found", !!kingdomino);
 
+  // POST /orders REQUIRES a shipping method (the fee is priced server-side).
+  // Without it every order below answers 400 and the receipt calls all follow
+  // `/orders/undefined/...` into 500s — pick the free method.
+  const methodsRes = await api("/shipping/methods/public");
+  const methodList = methodsRes.json?.data ?? [];
+  const freeMethod =
+    methodList.find((m) => m.pricingMode === "free") ?? methodList[0];
+  const shippingMethodId = freeMethod?.id;
+  ok("shipping method available", !!shippingMethodId, `mode=${freeMethod?.pricingMode}`);
+
   async function makeOrder(product, name) {
     const res = await api("/orders", {
       method: "POST",
       token: customerToken,
       body: {
         items: [{ productId: product.id, quantity: 1 }],
+        shippingMethodId,
         recipientName: name,
         recipientPhone: "09121111111",
       },
@@ -126,7 +155,10 @@ async function main() {
 
   // ── Cleanup ──────────────────────────────────────────────────────────────
   const { PrismaClient } = await import("@prisma/client");
-  const prisma = new PrismaClient();
+  // Prisma Client does not load apps/backend/.env on its own.
+  const prisma = new PrismaClient(
+    DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+  );
   for (const id of createdOrderIds) {
     await prisma.shipment.deleteMany({ where: { orderId: id } });
     await prisma.orderItem.deleteMany({ where: { orderId: id } });

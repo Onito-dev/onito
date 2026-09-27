@@ -43,7 +43,7 @@ CREATE TABLE roles (
 
 CREATE TABLE permissions (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  slug        TEXT NOT NULL UNIQUE,   -- products.read, orders.refund, settlements.approve...
+  slug        TEXT NOT NULL UNIQUE,   -- products.read, orders.refund, approvals.review...
   description TEXT NOT NULL DEFAULT ''
 );
 
@@ -582,7 +582,12 @@ CREATE TABLE shipments (
 CREATE INDEX idx_shipments_order ON shipments(order_id);
 
 -- ---------------------------------------------------------------------------
--- 12. SETTLEMENTS (publisher payouts)
+-- 12. SETTLEMENTS (historical / READ-ONLY)
+-- Onito has NO admin-side payout: the customer transfers card-to-card directly
+-- into the publisher's own card (publishers.bank_card_number) and the PUBLISHER
+-- confirms the receipt. These tables only preserve rows written before that was
+-- clarified; there is no create/approve/pay API and no settlements.create/approve
+-- permission. Do not add a payout mutation without a money-flow decision.
 -- ---------------------------------------------------------------------------
 CREATE TABLE settlements (
   id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -608,7 +613,7 @@ CREATE TABLE settlements (
 CREATE INDEX idx_settlements_publisher ON settlements(publisher_id, created_at DESC);
 CREATE INDEX idx_settlements_status ON settlements(status);
 
-CREATE TABLE settlement_items (              -- which orders are included in a settlement
+CREATE TABLE settlement_items (              -- orders behind a historical settlement row
   settlement_id UUID NOT NULL REFERENCES settlements(id) ON DELETE CASCADE,
   order_id      UUID NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
   net_toman     BIGINT NOT NULL DEFAULT 0,

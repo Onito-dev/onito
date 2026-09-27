@@ -4,7 +4,7 @@ import { FastifyAdapter, NestFastifyApplication } from "@nestjs/platform-fastify
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import { AppModule } from "./app.module";
-import { configuration } from "./config/configuration";
+import { assertProductionConfig, configuration } from "./config/configuration";
 import { serialize } from "./common/utils/serializer";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { backendLogger } from "@onito/logger";
@@ -86,6 +86,13 @@ async function bootstrap() {
     methods: ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
   });
+
+  // Refuse to serve production traffic with the placeholder secrets from
+  // .env.example (publicly known → forgeable tokens). This runs AFTER
+  // NestFactory.create, because that is when ConfigModule has loaded `.env`
+  // into process.env — checking earlier would see an empty environment and
+  // reject a correctly configured deploy.
+  assertProductionConfig();
 
   const port = configuration().port;
   await app.listen(port, "0.0.0.0");

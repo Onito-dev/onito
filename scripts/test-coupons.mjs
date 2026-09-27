@@ -16,6 +16,10 @@ import pg from "pg";
 import { readFileSync } from "node:fs";
 
 const BASE = "http://localhost:4000/api";
+
+// Each run uses its own code suffix: a crashed run used to leave TEST-* coupons
+// behind, and the next run then died on the unique `code` constraint.
+const SUFFIX = `-${Date.now().toString(36).toUpperCase()}`;
 // Read the backend's DATABASE_URL (Aiven cloud DB) — no local Postgres.
 function readDatabaseUrl() {
   for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
@@ -116,7 +120,7 @@ try {
     method: "POST",
     token: adminToken,
     body: {
-      code: "TEST-PERCENT",
+      code: `TEST-PERCENT${SUFFIX}`,
       kind: "percentage",
       value: 15,
       minPurchaseToman: 100000,
@@ -128,7 +132,7 @@ try {
   });
   const coupon = create.json?.data;
   createdCouponIds.push(coupon?.id);
-  check("create coupon with restriction", create.status === 201 && coupon?.code === "TEST-PERCENT", `status=${create.status}`);
+  check("create coupon with restriction", create.status === 201 && coupon?.code === `TEST-PERCENT${SUFFIX}`, `status=${create.status}`);
 
   const detail = await req(`/v1/coupons/${coupon.id}`, { token: adminToken });
   check(
@@ -164,7 +168,7 @@ try {
     method: "POST",
     token: adminToken,
     body: {
-      code: "TEST-EXPIRED",
+      code: `TEST-EXPIRED${SUFFIX}`,
       kind: "fixed_amount",
       value: 50000,
       isActive: true,
@@ -172,16 +176,16 @@ try {
     },
   });
   createdCouponIds.push(expired.json?.data?.id);
-  const orderExpired = await makeOrder(customerToken, kingdomino, 1, "TEST-EXPIRED");
+  const orderExpired = await makeOrder(customerToken, kingdomino, 1, `TEST-EXPIRED${SUFFIX}`);
   check("expired coupon → 400", orderExpired.status === 400, `status=${orderExpired.status}`);
 
   const tooSmall = await req("/v1/coupons", {
     method: "POST",
     token: adminToken,
-    body: { code: "TEST-MIN", kind: "fixed_amount", value: 50000, minPurchaseToman: 100000000, isActive: true },
+    body: { code: `TEST-MIN${SUFFIX}`, kind: "fixed_amount", value: 50000, minPurchaseToman: 100000000, isActive: true },
   });
   createdCouponIds.push(tooSmall.json?.data?.id);
-  const orderMin = await makeOrder(customerToken, kingdomino, 1, "TEST-MIN");
+  const orderMin = await makeOrder(customerToken, kingdomino, 1, `TEST-MIN${SUFFIX}`);
   check("min-purchase not met → 400", orderMin.status === 400, `status=${orderMin.status}`);
 
   // ── 4. Product restriction ──────────────────────────────────────
@@ -189,7 +193,7 @@ try {
     method: "POST",
     token: adminToken,
     body: {
-      code: "TEST-RESTRICT",
+      code: `TEST-RESTRICT${SUFFIX}`,
       kind: "percentage",
       value: 10,
       isActive: true,
@@ -198,10 +202,10 @@ try {
   });
   createdCouponIds.push(restrict.json?.data?.id);
 
-  const orderWrong = await makeOrder(customerToken, kingdomino, 1, "TEST-RESTRICT");
+  const orderWrong = await makeOrder(customerToken, kingdomino, 1, `TEST-RESTRICT${SUFFIX}`);
   check("restriction mismatch (kingdomino) → 400", orderWrong.status === 400, `status=${orderWrong.status}`);
 
-  const orderRight = await makeOrder(customerToken, persianPremier, 1, "TEST-RESTRICT");
+  const orderRight = await makeOrder(customerToken, persianPremier, 1, `TEST-RESTRICT${SUFFIX}`);
   check(
     "restriction matches (persian-premier) → applied",
     orderRight.status === 201 && Number(orderRight.json?.data?.discountToman) === 150000,
@@ -212,19 +216,24 @@ try {
   const limited = await req("/v1/coupons", {
     method: "POST",
     token: adminToken,
-    body: { code: "TEST-LIMIT", kind: "fixed_amount", value: 10000, usageLimit: 1, isActive: true },
+    body: { code: `TEST-LIMIT${SUFFIX}`, kind: "fixed_amount", value: 10000, usageLimit: 1, isActive: true },
   });
   createdCouponIds.push(limited.json?.data?.id);
 
-  const use1 = await makeOrder(customerToken, kingdomino, 1, "TEST-LIMIT");
+  const use1 = await makeOrder(customerToken, kingdomino, 1, `TEST-LIMIT${SUFFIX}`);
   check("usageLimit 1: first use ok", use1.status === 201 && Number(use1.json?.data?.discountToman) === 10000);
-  const use2 = await makeOrder(customerToken, kingdomino, 1, "TEST-LIMIT");
+  const use2 = await makeOrder(customerToken, kingdomino, 1, `TEST-LIMIT${SUFFIX}`);
   check("usageLimit 1: second use → 400", use2.status === 400, `status=${use2.status}`);
 } catch (err) {
   check("test ran without exception", false, err.message);
 } finally {
   // ── Cleanup ─────────────────────────────────────────────────────
-  const client = new pg.Client({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  // TLS only for a remote DB: the portable local Postgres rejects an SSL request.
+  const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(DATABASE_URL ?? "");
+  const client = new pg.Client({
+    connectionString: DATABASE_URL,
+    ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+  });
   await client.connect();
   if (createdOrderIds.length) {
     for (const orderId of createdOrderIds) {

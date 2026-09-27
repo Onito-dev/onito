@@ -4,7 +4,25 @@
  * with server-side fee, tracking + status progression syncing the order,
  * and publisher isolation. Cleans up after itself.
  */
+import { readFileSync } from "node:fs";
+
 const BASE = "http://localhost:4000/api/v1";
+
+/** The direct-DB cleanup needs DATABASE_URL, which Prisma Client does not load. */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DB_URL = readDatabaseUrl();
 
 let passed = 0;
 let failed = 0;
@@ -76,8 +94,9 @@ async function main() {
   ok("methods list", methods.status === 200 && Array.isArray(methodList), `status=${methods.status}`);
   ok(
     "seed methods present",
-    methodList.some((m) => m.nameFa === "پست پیشتاز" && Number(m.baseCostToman) === 80000) &&
-      methodList.some((m) => m.nameFa === "تیپاکس")
+    methodList.some((m) => m.pricingMode === "fixed" && Number(m.baseCostToman) === 80000) &&
+      methodList.some((m) => m.pricingMode === "free") &&
+      methodList.some((m) => m.pricingMode === "recipient_pays")
   );
 
   // ── Public list (no auth) — only active ─────────────────────────────────
@@ -134,7 +153,12 @@ async function main() {
   ok("customer /me", me.status === 200, `status=${me.status}`);
 
   // ── Create order WITH shippingMethodId (fee must come from the server) ──
-  const postMethod = methodList.find((m) => m.nameFa === "پست پیشتاز");
+  // Pricing MODE is the stable contract — the seed names this method
+  // "پست پیشتاز — مبلغ ثابت", so matching the old display name found nothing.
+  const postMethod =
+    methodList.find((m) => m.pricingMode === "fixed" && Number(m.baseCostToman) === 80000) ??
+    methodList.find((m) => m.pricingMode === "fixed");
+  if (!postMethod) throw new Error("no fixed-fee shipping method in the seed");
   const orderRes = await api("/orders", {
     method: "POST",
     token: customerToken,
@@ -149,8 +173,8 @@ async function main() {
   ok("create order with shipping method", orderRes.status === 201 && !!orderRes.json?.data?.id, `status=${orderRes.status}`);
   createdOrderId = orderRes.json?.data?.id;
   ok(
-    "server-side shipping fee applied (80000)",
-    Number(orderRes.json?.data?.shippingFeeToman) === 80000,
+    `server-side shipping fee applied (${Number(postMethod.baseCostToman)})`,
+    Number(orderRes.json?.data?.shippingFeeToman) === Number(postMethod.baseCostToman),
     `got ${orderRes.json?.data?.shippingFeeToman}`
   );
   ok("shipment created with order", !!orderRes.json?.data?.shipment?.id, JSON.stringify(orderRes.json?.data?.shipment ?? null));
@@ -170,7 +194,7 @@ async function main() {
   ok("shipment detail", detail.status === 200 && detail.json?.data?.order?.id === createdOrderId, `status=${detail.status}`);
   ok(
     "method resolved on detail",
-    detail.json?.data?.method?.nameFa === "پست پیشتاز"
+    detail.json?.data?.method?.id === postMethod.id
   );
 
   // ── Update shipment: tracking + shipped (order status syncs) ────────────
@@ -238,7 +262,10 @@ async function main() {
   // ── Cleanup (no DELETE endpoint on orders — remove via Prisma) ──────────
   if (createdOrderId) {
     const { PrismaClient } = await import("@prisma/client");
-    const prisma = new PrismaClient();
+    // Prisma Client never loads apps/backend/.env by itself.
+    const prisma = new PrismaClient(
+      DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+    );
     await prisma.shipment.deleteMany({ where: { orderId: createdOrderId } });
     await prisma.orderItem.deleteMany({ where: { orderId: createdOrderId } });
     await prisma.orderEvent.deleteMany({ where: { orderId: createdOrderId } });

@@ -5,7 +5,25 @@
  * receipt upload → publisher, receipt verify → customer, shipment shipped →
  * customer, payment refund → customer. Cleans up after itself.
  */
+import { readFileSync } from "node:fs";
+
 const BASE = "http://localhost:4000/api/v1";
+
+/** The direct-DB cleanup needs DATABASE_URL, which Prisma Client does not load. */
+function readDatabaseUrl() {
+  for (const p of ["apps/backend/.env", "../apps/backend/.env"]) {
+    try {
+      const line = readFileSync(p, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("DATABASE_URL="));
+      if (line) return line.slice("DATABASE_URL=".length).replace(/^"|"$/g, "");
+    } catch {
+      /* try next path */
+    }
+  }
+  return process.env.DATABASE_URL;
+}
+const DB_URL = readDatabaseUrl();
 
 let passed = 0;
 let failed = 0;
@@ -85,7 +103,11 @@ async function main() {
   ok("rummikub found (iran-games product)", !!product);
 
   const methods = await api("/shipping/methods?pageSize=100", { token: adminToken });
-  const postMethod = (methods.json?.data?.data ?? []).find((m) => m.nameFa === "پست پیشتاز");
+  // Match the pricing MODE: the seed calls it "پست پیشتاز — مبلغ ثابت".
+  const postMethod =
+    (methods.json?.data?.data ?? []).find((m) => m.pricingMode === "fixed") ??
+    (methods.json?.data?.data ?? [])[0];
+  ok("a shipping method is available", !!postMethod, `name=${postMethod?.nameFa}`);
 
   const orderRes = await api("/orders", {
     method: "POST",
@@ -208,7 +230,9 @@ async function main() {
 
   // ── Cleanup (order + its notifications) ──────────────────────────────────
   const { PrismaClient } = await import("@prisma/client");
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient(
+    DB_URL ? { datasources: { db: { url: DB_URL } } } : {}
+  );
   await prisma.notification.deleteMany({
     where: {
       OR: [

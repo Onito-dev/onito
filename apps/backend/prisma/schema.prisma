@@ -847,7 +847,14 @@ model Shipment {
 }
 
 // ═════════════════════════════════════════════════════════════════════════
-// 12. SETTLEMENTS
+// 12. SETTLEMENTS (historical, READ-ONLY)
+//
+// Onito does NOT pay publishers out. A customer pays card-to-card straight
+// into the publisher's own card (Publisher.bankCardNumber) and the PUBLISHER
+// confirms the receipt, so money never passes through the platform and there
+// is no admin-side settlement to compute (`settlements.create/approve` were
+// removed). These tables are kept only so rows written before that decision
+// stay queryable via `GET /v1/settlements`.
 // ═════════════════════════════════════════════════════════════════════════
 
 model Settlement {
@@ -878,6 +885,7 @@ model Settlement {
   @@map("settlements")
 }
 
+// Which orders a historical settlement covered (see the SETTLEMENTS note above).
 model SettlementItem {
   settlementId String @map("settlement_id") @db.Uuid
   orderId      String @map("order_id") @db.Uuid

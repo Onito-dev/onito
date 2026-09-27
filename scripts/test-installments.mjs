@@ -33,7 +33,13 @@ function readDatabaseUrl() {
   return process.env.DATABASE_URL;
 }
 const DATABASE_URL = readDatabaseUrl();
-const PG = { connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } };
+// Cloud Postgres (Aiven) needs TLS without cert verification; the portable local
+// database from `npm run db:local` speaks plain TCP and rejects an SSL request.
+const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(DATABASE_URL ?? "");
+const PG = {
+  connectionString: DATABASE_URL,
+  ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
+};
 
 async function req(path, { method = "GET", token, body } = {}) {
   const headers = {};
@@ -60,16 +66,18 @@ let shipMethodId = null;
 
 try {
   // ── Gather fixtures ──────────────────────────────────────────────
-  const plans = (await req("/v1/payment-plans")).json.data ?? [];
-  const plan3 = plans.find((p) => p.installmentCount === 3 && p.slug === "3-installments");
-  check("payment plans available (3-installments)", Boolean(plan3));
-
   const cLogin = await req("/v1/auth/login", {
     method: "POST",
     body: { phone: "09121111111", password: "Demo-1234" },
   });
   const customerToken = cLogin.json?.data?.accessToken;
   check("customer login", Boolean(customerToken));
+
+  // Payment plans are read for checkout by ANY authenticated user — the endpoint
+  // is not public, so it needs the customer token.
+  const plans = (await req("/v1/payment-plans", { token: customerToken })).json?.data ?? [];
+  const plan3 = plans.find((p) => p.installmentCount === 3 && p.slug === "3-installments");
+  check("payment plans available (3-installments)", Boolean(plan3), plan3?.titleFa);
 
   const aLogin = await req("/v1/auth/login", {
     method: "POST",
@@ -80,7 +88,13 @@ try {
 
   // A shipping method is mandatory since the pricing-security fix.
   const methods = await req("/v1/shipping/methods?pageSize=100", { token: adminToken });
-  shipMethodId = methods.json?.data?.data?.find((m) => m.isActive)?.id;
+  const methodList = methods.json?.data?.data ?? [];
+  // Prefer the FREE method: the installment split then covers the product price
+  // exactly, so the amount assertions do not depend on a shipping fee.
+  shipMethodId = (
+    methodList.find((m) => m.pricingMode === "free") ??
+    methodList.find((m) => m.isActive)
+  )?.id;
   check("shipping method available", Boolean(shipMethodId));
 
   // The demo product persian-premier belongs to ایران گیمز (publisher isolation

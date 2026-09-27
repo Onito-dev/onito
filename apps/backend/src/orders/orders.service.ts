@@ -377,8 +377,17 @@ export class OrdersService {
     const approve = dto.action === "approve";
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Order-level receipts ONLY. A payment referenced by a payment_installment
+      // belongs to the installments module (POST /installments/:id/verify):
+      // sweeping it here approved/rejected installment receipts while their
+      // installments stayed under_review — and one rejected order receipt
+      // silently killed receipts that were still waiting for review.
       const pendingPayments = await tx.payment.findMany({
-        where: { orderId: id, status: { in: ["pending", "under_review"] } },
+        where: {
+          orderId: id,
+          status: { in: ["pending", "under_review"] },
+          installments: { none: {} },
+        },
       });
 
       for (const p of pendingPayments) {
@@ -392,7 +401,25 @@ export class OrdersService {
         });
       }
 
-      const nextPaymentStatus = approve ? "verified_paid" : "rejected";
+      // The status must describe the WHOLE order. When a schedule exists,
+      // approving the cash/shipping share is only a partial payment: marking it
+      // verified_paid showed customers a fully paid order while installments
+      // were still owed. A rejection still leaves the order "rejected" so the
+      // customer can upload a corrected receipt (and the installments module
+      // recomputes this column on every installment decision).
+      const installments = await tx.paymentInstallment.findMany({
+        where: { orderId: id },
+        select: { status: true },
+      });
+      const allInstallmentsPaid =
+        installments.length > 0 && installments.every((i) => i.status === "paid");
+      const nextPaymentStatus = !approve
+        ? "rejected"
+        : installments.length > 0
+          ? allInstallmentsPaid
+            ? "paid"
+            : "partially_paid"
+          : "verified_paid";
       const nextOrderStatus =
         approve &&
         (order.orderStatus === "pending_payment" || order.orderStatus === "in_review")
@@ -838,6 +865,20 @@ export class OrdersService {
             relatedOrderId: o.id,
           },
         });
+        // A settlement row too, not just the wallet ledger: without it the
+        // finance payments list, refunds and the storefront's payment-method
+        // inference (order-mapper) never saw money that a wallet actually paid —
+        // the order showed up as card-to-card with an empty card. Already
+        // succeeded, so the receipt queues and verifyReceipt never touch it.
+        await tx.payment.create({
+          data: {
+            orderId: o.id,
+            customerId: customer.id,
+            amountToman: finalPayable,
+            method: "wallet",
+            status: "succeeded",
+          },
+        });
       }
 
       // Generate per-line payment installments from the chosen plans.
@@ -916,7 +957,13 @@ export class OrdersService {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: {
-        items: { select: { product: { select: { publisherId: true, titleFa: true, priceToman: true, publisher: { select: { nameFa: true } } } } } },
+        items: {
+          select: {
+            lineTotalToman: true,
+            installmentPlanId: true,
+            product: { select: { publisherId: true, titleFa: true, priceToman: true, publisher: { select: { nameFa: true } } } },
+          },
+        },
         customer: true,
       },
     });
@@ -926,8 +973,14 @@ export class OrdersService {
     if (order.customer.userId !== user.id) {
       throw new ForbiddenException("فقط مالک سفارش می‌تواند رسید بارگذاری کند.");
     }
-    if (order.paymentStatus !== "pending") {
-      throw new BadRequestException("رسید فقط برای سفارش‌های در انتظار پرداخت قابل بارگذاری است.");
+    // Pending = nothing uploaded yet; rejected = the previous receipt was
+    // declined and the customer may send a corrected one. Anything else
+    // (receipt_uploaded, paid, verified_paid, refunded) must not take a new
+    // order-level receipt.
+    if (order.paymentStatus !== "pending" && order.paymentStatus !== "rejected") {
+      throw new BadRequestException(
+        "رسید فقط برای سفارش‌های در انتظار پرداخت یا با رسید ردشده قابل بارگذاری است.",
+      );
     }
 
     // Determine the vendor (first item's publisher).
@@ -939,9 +992,27 @@ export class OrdersService {
     // and installment lines uploads only its CASH share here (the installment
     // advances are recorded separately by the installments module), so the
     // amount is validated instead of trusted.
+    // Bound the receipt by what the order owes OUTSIDE its installment schedule.
+    // The coupon is applied once on the server, in two ledgers at the same time:
+    // `finalPayableToman` drops by the discount AND
+    // InstallmentsService.applyDiscountToSchedule spreads the same amount over
+    // the earliest installments. So the cash/shipping receipt may legitimately
+    // exceed finalPayableToman by the coupon share the schedule could NOT absorb
+    // (bounded by `discount − Σ plan item totals`, because a coupon never exceeds
+    // the items total). A plain `≤ finalPayableToman` check rejected exactly the
+    // receipts that made the books balance on coupon-heavy mixed carts.
+    const planItemsPrincipalToman = order.items.reduce(
+      (sum, item) => (item.installmentPlanId ? sum + item.lineTotalToman : sum),
+      0n,
+    );
+    const couponBeyondScheduleToman =
+      order.discountToman > planItemsPrincipalToman
+        ? order.discountToman - planItemsPrincipalToman
+        : 0n;
+    const maxReceiptToman = order.finalPayableToman + couponBeyondScheduleToman;
     const receiptAmount =
       body.amountToman != null ? BigInt(body.amountToman) : order.finalPayableToman;
-    if (receiptAmount <= 0n || receiptAmount > order.finalPayableToman) {
+    if (receiptAmount <= 0n || receiptAmount > maxReceiptToman) {
       throw new BadRequestException("مبلغ رسید با مبلغ سفارش هم‌خوانی ندارد.");
     }
     const payment = await this.prisma.$transaction(async (tx) => {

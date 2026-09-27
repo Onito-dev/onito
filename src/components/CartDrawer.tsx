@@ -89,10 +89,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         },
         body: JSON.stringify({
           code,
+          // The pre-check must price the cart exactly like the order does: a
+          // campaign TIER overrides the product price and add-ons are charged
+          // once per line. Sending only productId/quantity made the shown
+          // discount (and the min-purchase test) disagree with what the order
+          // transaction then applied — a cart could look coupon-valid and still
+          // fail at submit.
           items: items.map((item) => ({
             productId: item.gameId,
             campaignId: item.campaignId,
+            campaignTierId: item.tierId,
             quantity: item.quantity,
+            addons: item.selectedAddons?.map((addon) => ({
+              addonId: addon.addonId,
+              quantity: 1,
+            })),
           })),
         }),
       });

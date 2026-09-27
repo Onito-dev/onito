@@ -140,6 +140,34 @@ export class PaymentsService {
         data: { status: "refunded", reviewedBy: actor.id, reviewedAt: new Date() },
       });
 
+      // Wallet money must travel BACK to the wallet. Refunding a wallet
+      // settlement used to flip the payment status while the balance stayed
+      // debited — the customer lost the money to a status change. Card-to-card
+      // refunds remain a manual bank transfer (there is no gateway), so only the
+      // wallet path can move money inside the system.
+      let walletBalanceToman: bigint | null = null;
+      if (payment.method === "wallet") {
+        const wallet = await tx.wallet.upsert({
+          where: { customerId: payment.customerId },
+          update: { balanceToman: { increment: payment.amountToman } },
+          create: {
+            customerId: payment.customerId,
+            balanceToman: payment.amountToman,
+          },
+        });
+        walletBalanceToman = wallet.balanceToman;
+        await tx.walletTransaction.create({
+          data: {
+            customerId: payment.customerId,
+            type: "refund",
+            amountToman: payment.amountToman,
+            status: "succeeded",
+            titleFa: "بازگشت وجه سفارش به کیف پول",
+            relatedOrderId: payment.orderId,
+          },
+        });
+      }
+
       const remaining = await tx.payment.count({
         where: { orderId: payment.orderId, status: { notIn: ["refunded", "rejected", "failed"] } },
       });
@@ -164,7 +192,7 @@ export class PaymentsService {
         },
       });
 
-      return { updated, orderPaymentStatus: orderStatus };
+      return { updated, orderPaymentStatus: orderStatus, walletBalanceToman };
     });
 
     await this.audit.write({
@@ -174,15 +202,25 @@ export class PaymentsService {
       entityKind: "Payment",
       entityId: id,
       previousValue: { status: payment.status },
-      newValue: { status: result.updated.status, orderPaymentStatus: result.orderPaymentStatus },
+      newValue: {
+        status: result.updated.status,
+        orderPaymentStatus: result.orderPaymentStatus,
+        // BigInt → Number for the JSON audit payload (same wire rule as the API).
+        walletBalanceToman:
+          result.walletBalanceToman === null ? null : Number(result.walletBalanceToman),
+      },
     });
 
-    // Notify the customer that the payment was refunded.
+    // Notify the customer that the payment was refunded (a wallet refund says
+    // so explicitly: the money is back in the balance and spendable again).
     await this.notifications.notifyForOrder(payment.orderId, {
       toCustomer: true,
       type: "payment_refunded",
       titleFa: "استرداد پرداخت",
-      bodyFa: `پرداخت سفارش به مبلغ ${Number(payment.amountToman).toLocaleString("fa-IR")} تومان استرداد شد`,
+      bodyFa:
+        result.walletBalanceToman === null
+          ? `پرداخت سفارش به مبلغ ${Number(payment.amountToman).toLocaleString("fa-IR")} تومان استرداد شد`
+          : `پرداخت سفارش به مبلغ ${Number(payment.amountToman).toLocaleString("fa-IR")} تومان به کیف پول شما بازگشت`,
       entityKind: "Payment",
       entityId: id,
     });

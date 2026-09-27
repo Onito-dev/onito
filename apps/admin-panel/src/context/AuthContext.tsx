@@ -21,6 +21,15 @@ const STORAGE_KEY = "onito_admin_auth_v1";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "/backend-api";
 
+// Same normalization the api-client applies: an absolute base without /api gets
+// it appended, a same-origin base (/backend-api) is used as-is.
+const REFRESH_URL = (() => {
+  const base = API_BASE_URL.trim().replace(/\/+$/, "");
+  if (!base) return "/v1/auth/refresh";
+  if (base.startsWith("/") || base.endsWith("/api")) return `${base}/v1/auth/refresh`;
+  return `${base}/api/v1/auth/refresh`;
+})();
+
 export interface AdminMe {
   user: { id: string; displayName?: string | null; phone?: string | null };
   roles: string[];
@@ -74,14 +83,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   }, [clearTokens, router]);
 
+  /** Persist a rotated pair (memory first — the retry reads the ref). */
+  const persistTokens = useCallback((tokens: Tokens) => {
+    tokensRef.current = tokens;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
+    } catch {
+      // storage unavailable — the in-memory pair still covers this tab
+    }
+  }, []);
+
+  /**
+   * Access tokens last 15 minutes, refresh tokens 7 days. Without this the
+   * first expired request would drop the session and throw away a perfectly
+   * good refresh token. Plain fetch (not `api`) so a failing refresh cannot
+   * recurse back into the 401 handler.
+   */
+  const refreshSession = useCallback(async () => {
+    const current = tokensRef.current ?? readStoredTokens();
+    if (!current?.refreshToken) return null;
+    try {
+      const res = await fetch(REFRESH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      });
+      if (!res.ok) return null;
+      const body = await res.json().catch(() => null);
+      const data = body?.data ?? body;
+      if (!data?.accessToken || !data?.refreshToken) return null;
+      return {
+        accessToken: String(data.accessToken),
+        refreshToken: String(data.refreshToken),
+      };
+    } catch {
+      return null;
+    }
+  }, []);
+
   const api = useMemo(
     () =>
       createClient({
         baseUrl: API_BASE_URL,
         getAccessToken: () => tokensRef.current?.accessToken ?? null,
         onUnauthorized: handleUnauthorized,
+        refreshSession,
+        onSessionRefreshed: persistTokens,
       }),
-    [handleUnauthorized]
+    [handleUnauthorized, refreshSession, persistTokens]
   );
 
   // Restore session on first mount.

@@ -3,8 +3,15 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 
-/** Statuses whose payment has actually been received. */
-const PAID_ORDER_STATUSES = ["paid", "verified_paid", "partially_paid"];
+/** Orders that are FULLY settled. */
+const SETTLED_PAYMENT_STATUSES = ["paid", "verified_paid"];
+/**
+ * …plus orders where only PART of the money has arrived. Sales/grouping reports
+ * use this list, but the order TOTAL in this group must never be reported as
+ * «وصول‌شده»: an installment order with one approved advance is not collected,
+ * so money metrics are read from the ledger (`receivedTotals`).
+ */
+const PAID_ORDER_STATUSES = [...SETTLED_PAYMENT_STATUSES, "partially_paid"];
 
 /** The product report and dashboards count sales by the ORDER status
  *  (وضعیت سفارش) — not by payment status. A cancelled or refunded order is
@@ -510,6 +517,74 @@ export class ReportsService {
     };
   }
 
+  /**
+   * Money actually RECEIVED, read from the LEDGER — not from order totals.
+   *
+   * An order's `finalPayableToman` is the whole invoice (and it excludes the
+   * plan's interest and per-installment fees), so summing order totals for every
+   * order with any payment counted an installment order's FULL amount the moment
+   * one advance was approved. Real receipts are:
+   *   Σ succeeded payments (order-level receipts + approved installments + wallet
+   *     settlements) + Σ installments settled WITHOUT a payment row (finance
+   *     marked them paid, or a coupon covered them).
+   * Both sides are scoped to non-cancelled, non-refunded orders.
+   */
+  private async receivedTotals(publisherId?: string | null) {
+    const orderScope: Prisma.OrderWhereInput = {
+      orderStatus: { notIn: DEAD_ORDER_STATUSES },
+      ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
+    };
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const startOfMonth = new Date(startOfDay.getFullYear(), startOfDay.getMonth(), 1);
+
+    const paymentWhere = (
+      receivedAt?: Date,
+    ): Prisma.PaymentWhereInput => ({
+      status: "succeeded",
+      order: orderScope,
+      // An approved receipt is money in on its review date; a wallet settlement
+      // has no review and counts from its creation.
+      ...(receivedAt
+        ? { OR: [{ reviewedAt: { gte: receivedAt } }, { reviewedAt: null, createdAt: { gte: receivedAt } }] }
+        : {}),
+    });
+    const manualInstallmentWhere = (
+      paidAt?: Date,
+    ): Prisma.PaymentInstallmentWhereInput => ({
+      status: "paid",
+      paymentId: null,
+      order: orderScope,
+      ...(paidAt ? { paidAt: { gte: paidAt } } : {}),
+    });
+
+    const [paymentsAll, paymentsToday, paymentsMonth, manualAll, manualToday, manualMonth] =
+      await Promise.all([
+        this.prisma.payment.aggregate({ _sum: { amountToman: true }, where: paymentWhere() }),
+        this.prisma.payment.aggregate({ _sum: { amountToman: true }, where: paymentWhere(startOfDay) }),
+        this.prisma.payment.aggregate({ _sum: { amountToman: true }, where: paymentWhere(startOfMonth) }),
+        this.prisma.paymentInstallment.aggregate({
+          _sum: { amountToman: true },
+          where: manualInstallmentWhere(),
+        }),
+        this.prisma.paymentInstallment.aggregate({
+          _sum: { amountToman: true },
+          where: manualInstallmentWhere(startOfDay),
+        }),
+        this.prisma.paymentInstallment.aggregate({
+          _sum: { amountToman: true },
+          where: manualInstallmentWhere(startOfMonth),
+        }),
+      ]);
+
+    const sum = (value: bigint | null | undefined) => value ?? 0n;
+    return {
+      totalToman: Number(sum(paymentsAll._sum.amountToman) + sum(manualAll._sum.amountToman)),
+      todayToman: Number(sum(paymentsToday._sum.amountToman) + sum(manualToday._sum.amountToman)),
+      monthToman: Number(sum(paymentsMonth._sum.amountToman) + sum(manualMonth._sum.amountToman)),
+    };
+  }
+
   private async installmentStats(publisherId?: string | null) {
     const orderScope: Prisma.PaymentInstallmentWhereInput = publisherId
       ? { order: { items: { some: { product: { publisherId } } } } }
@@ -589,25 +664,21 @@ export class ReportsService {
   }
 
   private async publisherDashboard(publisherId: string) {
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const ownProducts: Prisma.OrderWhereInput = {
       items: { some: { product: { publisherId } } },
     };
 
+    // «وصول‌شده» comes from the ledger, not from order totals (see receivedTotals).
+    const received = await this.receivedTotals(publisherId);
+
     const [
       activeProducts,
       ordersCount,
-      sales,
       grossOrderTotal,
       paidOrdersCount,
       pendingPaymentOrdersCount,
       installmentOrdersCount,
-      todaySales,
-      monthSales,
       pendingReceipts,
-      unsettled,
       activeCampaigns,
       outOfStock,
       installments,
@@ -618,25 +689,17 @@ export class ReportsService {
       this.prisma.order.count({
         where: { ...ownProducts, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
-      // Money actually received: paid + partially_paid orders only.
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          ...ownProducts,
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: DEAD_ORDER_STATUSES },
-        },
-      }),
       // Total real sales value: every non-cancelled order (incl. unpaid
       // installment orders) — matches the «فروش کل (واقعی)» label.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
         where: { ...ownProducts, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
-      // Sales counted by ORDER status: any non-cancelled order is a sale.
+      // Settled orders only — the «سفارش‌های پرداخت‌شده» count.
       this.prisma.order.count({
         where: {
           ...ownProducts,
+          paymentStatus: { in: SETTLED_PAYMENT_STATUSES },
           orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
@@ -650,31 +713,11 @@ export class ReportsService {
       this.prisma.order.count({
         where: { ...ownProducts, paymentStatus: "partially_paid" },
       }),
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          ...ownProducts,
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          createdAt: { gte: startOfDay },
-        },
-      }),
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          ...ownProducts,
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          createdAt: { gte: startOfMonth },
-        },
-      }),
       this.prisma.payment.count({
         where: {
           status: { in: ["pending", "under_review"] },
           order: { items: { some: { product: { publisherId } } } },
         },
-      }),
-      this.prisma.settlement.aggregate({
-        _sum: { publisherShareToman: true },
-        where: { publisherId, status: { notIn: ["paid", "cancelled"] } },
       }),
       this.prisma.campaign.count({ where: { publisherId, status: "active" } }),
       this.prisma.inventory.count({
@@ -688,15 +731,14 @@ export class ReportsService {
     return {
       activeProducts,
       ordersCount,
-      salesTotalToman: Number(sales._sum.finalPayableToman ?? 0),
+      salesTotalToman: received.totalToman,
       grossOrderTotalToman: Number(grossOrderTotal._sum.finalPayableToman ?? 0),
       paidOrdersCount,
       pendingPaymentOrdersCount,
       installmentOrdersCount,
-      salesTodayToman: Number(todaySales._sum.finalPayableToman ?? 0),
-      salesMonthToman: Number(monthSales._sum.finalPayableToman ?? 0),
+      salesTodayToman: received.todayToman,
+      salesMonthToman: received.monthToman,
       pendingReceipts,
-      unsettledAmountToman: Number(unsettled._sum.publisherShareToman ?? 0),
       activeCampaigns,
       outOfStockProducts: outOfStock,
       installments,
@@ -708,12 +750,11 @@ export class ReportsService {
   private async globalDashboard() {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    // «وصول‌شده» comes from the ledger, not from order totals (see receivedTotals).
+    const received = await this.receivedTotals();
 
     const [
-      totalSales,
-      todaySales,
-      monthSales,
       grossOrderTotal,
       ordersCount,
       newOrdersCount,
@@ -729,35 +770,10 @@ export class ReportsService {
       activeCampaigns,
       kickstarterSales,
       publishersCount,
-      unsettled,
       installments,
       monthlySales,
       cancelled,
     ] = await Promise.all([
-      // Money actually received (paid + partially_paid), excluding dead orders.
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: DEAD_ORDER_STATUSES },
-        },
-      }),
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: DEAD_ORDER_STATUSES },
-          createdAt: { gte: startOfDay },
-        },
-      }),
-      this.prisma.order.aggregate({
-        _sum: { finalPayableToman: true },
-        where: {
-          paymentStatus: { in: PAID_ORDER_STATUSES },
-          orderStatus: { notIn: DEAD_ORDER_STATUSES },
-          createdAt: { gte: startOfMonth },
-        },
-      }),
       // Total real sales value: every non-cancelled order (incl. unpaid
       // installment orders) — matches the «فروش کل (واقعی)» label.
       this.prisma.order.aggregate({
@@ -766,8 +782,11 @@ export class ReportsService {
       }),
       this.prisma.order.count({ where: { orderStatus: { notIn: DEAD_ORDER_STATUSES } } }),
       this.prisma.order.count({ where: { createdAt: { gte: startOfDay } } }),
+      // «سفارش‌های پرداخت‌شده» — settled orders only. This used to be a second
+      // count of ALL non-cancelled orders, so the card showed every real order.
       this.prisma.order.count({
         where: {
+          paymentStatus: { in: SETTLED_PAYMENT_STATUSES },
           orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
@@ -794,19 +813,15 @@ export class ReportsService {
       this.prisma.campaign.count({ where: { status: "active" } }),
       this.prisma.campaign.aggregate({ _sum: { raisedToman: true } }),
       this.prisma.publisher.count(),
-      this.prisma.settlement.aggregate({
-        _sum: { publisherShareToman: true },
-        where: { status: { notIn: ["paid", "cancelled"] } },
-      }),
       this.installmentStats(null),
       this.salesTrend(null),
       this.cancelledStats(null),
     ]);
 
     return {
-      salesTodayToman: Number(todaySales._sum.finalPayableToman ?? 0),
-      salesMonthToman: Number(monthSales._sum.finalPayableToman ?? 0),
-      salesTotalToman: Number(totalSales._sum.finalPayableToman ?? 0),
+      salesTodayToman: received.todayToman,
+      salesMonthToman: received.monthToman,
+      salesTotalToman: received.totalToman,
       grossOrderTotalToman: Number(grossOrderTotal._sum.finalPayableToman ?? 0),
       ordersCount,
       newOrdersCount,
@@ -822,7 +837,6 @@ export class ReportsService {
       activeCampaigns,
       kickstarterSalesToman: Number(kickstarterSales._sum.raisedToman ?? 0),
       publishersCount,
-      unsettledAmountToman: Number(unsettled._sum.publisherShareToman ?? 0),
       installments,
       cancelled,
       monthlySales,

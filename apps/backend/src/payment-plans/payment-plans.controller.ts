@@ -20,6 +20,7 @@ import { PermissionsGuard } from "../common/guards/permissions.guard";
 import { Permissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, AuthUser } from "../common/decorators/current-user.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 /**
  * Payment plans (طرح‌های اقساطی) — the admin-managed catalog of installment
@@ -58,17 +59,20 @@ export class PaymentPlansController {
     const slug =
       body.slug ??
       `plan-${body.installmentCount}-${Date.now().toString(36)}`;
-    const plan = await this.prisma.paymentPlan.create({
-      data: {
-        slug,
-        nameFa: body.nameFa,
-        installmentCount: body.installmentCount,
-        interestRatePercent: body.interestRatePercent,
-        fixedFeeToman: body.fixedFeeToman != null ? BigInt(body.fixedFeeToman) : null,
-        descriptionFa: body.descriptionFa ?? null,
-        isActive: body.isActive,
-      },
-    });
+    // `slug` is unique — a duplicate plan slug is a 409, not a 500.
+    const plan = await withUniqueConflict("طرح پرداخت", () =>
+      this.prisma.paymentPlan.create({
+        data: {
+          slug,
+          nameFa: body.nameFa,
+          installmentCount: body.installmentCount,
+          interestRatePercent: body.interestRatePercent,
+          fixedFeeToman: body.fixedFeeToman != null ? BigInt(body.fixedFeeToman) : null,
+          descriptionFa: body.descriptionFa ?? null,
+          isActive: body.isActive,
+        },
+      })
+    );
     await this.audit.write({
       actor: user,
       ip: req.ip,

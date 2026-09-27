@@ -49,8 +49,15 @@ async function fetchUncached<T>(path: string, init?: RequestInit): Promise<T> {
   const body = await res.json().catch(() => null);
 
   if (!res.ok) {
+    // The NestJS error envelope is { success:false, statusCode, error:{ code,
+    // message } }. Reading only a top-level `message` threw the Persian reason
+    // away and every proxy replied “Backend returned 400” to the user.
+    const envelope = body as
+      | { error?: { message?: unknown }; message?: unknown }
+      | null;
     const msg =
-      (body as Record<string, unknown>)?.message?.toString() ||
+      envelope?.error?.message?.toString() ||
+      envelope?.message?.toString() ||
       `Backend returned ${res.status}`;
     throw new BackendError(res.status, msg, body);
   }

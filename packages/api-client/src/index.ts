@@ -34,6 +34,20 @@ import type {
   Settlement,
   Shipment,
   ShippingMethod,
+  ApprovalRequest,
+  AuditLogEntry,
+  Banner,
+  BannerBody,
+  BlogPost,
+  BlogPostBody,
+  BlogPostUpdateBody,
+  CreateApprovalBody,
+  Faq,
+  FaqBody,
+  Page,
+  PageBody,
+  ReviewApprovalBody,
+  Setting,
   SystemHealth,
   UpdateCampaignBody,
   UpdateCouponBody,
@@ -78,6 +92,15 @@ interface ClientOptions {
   baseUrl: string;
   getAccessToken?: () => string | null;
   onUnauthorized?: () => void;
+  /**
+   * Called when a request comes back 401. Resolve with fresh tokens to have the
+   * original request retried once, or with `null` to give up (`onUnauthorized`
+   * then runs). Access tokens live 15 minutes while refresh tokens live 7 days,
+   * so without this a panel silently logs the user out mid-session.
+   */
+  refreshSession?: () => Promise<{ accessToken: string; refreshToken: string } | null>;
+  /** Persist freshly minted tokens (the retry reads them via `getAccessToken`). */
+  onSessionRefreshed?: (tokens: { accessToken: string; refreshToken: string }) => void;
 }
 
 interface PaginationParams {
@@ -97,7 +120,32 @@ export interface Paginated<T> {
 }
 
 export function createClient(options: ClientOptions) {
-  const { baseUrl, getAccessToken, onUnauthorized } = options;
+  const {
+    baseUrl,
+    getAccessToken,
+    onUnauthorized,
+    refreshSession,
+    onSessionRefreshed,
+  } = options;
+
+  /**
+   * Single-flight refresh: a page that fires five requests with an expired
+   * token must rotate the refresh token ONCE (the backend revokes it on use, so
+   * parallel rotations would make every request after the first fail).
+   */
+  let refreshInFlight: Promise<{ accessToken: string; refreshToken: string } | null> | null =
+    null;
+  function refreshOnce() {
+    if (!refreshSession) return Promise.resolve(null);
+    if (!refreshInFlight) {
+      refreshInFlight = refreshSession()
+        .catch(() => null)
+        .finally(() => {
+          refreshInFlight = null;
+        });
+    }
+    return refreshInFlight;
+  }
 
   const cleanBase = (baseUrl || "").trim().replace(/\/+$/, "");
   // If baseUrl is an absolute URL pointing to backend without trailing /api, ensure /api is attached
@@ -112,7 +160,9 @@ export function createClient(options: ClientOptions) {
   async function request<T>(
     path: string,
     init: RequestInit = {},
-    query?: Record<string, unknown>
+    query?: Record<string, unknown>,
+    /** Internal: true once the request has already been retried after a refresh. */
+    retried = false
   ): Promise<T> {
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
     const fullPath = `${normalizedBase}${cleanPath}`.replace(/([^:]\/)\/+/g, "$1");
@@ -152,6 +202,13 @@ export function createClient(options: ClientOptions) {
     }
 
     if (res.status === 401) {
+      if (!retried && refreshSession) {
+        const fresh = await refreshOnce();
+        if (fresh) {
+          onSessionRefreshed?.(fresh);
+          return request<T>(path, init, query, true);
+        }
+      }
       onUnauthorized?.();
     }
 
@@ -438,6 +495,11 @@ export function createClient(options: ClientOptions) {
       },
     },
 
+    /**
+     * READ-ONLY historical settlement rows. Onito has no publisher payout flow
+     * (card-to-card straight to the publisher's own card, confirmed by the
+     * publisher), so there is no create/approve/pay method here on purpose.
+     */
     settlements: {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Settlement>>("/v1/settlements", {}, params),
@@ -469,6 +531,105 @@ export function createClient(options: ClientOptions) {
         request<Notification>(`/v1/notifications/${id}/read`, { method: "POST" }),
       markAllRead: () =>
         request<{ count: number }>("/v1/notifications/read-all", { method: "POST" }),
+    },
+
+    /** Content (CMS): posts, pages, faqs, banners, settings. */
+    content: {
+      posts: {
+        list: (params: PaginationParams = {}) =>
+          request<Paginated<BlogPost>>("/v1/content/posts", {}, params),
+        get: (id: string) => request<BlogPost>(`/v1/content/posts/${id}`),
+        create: (body: BlogPostBody) =>
+          request<BlogPost>("/v1/content/posts", {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        update: (id: string, body: BlogPostUpdateBody) =>
+          request<BlogPost>(`/v1/content/posts/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }),
+        remove: (id: string) =>
+          request<{ id: string }>(`/v1/content/posts/${id}`, { method: "DELETE" }),
+      },
+      pages: {
+        list: (params: PaginationParams = {}) =>
+          request<Paginated<Page>>("/v1/content/pages", {}, params),
+        get: (id: string) => request<Page>(`/v1/content/pages/${id}`),
+        create: (body: PageBody) =>
+          request<Page>("/v1/content/pages", { method: "POST", body: JSON.stringify(body) }),
+        update: (id: string, body: Partial<PageBody>) =>
+          request<Page>(`/v1/content/pages/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }),
+        remove: (id: string) =>
+          request<{ id: string }>(`/v1/content/pages/${id}`, { method: "DELETE" }),
+      },
+      faqs: {
+        list: (params: PaginationParams = {}) =>
+          request<Paginated<Faq>>("/v1/content/faqs", {}, params),
+        create: (body: FaqBody) =>
+          request<Faq>("/v1/content/faqs", { method: "POST", body: JSON.stringify(body) }),
+        update: (id: string, body: Partial<FaqBody>) =>
+          request<Faq>(`/v1/content/faqs/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }),
+        remove: (id: string) =>
+          request<{ id: string }>(`/v1/content/faqs/${id}`, { method: "DELETE" }),
+      },
+      banners: {
+        list: (params: PaginationParams = {}) =>
+          request<Paginated<Banner>>("/v1/content/banners", {}, params),
+        create: (body: BannerBody) =>
+          request<Banner>("/v1/content/banners", { method: "POST", body: JSON.stringify(body) }),
+        update: (id: string, body: Partial<BannerBody>) =>
+          request<Banner>(`/v1/content/banners/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          }),
+        remove: (id: string) =>
+          request<{ id: string }>(`/v1/content/banners/${id}`, { method: "DELETE" }),
+      },
+      settings: {
+        list: () => request<Setting[]>("/v1/content/settings"),
+        get: (key: string) => request<Setting>(`/v1/content/settings/${key}`),
+        /** The whole JSON document for that key is replaced. */
+        set: (key: string, value: unknown) =>
+          request<Setting>(`/v1/content/settings/${key}`, {
+            method: "PUT",
+            body: JSON.stringify({ value }),
+          }),
+        remove: (key: string) =>
+          request<{ key: string }>(`/v1/content/settings/${key}`, { method: "DELETE" }),
+      },
+    },
+
+    /** Publisher change approvals — an approved request is APPLIED server-side. */
+    approvals: {
+      list: (params: PaginationParams = {}) =>
+        request<Paginated<ApprovalRequest>>("/v1/approvals", {}, params),
+      get: (id: string) => request<ApprovalRequest>(`/v1/approvals/${id}`),
+      create: (body: CreateApprovalBody) =>
+        request<ApprovalRequest>("/v1/approvals", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      review: (id: string, body: ReviewApprovalBody) =>
+        request<ApprovalRequest>(`/v1/approvals/${id}/review`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      withdraw: (id: string) =>
+        request<ApprovalRequest>(`/v1/approvals/${id}/withdraw`, { method: "PATCH" }),
+    },
+
+    /** Read-only audit trail (`audit.read`). */
+    auditLogs: {
+      list: (params: PaginationParams = {}) =>
+        request<Paginated<AuditLogEntry>>("/v1/audit-logs", {}, params),
+      get: (id: string) => request<AuditLogEntry>(`/v1/audit-logs/${id}`),
     },
   };
 }

@@ -28,6 +28,8 @@ interface PendingInstallmentItem {
   orderNumber: string;
   customerName: string;
   customerPhone: string;
+  /** Real `payment_installments` id — the receipt is approved on THIS row. */
+  installmentId?: string;
   stageNumber: number;
   stageName: string;
   amountToman: number;
@@ -42,10 +44,16 @@ interface VendorAdminDashboardProps {
   campaigns: KickstarterCampaign[];
   vendors: Vendor[];
   user?: User;
+  /**
+   * True only for staff/publishers holding `payments.verify`. The API enforces
+   * the permission either way; this flag keeps the storefront from OFFERING a
+   * review action it cannot actually perform.
+   */
+  canVerifyReceipts: boolean;
   onApproveReceipt: (orderId: string) => void;
   onRejectReceipt: (orderId: string, reason: string) => void;
-  onApproveInstallmentReceipt?: (orderId: string, stageNumber: number) => void;
-  onRejectInstallmentReceipt?: (orderId: string, stageNumber: number, reason: string) => void;
+  onApproveInstallmentReceipt?: (installmentId: string) => void;
+  onRejectInstallmentReceipt?: (installmentId: string, reason: string) => void;
   // No wallet-deposit props: customers cannot top up their wallet, so there is
   // no deposit receipt for anyone to approve here. Money is added server-side
   // by an admin/finance credit (`POST /api/v1/wallet/credit`).
@@ -56,6 +64,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
   campaigns,
   vendors,
   user,
+  canVerifyReceipts,
   onApproveReceipt,
   onRejectReceipt,
   onApproveInstallmentReceipt,
@@ -96,6 +105,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
   const pendingInstallments: PendingInstallmentItem[] = [];
   orders.forEach(order => {
     const rawStages = order.installmentStages || (order.installmentSchedule ? order.installmentSchedule.map(s => ({
+      id: s.id,
       stageNumber: s.installmentNumber,
       stageName: s.title,
       amountToman: s.amountToman,
@@ -113,6 +123,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
           orderNumber: order.orderNumber,
           customerName: order.user?.name || order.user?.displayName || 'خریدار',
           customerPhone: order.user?.phone || '۰۹۱۲۳۴۵۶۷۸۹',
+          installmentId: stage.id,
           stageNumber: stage.stageNumber,
           stageName: stage.stageName,
           amountToman: stage.amountToman,
@@ -138,16 +149,24 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
     setRejectReason('');
   };
 
-  const handleApproveInstallment = (orderId: string, stageNumber: number) => {
+  const handleApproveInstallment = (item: PendingInstallmentItem) => {
+    if (!item.installmentId) {
+      alert('شناسهٔ این قسط در سرور یافت نشد؛ سفارش‌ها را دوباره بارگذاری کنید.');
+      return;
+    }
     if (onApproveInstallmentReceipt) {
-      onApproveInstallmentReceipt(orderId, stageNumber);
+      onApproveInstallmentReceipt(item.installmentId);
     }
     setSelectedInstallment(null);
   };
 
-  const handleRejectInstallment = (orderId: string, stageNumber: number) => {
+  const handleRejectInstallment = (item: PendingInstallmentItem) => {
+    if (!item.installmentId) {
+      alert('شناسهٔ این قسط در سرور یافت نشد؛ سفارش‌ها را دوباره بارگذاری کنید.');
+      return;
+    }
     if (onRejectInstallmentReceipt) {
-      onRejectInstallmentReceipt(orderId, stageNumber, rejectReason || 'اطلاعات فیش بانکی قسط مورد تایید نیست.');
+      onRejectInstallmentReceipt(item.installmentId, rejectReason || 'اطلاعات فیش بانکی قسط مورد تایید نیست.');
     }
     setSelectedInstallment(null);
     setRejectReason('');
@@ -234,6 +253,18 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
 
       {/* Tab 1: Receipts Queue */}
       {activeTab === 'receipts' && (
+        <>
+        {!canVerifyReceipts && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+            <span className="leading-relaxed">
+              این نما فقط برای مرور است. تأیید یا رد رسید به مجوز
+              <strong className="mx-1 font-mono">payments.verify</strong>
+              نیاز دارد و از پنل مدیریت (پورت ۳۰۰۱) یا پنل ناشر (پورت ۳۰۰۲) انجام
+              می‌شود؛ اقدام از این صفحه در سرور ثبت نمی‌شود.
+            </span>
+          </div>
+        )}
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-6 animate-in fade-in">
 
           {/* Subfilter Pills */}
@@ -359,13 +390,15 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
                               <span>بررسی فیش</span>
                             </button>
 
-                            <button
-                              onClick={() => handleApproveOrderReceipt(order.id)}
-                              className="bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] font-bold py-2.5 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-lg shadow-emerald-600/20"
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>تایید واریز</span>
-                            </button>
+                            {canVerifyReceipts && (
+                              <button
+                                onClick={() => handleApproveOrderReceipt(order.id)}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] font-bold py-2.5 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-lg shadow-emerald-600/20"
+                              >
+                                <Check className="w-4 h-4" />
+                                <span>تایید واریز</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -441,13 +474,15 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
                               <span>بررسی فیش</span>
                             </button>
 
-                            <button
-                              onClick={() => handleApproveInstallment(inst.orderId, inst.stageNumber)}
-                              className="bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] font-bold py-2.5 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-lg shadow-emerald-600/20"
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>تایید قسط</span>
-                            </button>
+                            {canVerifyReceipts && (
+                              <button
+                                onClick={() => handleApproveInstallment(inst)}
+                                className="bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] font-bold py-2.5 px-4 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-lg shadow-emerald-600/20"
+                              >
+                                <Check className="w-4 h-4" />
+                                <span>تایید قسط</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -463,6 +498,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* Tab 2: Campaigns Overview */}
@@ -752,12 +788,14 @@ CREATE TABLE IF NOT EXISTS onito_games (
             <div className="flex gap-3 pt-2">
               <button
                 onClick={() => handleRejectOrderReceipt(selectedReceiptOrder.id)}
+                disabled={!canVerifyReceipts}
                 className="flex-1 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-600/30 py-3 rounded-xl text-xs font-bold transition-colors"
               >
                 رد فیش واریزی
               </button>
               <button
                 onClick={() => handleApproveOrderReceipt(selectedReceiptOrder.id)}
+                disabled={!canVerifyReceipts}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] py-3 rounded-xl text-xs font-black transition-colors shadow-lg shadow-emerald-600/20"
               >
                 تایید نهایی و صدور حواله
@@ -815,13 +853,15 @@ CREATE TABLE IF NOT EXISTS onito_games (
 
             <div className="flex gap-3 pt-2">
               <button
-                onClick={() => handleRejectInstallment(selectedInstallment.orderId, selectedInstallment.stageNumber)}
+                onClick={() => handleRejectInstallment(selectedInstallment)}
+                disabled={!canVerifyReceipts}
                 className="flex-1 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-600/30 py-3 rounded-xl text-xs font-bold transition-colors"
               >
                 رد فیش قسط
               </button>
               <button
-                onClick={() => handleApproveInstallment(selectedInstallment.orderId, selectedInstallment.stageNumber)}
+                onClick={() => handleApproveInstallment(selectedInstallment)}
+                disabled={!canVerifyReceipts}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-[color:var(--cs-white)] py-3 rounded-xl text-xs font-black transition-colors shadow-lg shadow-emerald-600/20"
               >
                 تایید قسط و تغییر به تسویه شده

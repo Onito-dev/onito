@@ -9,7 +9,10 @@ const ALL_PERMISSIONS = [
   "orders.read", "orders.update", "orders.cancel", "orders.refund",
   "customers.read", "customers.update",
   "publishers.read", "publishers.create", "publishers.update",
-  "settlements.read", "settlements.create", "settlements.approve",
+  // Historical settlement rows only: Onito has no publisher payout flow (the
+  // customer pays card-to-card into the publisher's own card and the publisher
+  // confirms the receipt), so there is nothing to create or approve.
+  "settlements.read",
   "campaigns.read", "campaigns.create", "campaigns.update", "campaigns.publish",
   "payments.read", "payments.verify",
   "inventory.read", "inventory.adjust",
@@ -20,6 +23,9 @@ const ALL_PERMISSIONS = [
   "audit.read",
   "reports.read",
   "payment_plans.manage",
+  // Publisher change approvals: `read` the queue, `review` decisions (an
+  // approved request is APPLIED to the entity by the owning service).
+  "approvals.read", "approvals.review",
 ] as const;
 
 /** Role → permissions per the RBAC matrix in docs/architecture.md. */
@@ -31,6 +37,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "products.read", "products.update",
     "campaigns.read", "campaigns.create", "campaigns.update", "campaigns.publish",
     "content.read", "content.create", "content.update", "content.delete",
+    "approvals.read", "approvals.review",
   ],
   support_agent: [
     "dashboard.read",
@@ -57,15 +64,17 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "payments.read",
     "shipping.read",
     "coupons.read", "coupons.create", "coupons.update",
+    "approvals.read", "approvals.review",
   ],
   finance_manager: [
     "dashboard.read",
     "orders.read", "orders.refund",
     "publishers.read",
-    "settlements.read", "settlements.create", "settlements.approve",
+    "settlements.read",
     "payments.read", "payments.verify",
     "audit.read",
     "reports.read",
+    "approvals.read",
   ],
   publisher: [
     "dashboard.read",
@@ -78,8 +87,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "payments.read",
     "payments.verify", // scoped to orders containing their own products
     "shipping.read", // scoped to shipments of orders containing their own products
-    "settlements.read",
+    // No settlements.*: the publisher is PAID directly (card-to-card) and
+    // confirms the receipt themselves — there is no statement to show them.
     "reports.read",
+    "approvals.read", // own requests only — the service scopes by publisherId
   ],
   customer: [],
 };
@@ -94,6 +105,25 @@ async function main() {
       create: { slug, description: slug },
     });
     permissionIds.set(slug, perm.id);
+  }
+
+  // Prune slugs the matrix no longer defines (e.g. the removed
+  // `settlements.create/approve`). Only UNGRANTED rows are deleted: a
+  // permission some role still holds is a real policy someone set, not drift.
+  const stale = await prisma.permission.findMany({
+    where: { slug: { notIn: [...ALL_PERMISSIONS] } },
+    select: { id: true, slug: true, _count: { select: { roles: true } } },
+  });
+  const prunable = stale.filter((p) => p._count.roles === 0);
+  if (prunable.length) {
+    await prisma.permission.deleteMany({
+      where: { id: { in: prunable.map((p) => p.id) } },
+    });
+    console.log(
+      `   Pruned ${prunable.length} stale permission(s): ${prunable
+        .map((p) => p.slug)
+        .join(", ")}`
+    );
   }
 
   // ── Roles + role_permissions ───────────────────────────────────

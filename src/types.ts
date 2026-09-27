@@ -406,6 +406,14 @@ export interface User {
   username: string;
   email?: string;
   role: 'user' | 'admin' | 'vendor';
+  /**
+   * Raw backend role slugs + permission slugs from `GET /api/v1/me`. The store
+   * uses them to decide what it may OFFER — the API still enforces every rule.
+   * `role` above is only the legacy 3-way store label.
+   */
+  roles?: string[];
+  permissions?: string[];
+  publisherId?: string | null;
   telegramUsername?: string;
   addresses: UserAddress[];
   wallet?: UserWallet;

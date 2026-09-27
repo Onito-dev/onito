@@ -28,7 +28,7 @@ npm-workspace packages.
 | `.` (root) | **Storefront** — Next.js 16, React 19, `app/` routes + `src/` client state (`src/App.tsx`, mock data in `src/data/mockData.ts`, in-memory store `src/lib/store.ts`) | 3000 |
 | `apps/backend` | **NestJS 11 modular monolith on Fastify 5** + Prisma + PostgreSQL. All domains are in-process modules sharing one `PrismaService`. | 4000 |
 | `apps/admin-panel` | Next.js RTL admin app (login, dashboard, products, campaigns, orders, payments, **inventory**, customers, publishers) | 3001 |
-| `apps/publisher-panel` | Next.js RTL publisher app (own dashboard, receipts queue + reviewed-receipts archive, products, orders, settlements) | 3002 |
+| `apps/publisher-panel` | Next.js RTL publisher app (own dashboard, receipts queue + reviewed-receipts archive, products, orders, «درخواست‌های من» approvals) | 3002 |
 | `packages/shared-types` | **zod** schemas + TS types shared across apps (single source of truth for request/response shapes) | — |
 | `packages/api-client` | typed fetch client for the backend (`createClient({ baseUrl, getAccessToken, onUnauthorized })`) | — |
 | `docs/` | `architecture.md` (design, phases, RBAC matrix), `schema.sql`, this file | — |
@@ -62,11 +62,15 @@ boundaries; frontends only reach the DB through the backend API.
 | `inventory` | `GET /inventory`, `GET /inventory/transactions`, `GET /inventory/:productId`, `POST /inventory/:productId/adjust` | **built 2026-08-27**; product-centric stock list (every non-archived product, current/reserved/available, sorted by availability asc), `lowStock`/`outOfStock` filters, transaction feed (`productId`/`kind` filters), adjust by signed quantity (never negative; creates the inventory row on first add; optional `minimumStock` update in the same call); every adjust writes an `inventory_transaction` + audit log; admin only (`inventory.read`/`inventory.adjust`). Admin panel page at `/inventory` with inline adjust form |
 | `shipping` | `GET /shipping/methods`, `GET /shipping/methods/public`, `GET/POST/PATCH/DELETE /shipping/methods/:id`, `GET /shipping/shipments`, `GET /shipping/shipments/:id`, `PATCH /shipping/shipments/:id` | **built 2026-08-27**; method CRUD (soft delete = deactivate; admin only `shipping.*`), unauthenticated public method list for checkout (active only, cheapest first), shipment list/get with publisher isolation (publisher sees only shipments of orders containing their own products), `PATCH` sets tracking number + moves status (pending → shipped → in_transit → delivered / returned), stamps `shippedAt`/`deliveredAt`, syncs the parent order `orderStatus` (shipped/delivered) and writes an order timeline event. Shipping methods support three pricing modes: `free`, `fixed`, and `recipient_pays` (پس‌کرایه; producer/carrier collects on delivery). **Order integration:** `POST /orders` accepts `shippingMethodId` — fixed fees are read server-side from the active method (client-sent `shippingFeeToman` is ignored), while free and recipient-paid methods contribute zero at checkout; the shipment record is created inside the order transaction |
 | `notifications` | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all` | **built 2026-08-27**; per-user in-app notifications (rows are keyed by `userId`, so customers, publisher members and staff each see only their own — no extra permission slug); list (unread-first, `isRead` filter), unread badge count, mark-one-read (owner only, others get 404), mark-all-read. **Event wiring** via `NotificationsService.notifyForOrder(orderId, { toPublishers | toCustomer, type, titleFa, bodyFa, entityKind })`: new order + receipt upload → the order's publisher members; receipt verify, installment verify, refund, shipment shipped/delivered → the customer (shipping notification includes the tracking number) |
-| `settlements` | `GET /settlements`, `GET /settlements/:id` | publisher isolation |
-| `reports` | `GET /reports/dashboard` | publisher-scoped stats |
+| `settlements` | `GET /settlements`, `GET /settlements/:id` | **READ-ONLY (write engine removed 2026-09-27)**. Onito has no admin-side payout: the customer pays card-to-card into the *publisher's own card* and the **publisher** confirms the receipt, so money never passes through the platform and there is nothing for finance to compute or pay. `POST /settlements` + `PATCH /settlements/:id/status` and the `settlements.create`/`settlements.approve` permissions were deleted; the table and these two read routes stay so rows written earlier remain queryable by staff (`settlements.read`). Publishers have no settlements surface at all |
+| `audit` | `GET /audit-logs`, `GET /audit-logs/:id` | **built 2026-09-27**; read-only trail (`audit.read`) over everything `AuditService.write` already recorded, enriched with the actor's display name, filters: action/entityKind/entityId/userId/from/to/search. No update/delete route by design |
+| `content` | CRUD `/content/posts`, `/content/pages`, `/content/faqs`, `/content/banners`, `GET/PUT/DELETE /content/settings(/:key)` | **built 2026-09-27**; `content.*` permissions, unique slugs (409), publish stamps `publishedAt` (cleared when a post returns to draft), pagination/search/status filters, every mutation audited. Settings are whole-document JSON replacements |
+| `approvals` | `GET /approvals`, `POST /approvals`, `GET /approvals/:id`, `PATCH /approvals/:id/review`, `PATCH /approvals/:id/withdraw` | **built 2026-09-27**; a publisher proposes a change to an entity it owns; review (approve/reject) needs `approvals.review` and an approval is APPLIED through the owning service (`ProductsService.update` / `CampaignsService.update` / `PublishersService.update`) with the reviewer as audit actor; only `pending` rows can be decided; duplicate pending requests for the same entity → 409; requester-only withdraw; requester notified with the decision |
+| `reports` | `GET /reports/dashboard` | publisher-scoped stats; money metrics («وصول‌شده»/امروز/این ماه) read the payment LEDGER via `receivedTotals`, not order totals |
 
 **All backend modules are now implemented.** No placeholders remain — every
-`@Module({})` in `app.module.ts` has a controller + service.
+`@Module({})` in `app.module.ts` has a controller + service, and the module list
+in `docs/architecture.md` §6 is fully covered except `import/export`.
 
 `app.module.ts` imports all of them; placeholders are marked in comments.
 
@@ -201,26 +205,317 @@ boundaries; frontends only reach the DB through the backend API.
 
 ---
 
+## 4b. Money-path fixes (2026-09-27 session)
+
+Found by reading the order/installment/wallet/payment code paths end to end; no
+live DB was available in that session, so verification was typechecks plus an
+arithmetic sweep of the pricing formulas (see below).
+
+1. **Coupon applied twice (mixed carts).** The checkout computed the order-level
+   receipt as `payableToday − advances`, but `payableToday` had already
+   subtracted the whole coupon AND `applyDiscountToSchedule` spread the same
+   coupon over the earliest installments. Carts mixing cash + installment lines
+   (or installments + a paid shipping fee) recorded less money than the order
+   total — short by up to the coupon amount. `src/lib/pricing.ts` now mirrors the
+   server's split (`scheduleDiscountToman`, `externalDueToman`) and the checkout
+   uploads exactly what the order owes OUTSIDE the schedule.
+   `OrdersService.uploadReceipt` bounds the receipt by
+   `finalPayable + max(0, discount − Σ plan item totals)`; the old plain
+   `≤ finalPayableToman` check rejected exactly the receipts that balance.
+2. **Order-level receipt approval no longer touches installment receipts.**
+   `OrdersService.verifyReceipt` swept EVERY `pending/under_review` payment of
+   the order (installment receipts included) and then set `verified_paid` while
+   installments were still owed. It now sweeps only payments that no
+   `payment_installment` references (`installments: { none: {} }`) and derives
+   the status from the schedule: `paid` only when every installment is paid,
+   otherwise `partially_paid` (cash-only orders keep `verified_paid`; a
+   rejection stays `rejected` so the customer can re-upload).
+3. **Rejected receipts are recoverable.** A rejected installment could never be
+   paid again (`pay` accepted only pending/overdue) while the storefront offered
+   its button even for `under_review` rows the server refuses. `pay` now accepts
+   `rejected`, and the tracker (row + «نزدیک‌ترین قسط» banner) shows «در حال
+   بررسی رسید» instead of a button while a receipt is under review. The same
+   gate applies to the order-level receipt action, which is also hidden when the
+   cart is fully covered by its schedule (nothing is owed outside it).
+4. **A coupon-covered installment is settled, not stuck.** When
+   `applyDiscountToSchedule` drives an installment to 0 it is marked `paid`, so
+   an order whose schedule is fully discounted can still reach `paid`.
+5. **Coupon pre-check prices the cart like the order.** `validateForCustomer`
+   ignored campaign tiers and add-ons, so the shown discount (and the
+   min-purchase test) could differ from what the order applied. The schema now
+   carries `campaignTierId`/`addons` and the service resolves them with the same
+   rules as `OrdersService.create` (tier price overrides the product price,
+   add-ons charged once per line).
+6. **Wallet payments are visible to finance.** A wallet order now also writes
+   a `payments` row (`method: "wallet"`, `succeeded`), so the payments list,
+   `paymentsSucceeded` and the storefront's payment-method inference see the
+   money instead of rendering the order as card-to-card with an empty card.
+7. **Order tracker totals.** «کل مبلغ اقساطی (با سود و کارمزد)» now shows the
+   schedule sum; it printed `finalPayableToman`, which excludes financing, next
+   to rows whose sum is larger.
+
+Two of those were closed the same day in the second pass (§4c): reports now read
+received money from the payment ledger instead of counting a `partially_paid`
+order's whole total, and refunding a wallet-settled payment credits the balance
+back with a `refund` ledger entry. Still open by design: online gateway payments
+and a dedicated order column for the installment financing cost (the schedule
+amounts already carry the interest, so the financing revenue is visible per
+installment, not as an order field).
+
+```bash
+npm run typecheck                            # storefront
+npm run typecheck:backend                    # backend (needs npm run db:generate)
+npm run typecheck -w packages/shared-types   # + apps/admin-panel, apps/publisher-panel
+npm run typecheck:all                        # every workspace in one command
+```
+
+---
+
+## 4c. Second 2026-09-27 pass — trust, ledger and the missing modules
+
+Same day, after the money-path fixes above: everything else on the earlier gap
+list that could mislead a user or leave money untracked was closed.
+
+1. **Storefront `/admin` receipt review is real.** The storefront admin view
+   approved/rejected receipts in LOCAL state only (no request left the browser),
+   so an admin could believe a payment was approved while the order stayed
+   unpaid. It now calls the backend through `/api/installments/[id]/verify` (an
+   authenticated proxy), decides what to OFFER from the backend roles/permissions
+   carried on `GET /me` (`AuthContext` keeps `roles`, `permissions`,
+   `publisherId`), and hides the review UI from users without `payments.verify`.
+   The API still enforces every rule server-side.
+2. **Reports count received money from the LEDGER.** `finalPayableToman` is the
+   whole invoice (and excludes the plan's interest/fees), so summing order totals
+   for every order with any payment counted a partially-paid installment order as
+   fully received. `ReportsService.receivedTotals` now sums succeeded payments
+   (order receipts + approved installments + wallet payments) plus installments
+   settled without a payment row, and both dashboards' «وصول‌شده» hint says so.
+3. **Audit trail is readable.** `GET /api/v1/audit-logs` (+ `/:id`) with
+   `audit.read`; the write path stays internal (`AuditService.write`) and there is
+   deliberately no update/delete route.
+4. **Wallet refunds return the money.** Refunding a payment with
+   `method: "wallet"` used to flip the status while the balance stayed debited.
+   `PaymentsService.refund` now credits the wallet and writes a `refund` ledger
+   entry inside the same transaction, and the customer notification says the money
+   is back in the wallet. Card-to-card refunds stay a manual bank transfer.
+5. **Settlements turned out NOT to be a real process → the engine was removed.**
+   A settlement engine was written (`POST /v1/settlements` computing gross −
+   discounts − refunds, publisher share from `publishers.share_percent`, then a
+   draft → approved → paid workflow) and an admin screen was built on top of it.
+   That was wrong: in Onito the customer transfers **card-to-card straight into
+   the publisher's own card** (`publishers.bank_card_number`) and the
+   **publisher** confirms the receipt (`OrdersService.verifyReceipt` scopes a
+   publisher to orders containing its own products) — the platform never holds
+   the publisher's money, and the platform's own commission is handled outside
+   the system. A payout mutation here would pay a second time for money the
+   publisher already received, so `POST /v1/settlements`,
+   `PATCH /v1/settlements/:id/status`, the `settlements.create/approve`
+   permissions, the admin `/settlements` screen and the publisher's «تسویه‌ها»
+   screen were all deleted; `GET /v1/settlements` and the tables stay read-only
+   for historical rows.
+6. **Content module (`/v1/content`).** Blog posts, pages, FAQ entries, banners and
+   JSON settings behind `content.*`: unique slugs (409 on collision), publish
+   stamps `publishedAt` (and clears it when the row goes back to draft),
+   pagination/search/status filters, audit on every mutation.
+7. **Approvals module (`/v1/approvals`).** The RBAC matrix marks publisher
+   product/campaign edits as **submit**: the publisher files an `approval_requests`
+   row, and `PATCH /:id/review` approves (APPLYING the stored `proposedChanges`
+   through the owning service — same whitelist, validation and audit as a direct
+   edit, with the reviewer as actor) or rejects it; `PATCH /:id/withdraw` lets the
+   requester pull an undecided request back. Only `pending` rows can be decided, a
+   second pending request for the same entity is a 409, and the requester is
+   notified with the decision (and any note). New permission slugs
+   `approvals.read` / `approvals.review` were added to `prisma/seed.ts`
+   (admin/sales/content review; finance/publisher read) — re-run
+   `npm run db:seed:demo` on an existing database to pick them up.
+8. **Dead / dev-only code removed.** `src/lib/store.ts` (in-memory store nothing
+   imported) and `.fb-stub/server.ts` (the temporary design-review stub that
+   implemented no auth and no order creation) are gone.
+9. **CI exists.** `.github/workflows/ci.yml` validates the Prisma schema, generates
+   the client, typechecks EVERY workspace (`npm run typecheck:all`) and builds the
+   backend, storefront, both panels and the monitor. Every one of those commands
+   was run locally and passes.
+10. **New smoke test for the new modules.**
+    `scripts/test-content-approvals-settlements.mjs` walks the new surface against a
+    live stack: content CRUD (slug conflict → 409, publish stamps/clears
+    `publishedAt`, customer → 403), the approval lifecycle (reject applies NOTHING,
+    approve APPLIES the change, withdraw, double-decide → 409, unknown entity →
+    404, publisher cannot review → 403), settlements as READ-ONLY (list still
+    works, `POST /settlements` and `PATCH /settlements/:id/status` answer 404
+    because the payout flow must stay gone, publishers get 403) plus the audit
+    read + filters. **43 checks, all green against the live stack.**
+
+---
+
+## 4d. Live verification pass (2026-09-27, third pass)
+
+The stack was finally run for REAL on this machine — portable Postgres, backend on
+:4000 and storefront on :3000, all started as described in §6 — and every smoke
+script was executed against it.
+
+| script | result |
+|---|---|
+| `test-content-approvals-settlements.mjs` (content · approvals · settlements-as-read-only · audit) | ✅ 43/43 after the payout engine was removed |
+| `test-pricing-security.mjs` | ✅ 14/14 |
+| `test-installments.mjs` | ✅ all (incl. every money-path fix from §4b) |
+| `test-publisher-receipts.mjs` | ✅ 17/17 |
+| `test-order-edit.mjs` | ✅ 7/7 |
+| `test-coupons.mjs` | ✅ all |
+| `test-shipping.mjs` | ✅ 34/34 |
+| `test-inventory.mjs` | ✅ 24/24 |
+| `test-notifications.mjs` | ✅ 25/25 |
+| `test-campaigns-payments.mjs` | ✅ all |
+| `test-installment-merge.mjs` | ✅ 16/16 |
+| `test-order-mapping.mjs` | ✅ 19/19 |
+| `test-storefront-wiring.mjs` | ✅ 20/20 |
+
+**Two REAL product bugs found by the run, both fixed:**
+
+1. **A duplicate coupon code answered 500.** `POST /v1/coupons` (and `PATCH`) let the
+   Prisma unique-constraint error escape, so an admin typing an existing code got an
+   internal error. Both now translate P2002 into **409** with a Persian message
+   (`کد تخفیف «X» قبلاً استفاده شده است.`).
+2. **Every storefront proxy swallowed the backend's reason.** `fetchUncached` read
+   only a top-level `message`, but the NestJS envelope is
+   `{ success:false, statusCode, error:{ code, message } }` — so a rejected coupon
+   reached the user as “Backend returned 400” instead of the real explanation. It now
+   prefers `error.message`, which fixes the user-facing text of EVERY `/api/*`
+   proxy, not just coupons.
+
+**Test scripts were modernized** (these failures were test drift, not product bugs):
+`POST /orders` requires `shippingMethodId` (pricing-security, publisher-receipts,
+notifications), `/v1/payment-plans` needs an authenticated caller (installments,
+installment-merge), the Prisma-based cleanups must read `DATABASE_URL` from
+`apps/backend/.env` because Prisma Client does not load it (shipping, pricing-security,
+notifications, order-mapping, storefront-wiring), the demo shipping method is named
+«پست پیشتاز — مبلغ ثابت» and is now matched by `pricingMode` rather than its display
+name (shipping, notifications), coupon codes carry a per-run suffix so a crashed run
+cannot poison the next one, and the storefront tests read `STORE_URL` (default :3000)
+instead of a one-off sandbox port.
+
+The same pass re-ran the release gates: `npm run typecheck:all`, `npm run build`
+(storefront), `build:backend`, both panel builds and `build:monitor` — the exact
+commands `.github/workflows/ci.yml` runs.
+
+### Release review (same day, after the live run)
+
+Looking for release blockers turned up one more **defect class** and one
+production hardening gap; both are fixed and verified.
+
+1. **Duplicate values answered 500 everywhere except coupons/content.** Only
+   those two modules translated Prisma's unique-constraint error, so an admin
+   reusing a product slug/sku, a publisher slug, a campaign slug or a payment-plan
+   slug got an internal error. `common/utils/prisma-errors.ts` now exposes
+   `withUniqueConflict(label, write, message?)`, wired into
+   `products` (create/update), `publishers` (create/update), `campaigns`
+   (create/update), `payment-plans` (create), `coupons` and `content` (which lost
+   their local copies). Five regression checks were added to
+   `scripts/test-content-approvals-settlements.mjs` (**43 checks, all green**), and a
+   rejected duplicate is asserted to leave the row untouched.
+2. **Production could boot with the placeholder secrets.** Every secret falls back
+   to a public default so local dev needs no `.env` — which is exactly how a
+   misconfigured deploy would sign JWTs with a known key. `assertProductionConfig()`
+   now runs after ConfigModule has loaded `.env` and before `app.listen`, and
+   refuses to start when `NODE_ENV=production` with a missing `DATABASE_URL` or a
+   placeholder secret. Verified both ways on a live process: with
+   `JWT_SECRET=change-me-in-production` it exits with «Refusing to start in
+   production: JWT_SECRET is still the placeholder from .env.example»; with the real
+   secrets it starts and answers `/api/health`.
+
+Additional evidence from the review:
+
+- `npx prisma migrate diff --from-migrations … --to-schema-datamodel …` →
+  **“No difference detected.”** (migrations and schema agree — no drift, no
+  pending migration for the new modules: `approval_requests`/`content` tables were
+  already in `onito_init`).
+- `npx prisma migrate status` → 6 migrations, *Database schema is up to date!*
+- **Zero HTTP 500s** across the entire smoke-suite run (`.backend.log`), and the
+  only `console.log` in the backend is the intentional startup line.
+- Live probe: an admin-created product appears in the public catalog immediately
+  (`/v1/catalog/products`) — the panel does not need to regenerate a payload; the
+  storefront derives the cover from `coverUrl` (`normalizeImages`) and falls back to
+  a placeholder. Only storefront-ONLY payload fields (rich gallery, campaign story)
+  still come from `prisma/seed.store.ts`.
+
+---
+
+## 4e. Correction (2026-09-27, fourth pass): the settlement payout flow does not exist
+
+**Reported by the product owner, verified in the code, then removed.** The
+`settlements` engine shipped in §4c was built on a wrong model of the business:
+Onito never pays a publisher out.
+
+What actually happens (both paths exist in the code today):
+
+1. At checkout the customer picks `card_to_card` and transfers the money
+   **directly into the publisher's own card** — `publishers.bank_card_number` /
+   `bank_sheba` / `bank_account_holder`, filled from the admin publisher editor.
+2. The customer uploads the receipt, which lands as a `payments` row
+   (`pending` → `under_review`).
+3. The **publisher** approves or rejects it. `OrdersService.verifyReceipt`
+   contains the isolation rule that makes this the publisher's job: when the
+   caller is a publisher it refuses any order that does not contain one of its own
+   products (`hasOwnProduct`), and the publisher role holds `payments.verify` for
+   exactly this scope.
+
+So the platform never holds the publisher's money and there is no ledger entry,
+balance or bank instruction for finance to settle — and the platform's own
+commission is handled outside the system. The engine computed the inverse
+(`publisherShareToman` as something the store owes the publisher) and let an
+admin mark it `paid`, which would have paid a second time for money the
+publisher had already received.
+
+Removed:
+
+| Removed | Where |
+|---|---|
+| `POST /v1/settlements` + `PATCH /v1/settlements/:id/status` (`generate`/`updateStatus`, the transition map, the basis-point `shareOf` math, the payout notifications) | `apps/backend/src/settlements/*` |
+| `settlements.create` / `settlements.approve` (44 → 42 permission slugs) and `settlements.read` from the publisher role | `apps/backend/prisma/seed.ts` |
+| Demo `pending`/`paid` settlement rows + the “کارت‌به‌کارت انجام شد” note | `apps/backend/prisma/seed.demo.ts` |
+| The `unsettledAmountToman` (“تسویه‌نشده”) stat on both dashboards and both settlement aggregates | `reports.service.ts`, both `dashboard/page.tsx`, `packages/shared-types` |
+| Admin `/settlements` screen (incl. its «تسویه‌ها» nav item) and the publisher «تسویه‌ها» screen | `apps/*/src/app/(panel)/settlements`, both `Sidebar.tsx`, both `lib/format.ts` |
+| `generateSettlementBodySchema` / `updateSettlementStatusBodySchema` and `api.settlements.create/updateStatus` | `packages/shared-types`, `packages/api-client` |
+
+Kept on purpose: the `settlements` / `settlement_items` tables and
+`GET /v1/settlements` (+`/:id`) as READ-ONLY history for staff, with
+`settlements.read` on the admin/finance roles and a “do not reintroduce a payout
+mutation” note in the schema, controller, service, module, types and client.
+
+Verification: `npm run db:seed` (role matrix now matches), backend rebuilt, and
+`scripts/test-content-approvals-settlements.mjs` asserts both write routes answer
+**404**, `GET /settlements` still lists history, and a publisher gets **403** —
+**43/43 green**.
+
+---
+
 ## 5. What remains (next steps)
 
-Backend (no placeholders left):
-- Phase 6/7: approvals (`approval_requests`), content (blog/pages/faqs/banners), import/export, and audit-log read endpoint. Customer wallet credits are restricted to super-admin adjustments or system cashback; customers cannot manually top up. Existing balance can now be used as a server-side order credit with an atomic wallet debit and ledger entry; installment wallet debit remains intentionally unsupported. Customer manual deposits and online gateway payments are out of scope.
+Backend:
+- **Closed 2026-09-27 (§4c):** approvals (`approval_requests`), content (blog/pages/faqs/banners/settings) and the audit-log read endpoint. The ONLY API in `docs/architecture.md` §6 that still has no module is `import/export` (CSV/Excel).
+- **Removed 2026-09-27 (§4e):** the settlement payout engine. There is no admin-side settlement in Onito — the customer pays card-to-card straight to the publisher's own card and the publisher confirms the receipt — so `POST /v1/settlements`, `PATCH /v1/settlements/:id/status` and the `settlements.create/approve` permissions were deleted along with the admin and publisher settlement screens. Do not rebuild them without a product decision that changes the money flow.
+- Wallet policy: credits come from super-admin adjustments, cashback or refunds (a refunded wallet payment is credited back automatically); customers cannot manually top up. Existing balance can be used as a server-side order credit with an atomic wallet debit and ledger entry; installment wallet debit remains intentionally unsupported. Manual deposits and online gateway payments are out of scope.
+- New permission slugs `approvals.read` / `approvals.review` live in `prisma/seed.ts`; an existing database needs `npm run db:seed:demo` once to pick them up.
 - Notifications stay **in-app only** — email delivery is explicitly out of
   scope; SMS remains limited to the OTP login flow, not notifications.
-- Known gap: `POST /orders` still accepts a client-sent `shippingFeeToman`
-  when NO `shippingMethodId` is provided (legacy API compatibility). The current
-  storefront checkout always loads `/api/shipping/methods/public`, requires a
-  selection, and sends `shippingMethodId`; remove the legacy fallback before
-  production.
+- Closed (2026-09-27): `POST /orders` REQUIRES `shippingMethodId` and always
+  resolves the fee server-side (`ShippingService.feeForMethod`); a client-sent
+  `shippingFeeToman` is ignored. The storefront checkout loads
+  `/api/shipping/methods/public` and requires a selection before submitting.
 - Phase 9: security/testing — auth/RBAC/payment/order/inventory tests, publisher
-  isolation tests, performance review.
+  isolation tests, performance review. CI now guards types and builds
+  (`.github/workflows/ci.yml`), but there is still NO automated test runner: the
+  `scripts/test-*.mjs` smoke tests need a live stack (Postgres + backend on :4000
+  + storefront + panels) and are run by hand.
 
 Frontend:
-- Publisher panel: campaigns page for a publisher's own campaigns.
-- Admin panel: pages for installments/coupons/shipping/notifications; the
-  backend modules are ready, but these management screens are not yet built.
-  Publisher receipt review exists in the backend and has been verified by E2E;
-  panel wiring should still be audited separately.
+- Publisher panel: a page for a publisher's own campaigns is still missing, and
+  there is no UI yet to read notifications. (Change requests landed 2026-09-27 as
+  the «درخواست‌های من» page.)
+- Admin panel: installments/coupons/shipping/notifications/payments pages exist,
+  and approvals + audit-log screens landed 2026-09-27. Still missing: management
+  screens for **content** (posts/pages/faqs/banners/settings) — the endpoints,
+  shared types and `packages/api-client` methods are ready, so that page is wiring
+  only. There is deliberately no settlements screen (see §4e).
 - Storefront (Phase 8 integration, still partly mock-based): real catalog mapping
   is still dependent on the legacy `payload` JSON field; customer addresses now have authenticated backend CRUD and are loaded by the storefront; direct online/gateway payments are not
   implemented. Wallet checkout credit is server-backed; manual top-up remains unsupported. The completed wiring now includes installment receipt payment via
@@ -231,10 +526,14 @@ Frontend:
 - The profile wallet area displays balance/transaction information only. Customer manual wallet deposits are explicitly unsupported. Existing wallet credit may be used as an order payment credit through the server-side atomic debit flow; installment payments remain card-to-card receipt uploads only. Wallet credits may originate only from a super-admin adjustment or cashback.
   Installment payments are card-to-card receipt uploads only, reviewed by the
   relevant publisher. Online gateway payment is not part of this project.
-- Current verification note: typechecks and backend build pass. Live smoke tests
-  require local PostgreSQL, the backend on :4000, and the storefront on its
-  configured port; when those processes are stopped the wiring test correctly
-  fails with `ECONNREFUSED` rather than exercising the code.
+- Current verification note (2026-09-27, second pass): `npm run typecheck:all`
+  (storefront, backend, shared-types, api-client, both panels, monitor) passes, and
+  `build:backend`, the storefront build, both panel builds and `build:monitor`
+  all succeed — the same commands CI runs. The modules added that day (content,
+  approvals, audit read) have since been run against a live database (§4d) — note
+  the settlement engine was REMOVED afterwards (§4e). Live smoke tests require PostgreSQL, the backend on
+  :4000 and the storefront on its configured port; when those are stopped the
+  wiring test correctly fails with `ECONNREFUSED` rather than exercising the code.
 
 ---
 
@@ -253,11 +552,36 @@ working here should know:
   ```bash
   export PATH="/d/tools/nodejs-v22:$PATH"
   ```
-- **PostgreSQL is cloud-hosted on Aiven** — set `DATABASE_URL` in
-  `apps/backend/.env` (with `?sslmode=require`); no local DB, no Docker.
-  The host is `pg-b5fa672-armangamemaker-b699.b.aivencloud.com:13350`, database
-  `defaultdb`. The password remains local-only and must never be committed. Aiven connectivity, migration status, health, publisher login, authenticated orders, pending receipts, and public shipping methods were verified on 2026-08-30.
-  `npm run db:local:start` and `scripts/start-local-pg.mjs` have been removed.
+- **PostgreSQL**: the project's own database is cloud-hosted on Aiven — set
+  `DATABASE_URL` in `apps/backend/.env` (with `?sslmode=require`). The host is
+  `pg-b5fa672-armangamemaker-b699.b.aivencloud.com:13350`, database `defaultdb`;
+  the password stays local-only and must never be committed. Aiven connectivity,
+  migration status, health, publisher login, authenticated orders, pending
+  receipts and public shipping methods were verified on 2026-08-30.
+  For a throwaway LOCAL database — what the 2026-09-27 live pass ran against —
+  use the portable server in `scripts/dev-db.mjs`:
+  ```bash
+  npm run db:local             # installs portable Postgres into .local-pg-tool/ (once),
+                               # initdb into .local-pgdata/, starts it on :55432, prints DATABASE_URL
+  npm run db:local -- --stop   # stop it      (--status / --reset also work)
+  ```
+  Everything it writes (`.local-pgdata/`, `.local-pg-tool/`, `.local-pg.pid`,
+  `.local-pg.pwfile`) is gitignored, and the Postgres binaries are deliberately NOT
+  a repo dependency so CI and non-Windows machines never download them. It replaces
+  the removed `scripts/start-local-pg.mjs`.
+- **The ambient shell exports `PORT=0`.** `.env` never overrides an already-set
+  variable, so the backend falls back to its default **4200** and Next.js picks a
+  RANDOM free port for the storefront. Always start both with an explicit port:
+  ```bash
+  cd apps/backend && PORT=4000 node dist/main.js   # API on :4000 (what every script expects)
+  PORT=3000 npm run dev                            # storefront on :3000
+  ```
+- **Never launch Postgres with Git Bash's PATH.** Its `/usr/bin` DLLs make every
+  child backend die instantly with `0xC0000142` (DLL init failed), so connections
+  answer `ECONNRESET` while the server looks healthy. `scripts/dev-db.mjs` spawns
+  `pg_ctl` with a minimal Windows PATH for exactly this reason. Old Windows +
+  antivirus also kills autovacuum children, so the script runs the server with
+  `shared_buffers=64MB`, `max_connections=32`, `autovacuum=off`.
 - The old npm 7.5.1 had a bug where `npm run typecheck -w apps/backend` ran the
   **root** `typecheck` script instead of the workspace one. With npm 10 (from
   Node 22) workspace dispatch works correctly.
@@ -270,17 +594,22 @@ working here should know:
 export PATH="/d/tools/nodejs-v22:$PATH"   # if the shell predates the PATH change
 
 npm install                 # installs all workspaces (root)
-# PostgreSQL: cloud-hosted (Aiven) — set DATABASE_URL in apps/backend/.env; no local DB needed
 npm run db:generate         # Prisma client
-npm run db:migrate -- onito_init   # creates tables (or: cd apps/backend && npx prisma migrate deploy)
-npm run db:seed             # 9 roles, 37 permissions, super admin
-npm run db:seed:demo        # demo publishers/products/customers/orders/campaign/settlements
-cd apps/backend && npx tsx prisma/seed.store.ts   # storefront catalog payloads (7/13/3)
+# Option A — the cloud DB from §6: set DATABASE_URL in apps/backend/.env first.
+# Option B — a portable LOCAL db (what the 2026-09-27 live pass used):
+npm run db:local            # starts Postgres on :55432 and prints its DATABASE_URL
+# then either way:
+cd apps/backend && npx prisma migrate deploy   # creates/updates the tables
+npm run db:seed             # 9 roles, 42 permissions (incl. approvals.*), super admin
+npm run db:seed:demo        # demo publishers/products/customers/orders/campaign
+                            # (no settlement rows: the payout flow does not exist)
+npm run db:seed:store       # storefront catalog payloads (7/13/3)
 
-npm run dev:backend                      # API on :4000 (needs @nestjs/cli, present after install)
+# Ports: the ambient shell has PORT=0 (see §6), so pass them explicitly.
+cd apps/backend && PORT=4000 node dist/main.js   # API on :4000 (npm run build:backend first)
 npm run dev -w apps/admin-panel          # admin on :3001
 npm run dev -w apps/publisher-panel      # publisher on :3002
-npm run dev                              # storefront on :3000
+PORT=3000 npm run dev                    # storefront on :3000
 ```
 
 Typecheck / build:

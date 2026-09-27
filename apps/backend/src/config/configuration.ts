@@ -33,3 +33,43 @@ export const configuration = () => {
 };
 
 export type AppConfig = ReturnType<typeof configuration>;
+
+/** The placeholder secrets that ship in `.env.example` — public knowledge. */
+const INSECURE_DEFAULTS = new Set([
+  "change-me-in-production",
+  "change-me-too",
+  "cookie-secret-change-me",
+]);
+
+/**
+ * Fail fast instead of accepting traffic in production with development
+ * defaults.
+ *
+ * Every secret has a fallback so a local dev boot needs no `.env` at all — which
+ * is exactly why this guard exists: with the fallbacks in place, a misconfigured
+ * production deploy would sign JWTs with a publicly known key and anyone could
+ * mint an admin token. Called from `main.ts` before the app listens.
+ */
+export function assertProductionConfig(config: AppConfig = configuration()): void {
+  if (config.nodeEnv !== "production") return;
+
+  const problems: string[] = [];
+  if (!config.databaseUrl) problems.push("DATABASE_URL is not set");
+
+  const secrets: Array<[string, string]> = [
+    ["JWT_SECRET", config.jwtSecret],
+    ["REFRESH_SECRET", config.refreshSecret],
+    ["COOKIE_SECRET", config.cookieSecret],
+  ];
+  for (const [name, value] of secrets) {
+    if (!value || INSECURE_DEFAULTS.has(value)) {
+      problems.push(`${name} is still the placeholder from .env.example`);
+    }
+  }
+
+  if (problems.length) {
+    throw new Error(
+      `Refusing to start in production:\n  - ${problems.join("\n  - ")}`,
+    );
+  }
+}
