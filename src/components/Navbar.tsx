@@ -8,6 +8,7 @@ import {
   Building2,
   Search,
   User as UserIcon,
+  LogIn,
   ShoppingBag,
   Wallet,
   Menu,
@@ -28,6 +29,8 @@ interface NavbarProps {
   openCart?: () => void;
   onOpenCart?: () => void;
   user: User;
+  /** Drives the signed-out CTA. Never render a guest identity in its place. */
+  isAuthenticated?: boolean;
   searchQuery?: string;
   setSearchQuery?: (query: string) => void;
   onSelectGame?: (gameId: string) => void;
@@ -46,6 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   openCart,
   onOpenCart,
   user,
+  isAuthenticated = false,
   searchQuery = '',
   setSearchQuery,
   onSelectGame,
@@ -208,9 +212,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* User Profile Dropdown Button — hidden on phones, where the same
-                entry lives in the drawer and the bottom nav; it kept the header
-                row wider than the viewport (measured 374px inside 361px). */}
+            {/* Signed in: avatar + dropdown. Signed out: one honest CTA — no
+                invented display name, no zeroed wallet, no "#guest" id. */}
+            {!isAuthenticated ? (
+              <button
+                id="header-signin-btn"
+                onClick={() => handleTabChange('profile')}
+                className="hidden sm:flex items-center gap-2 min-h-11 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-purple-900/20 transition-all active:scale-95 shrink-0"
+              >
+                <LogIn className="w-4 h-4" />
+                <span className="whitespace-nowrap">ورود / ثبت‌نام</span>
+              </button>
+            ) : (
+            /* Hidden on phones, where the same entry lives in the drawer and the
+               bottom nav; it kept the header row wider than the viewport
+               (measured 374px inside 361px). */
             <div className="relative hidden sm:block">
               <button
                 id="header-user-btn"
@@ -268,6 +284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* Mobile Menu Toggle */}
             <button
@@ -335,8 +352,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => handleTabChange('profile')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'profile' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
-                <UserIcon className="w-4 h-4" />
-                <span>پنل کاربری</span>
+                {isAuthenticated ? <UserIcon className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+                <span>{isAuthenticated ? 'پنل کاربری' : 'ورود / ثبت‌نام'}</span>
               </button>
               {/* Accent palette lives here on phones; the floating FAB used to
                   cover product cards. */}

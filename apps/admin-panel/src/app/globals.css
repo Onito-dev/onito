@@ -17,3 +17,38 @@ body {
   background: rgb(203 213 225);
   border-radius: 9999px;
 }
+
+/* Navigation feedback animations (used via Tailwind arbitrary values:
+   `animate-[onito-sweep_1.4s_ease-in-out_infinite]`). Kept in plain CSS so
+   they work without a tailwind.config file. */
+@keyframes onito-sweep {
+  0% {
+    transform: translateX(110%);
+  }
+  100% {
+    transform: translateX(-110%);
+  }
+}
+
+/* An indeterminate progress bar. `left` (not `right`) so the bar sweeps
+   right-to-left, matching the RTL reading direction. */
+@keyframes onito-progress {
+  0% {
+    left: 100%;
+    width: 22%;
+  }
+  55% {
+    left: 26%;
+    width: 46%;
+  }
+  100% {
+    left: -30%;
+    width: 22%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onito-skeleton {
+    animation: none !important;
+  }
+}

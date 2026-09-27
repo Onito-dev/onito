@@ -66,6 +66,93 @@ export function FullScreenSpinner() {
   );
 }
 
+/** A shimmering placeholder block. Sweep comes from `@keyframes onito-sweep`. */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative overflow-hidden rounded-md bg-slate-200/70 ${className}`}
+    >
+      <div className="onito-skeleton absolute inset-y-0 w-1/2 animate-[onito-sweep_1.4s_ease-in-out_infinite] bg-gradient-to-l from-transparent via-white/75 to-transparent" />
+    </div>
+  );
+}
+
+/**
+ * Indeterminate bar for an in-flight navigation. Rendered by the sidebar while
+ * a nav link is pending so a click gives feedback in the same frame.
+ */
+export function NavProgress() {
+  return (
+    <div
+      role="progressbar"
+      aria-label="در حال باز کردن صفحه"
+      className="fixed inset-x-0 top-0 z-[60] h-0.5 overflow-hidden bg-sky-100/80"
+    >
+      <div className="absolute inset-y-0 animate-[onito-progress_1.15s_ease-in-out_infinite] rounded-full bg-gradient-to-l from-sky-600 via-cyan-500 to-sky-600" />
+    </div>
+  );
+}
+
+/**
+ * Route-level loading UI, rendered by `app/(panel)/loading.tsx` inside the
+ * panel layout. The sidebar stays put, so navigating only swaps the content
+ * area into this state instead of leaving the old page frozen on screen.
+ */
+export function PageLoading({ label = "در حال بارگذاری…" }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="mx-auto max-w-6xl"
+    >
+      <NavProgress />
+
+      <div className="mb-6 space-y-3">
+        <Skeleton className="h-6 w-44" />
+        <Skeleton className="h-3 w-72" />
+      </div>
+
+      <div className="mb-8 flex items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-10 shadow-sm">
+        <div className="flex flex-col items-center gap-3">
+          <span className="relative flex h-14 w-14 items-center justify-center">
+            <span className="absolute inset-0 rounded-full border-[3px] border-slate-200 border-t-sky-600 border-l-cyan-500 animate-spin" />
+            <span className="text-base font-black text-sky-600">P</span>
+          </span>
+          <span className="text-xs font-semibold text-slate-500">{label}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="mt-3 h-5 w-32" />
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="flex items-center gap-4 border-b border-slate-100 px-4 py-3.5 last:border-b-0"
+          >
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-3 flex-1" />
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function EmptyState({
   title,
   description,

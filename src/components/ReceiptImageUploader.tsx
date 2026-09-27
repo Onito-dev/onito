@@ -5,7 +5,6 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   X,
-  Sparkles,
   Eye,
   FileCheck
 } from 'lucide-react';
@@ -14,7 +13,6 @@ interface ReceiptImageUploaderProps {
   id?: string;
   receiptImage: string | null;
   onImageChange: (dataUrl: string | null) => void;
-  onAutoFillTest?: () => void;
   label?: string;
   helperText?: string;
 }
@@ -23,7 +21,6 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
   id = 'receipt-file-input',
   receiptImage,
   onImageChange,
-  onAutoFillTest,
   label = 'تصویر رسید یا اسکرین‌شات واریز کارت‌به‌کارت',
   helperText = 'عکس فیش خودپرداز، رسید همراه بانک یا اسکرین‌شات آپ/بلو/ملت را انتخاب کنید'
 }) => {
@@ -110,17 +107,6 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
           <Camera className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
           <span>{label}</span>
         </label>
-
-        {onAutoFillTest && (
-          <button
-            type="button"
-            onClick={onAutoFillTest}
-            className="text-[11px] font-bold text-green-400 hover:text-green-300 bg-green-500/10 hover:bg-green-500/20 px-2 py-0.5 rounded-lg border border-green-500/30 flex items-center gap-1 transition-colors"
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>درج فیش تستی</span>
-          </button>
-        )}
       </div>
 
       {/* Hidden File Input configured with mobile camera & gallery support */}

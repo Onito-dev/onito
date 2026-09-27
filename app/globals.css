@@ -291,3 +291,28 @@ a[class^="from-purple-"] *, a[class*=" from-purple-"] * {
 
   /* Cards: whisper of color on hover instead of heavy shadows */
   [data-theme] .group { transition-timing-function: cubic-bezier(.2,.7,.3,1); }
+/* ── Route-transition feedback ──────────────────────────────────────────────
+   Used through Tailwind arbitrary values (`animate-[onito-sweep_1.5s_...]`) by
+   the storefront loading skeletons. Plain CSS so no config is needed. */
+@keyframes onito-sweep {
+  0% { transform: translateX(110%); }
+  100% { transform: translateX(-110%); }
+}
+
+/* Indeterminate progress bar. `left` (not `right`) so it sweeps right-to-left,
+   matching the RTL reading direction. */
+@keyframes onito-progress {
+  0% { left: 100%; width: 22%; }
+  55% { left: 26%; width: 46%; }
+  100% { left: -30%; width: 22%; }
+}
+
+@keyframes onito-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onito-skeleton { animation: none !important; }
+  .onito-float { animation: none !important; }
+}

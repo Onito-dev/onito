@@ -240,7 +240,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <span>•</span>
                 <span>شناسه کاربر: #{user.id?.slice(-6)}</span>
                 <span>•</span>
-                <span>عضویت: {user.createdAt || '۱۴۰۲/۰۸/۱۴'}</span>
+                {/* Real value only — a fabricated join date is worse than none. */}
+                {user.createdAt ? <span>عضویت: {user.createdAt}</span> : null}
               </div>
             </div>
           </div>

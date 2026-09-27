@@ -104,9 +104,9 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
     setTimeout(() => setCopiedKey(null), 2500);
   };
 
-  const handleSampleReceipt = () => {
-    setReceiptImage('https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80');
-  };
+  // The "insert a sample receipt" shortcut is gone on purpose: it filled a real
+  // payment form with a stock photo, so a publisher could review a receipt that
+  // was never transferred.
 
   const handleSubmitReceipt = (e: React.FormEvent, stageNumber: number) => {
     e.preventDefault();
@@ -441,13 +441,6 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                             <span className="text-xs font-bold text-purple-700 dark:text-purple-300">
                               ثبت مشخصات واریز کارت به کارت قسط {formatNumberFa(stage.stageNumber)} ({formatToman(stage.amountToman || 0)})
                             </span>
-                            <button
-                              type="button"
-                              onClick={handleSampleReceipt}
-                              className="text-[10px] text-purple-700 dark:text-purple-300 hover:underline bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20 font-bold"
-                            >
-                              + درج نمونه فیش تستی
-                            </button>
                           </div>
 
                           {/* Receipt image upload with mobile camera & gallery support */}
@@ -455,7 +448,6 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                             id={`receipt-stage-${stage.stageNumber}`}
                             receiptImage={receiptImage}
                             onImageChange={(img) => setReceiptImage(img)}
-                            onAutoFillTest={handleSampleReceipt}
                             label="تصویر رسید یا اسکرین‌شات واریز به کارت ناشر"
                           />
 

@@ -122,7 +122,9 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
           orderId: order.id,
           orderNumber: order.orderNumber,
           customerName: order.user?.name || order.user?.displayName || 'خریدار',
-          customerPhone: order.user?.phone || '۰۹۱۲۳۴۵۶۷۸۹',
+          // No invented fallback phone: an order without a buyer phone shows a
+          // dash rather than a plausible-looking fake number.
+          customerPhone: order.user?.phone || '—',
           installmentId: stage.id,
           stageNumber: stage.stageNumber,
           stageName: stage.stageName,

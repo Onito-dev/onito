@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import type { LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, createContext, useContext, useState, useCallback } from "react";
 import {
@@ -22,11 +23,13 @@ import {
   Settings,
   ShieldCheck,
   History,
+  LogIn,
   LogOut,
   Menu,
   X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { NavProgress } from "@/components/ui";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard },
@@ -63,7 +66,47 @@ export function useMobileNav() {
   return useContext(SidebarContext);
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * Renders a nav item's inner content. `useLinkStatus` needs to live under the
+ * `<Link>` it reports on, which is why this is a separate component: it shows
+ * a spinner the moment navigation starts, so a click is never silent.
+ */
+function NavItemBody({
+  icon: Icon,
+  label,
+  clicked,
+}: {
+  icon: LucideIcon;
+  label: string;
+  clicked: boolean;
+}) {
+  const { pending } = useLinkStatus();
+  const isLoading = pending || clicked;
+
+  return (
+    <>
+      {isLoading ? (
+        <span
+          aria-hidden="true"
+          className="h-[18px] w-[18px] shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70"
+        />
+      ) : (
+        <Icon className="h-[18px] w-[18px] shrink-0" />
+      )}
+      <span className={isLoading ? "opacity-70" : undefined}>{label}</span>
+    </>
+  );
+}
+
+function SidebarContent({
+  onNavigate,
+  pendingHref,
+  onNavigateStart,
+}: {
+  onNavigate?: () => void;
+  pendingHref: string | null;
+  onNavigateStart: (href: string) => void;
+}) {
   const pathname = usePathname();
   const { me, logout } = useAuth();
 
@@ -85,41 +128,59 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              isActive(href)
-                ? "bg-indigo-50 text-indigo-700"
-                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-            }`}
-          >
-            <Icon className="h-[18px] w-[18px]" />
-            {label}
-          </Link>
-        ))}
+        {NAV_ITEMS.map(({ href, label, icon }) => {
+          const pending = pendingHref === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={() => {
+                onNavigateStart(href);
+                onNavigate?.();
+              }}
+              aria-current={isActive(href) ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                isActive(href) || pending
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <NavItemBody icon={icon} label={label} clicked={pending} />
+            </Link>
+          );
+        })}
       </nav>
 
-      {/* User */}
+      {/* User — signed out, this is a sign-in prompt, never a fake identity. */}
       <div className="border-t border-slate-200 p-4">
-        <div className="mb-3 truncate text-xs font-medium text-slate-700">
-          {me?.user?.displayName || me?.user?.phone || "کاربر"}
-          {me?.roles?.length ? (
-            <span className="mt-0.5 block text-[11px] font-normal text-slate-400">
-              {me.roles.join("، ")}
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={logout}
-          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
-        >
-          <LogOut className="h-4 w-4" />
-          خروج از حساب
-        </button>
+        {me?.user ? (
+          <>
+            <div className="mb-3 truncate text-xs font-medium text-slate-700">
+              {me.user.displayName || me.user.phone}
+              {me.roles?.length ? (
+                <span className="mt-0.5 block text-[11px] font-normal text-slate-400">
+                  {me.roles.join("، ")}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={logout}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+            >
+              <LogOut className="h-4 w-4" />
+              خروج از حساب
+            </button>
+          </>
+        ) : (
+          <Link
+            href="/login"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700"
+          >
+            <LogIn className="h-4 w-4" />
+            وارد شوید
+          </Link>
+        )}
       </div>
     </>
   );
@@ -128,11 +189,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export default function Sidebar() {
   const [open, setOpen] = useState(false);
   const setOpenSafe = useCallback((v: boolean) => setOpen(v), []);
+  // Set on click, cleared once the new route commits. Both frames matter: the
+  // click gives instant feedback, the pathname change is what ends it.
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const startNavigate = useCallback((href: string) => setPendingHref(href), []);
 
-  // Close the drawer whenever the route changes.
+  // Close the drawer and stop the pending state whenever the route changes.
   const pathname = usePathname();
   useEffect(() => {
     setOpen(false);
+    setPendingHref(null);
   }, [pathname]);
 
   // Prevent body scroll while the drawer is open.
@@ -145,9 +211,14 @@ export default function Sidebar() {
 
   return (
     <SidebarContext.Provider value={{ open, setOpen: setOpenSafe }}>
+      {pendingHref ? <NavProgress /> : null}
+
       {/* Desktop sidebar (RTL: visually on the right) */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-l border-slate-200 bg-white lg:flex">
-        <SidebarContent />
+        <SidebarContent
+          pendingHref={pendingHref}
+          onNavigateStart={startNavigate}
+        />
       </aside>
 
       {/* Mobile top bar with hamburger */}
@@ -184,7 +255,11 @@ export default function Sidebar() {
             >
               <X className="h-5 w-5" />
             </button>
-            <SidebarContent onNavigate={() => setOpen(false)} />
+            <SidebarContent
+              pendingHref={pendingHref}
+              onNavigateStart={startNavigate}
+              onNavigate={() => setOpen(false)}
+            />
           </aside>
         </div>
       ) : null}

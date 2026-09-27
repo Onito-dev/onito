@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   Flame,
   Search,
@@ -68,6 +68,7 @@ import { HomeGraphicGrid } from './components/HomeGraphicGrid';
 import { MusicAtmosphereView } from './components/MusicAtmosphereView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
+import { StorefrontLoading, StorefrontNavProgress } from './components/StorefrontLoading';
 
 export type StorefrontView =
   | 'home'
@@ -95,6 +96,22 @@ interface AppProps {
 const CART_STORAGE_KEY = 'onito-storefront-cart-v1';
 
 /**
+ * The user object components receive when nobody is signed in. It is empty on
+ * purpose: the previous `defaultGuest` ("مهمان", id "guest") surfaced in the
+ * header as a fake account with a ۰ تومان wallet and a "#guest" id, which read
+ * as real data. Signed-out UI must branch on `isAuthenticated` instead.
+ */
+const SIGNED_OUT_USER: User = {
+  id: '',
+  phone: '',
+  displayName: '',
+  username: '',
+  role: 'user' as const,
+  addresses: [],
+  createdAt: '',
+};
+
+/**
  * In-memory catalog cache. App Router remounts <App> on every navigation and
  * the old code re-downloaded campaigns/games/vendors each time — the single
  * biggest mobile slowdown. Stale data paints instantly and revalidates in the
@@ -116,21 +133,27 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dbError, setDbError] = useState<boolean>(false);
+
+  // Route-change feedback. `push()` is the only way this screen navigates, so
+  // every entry point (nav tabs, cards, order links, checkout) gets the same
+  // immediate acknowledgement; the pathname change is what ends it.
+  const pathname = usePathname();
+  const [isNavigating, setIsNavigating] = useState(false);
+  const push = useCallback(
+    (href: string) => {
+      setIsNavigating(true);
+      router.push(href);
+    },
+    [router],
+  );
+  useEffect(() => {
+    setIsNavigating(false);
+  }, [pathname]);
   const { user: authUser, tokens, isAuthenticated, logout } = useAuth();
-  const defaultGuest: User = {
-    id: 'guest',
-    phone: '',
-    displayName: 'مهمان',
-    username: 'guest',
-    role: 'user' as const,
-    addresses: [],
-    createdAt: new Date().toISOString(),
-  };
-  const [displayUser, setDisplayUser] = useState<User>(defaultGuest);
+  const [displayUser, setDisplayUser] = useState<User>(SIGNED_OUT_USER);
   // Sync displayUser when auth state changes
   useEffect(() => {
-    if (authUser) setDisplayUser(authUser);
-    else setDisplayUser(defaultGuest);
+    setDisplayUser(authUser ?? SIGNED_OUT_USER);
   }, [authUser]);
   const currentUser = displayUser;
   const setCurrentUser = setDisplayUser;
@@ -489,7 +512,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     }
 
     showToast(`سفارش شماره ${newOrder.orderNumber} با موفقیت ثبت شد! 🎉`);
-    router.push('/orders');
+    push('/orders');
   };
 
   /**
@@ -702,22 +725,22 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       music: '/music',
     } as const;
 
-    router.push(paths[tab]);
+    push(paths[tab]);
   };
 
   const handleSelectCampaign = (campaignId: string) => {
     const campaign = campaigns.find((candidate) => candidate.id === campaignId);
-    router.push(`/kickstarter/${campaign?.slug || campaignId}`);
+    push(`/kickstarter/${campaign?.slug || campaignId}`);
   };
 
   const handleSelectGame = (gameId: string) => {
     const game = games.find((candidate) => candidate.id === gameId);
-    router.push(`/shop/${game?.slug || gameId}`);
+    push(`/shop/${game?.slug || gameId}`);
   };
 
   const handleSelectVendor = (vendorId: string) => {
     const vendor = vendors.find((candidate) => candidate.id === vendorId);
-    router.push(`/vendors/${vendor?.slug || vendorId}`);
+    push(`/vendors/${vendor?.slug || vendorId}`);
   };
 
   // Filtered Games (Only In-Stock Games for the Store tab)
@@ -777,6 +800,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
   const heroCampaign = campaigns[0] || null;
 
+  // True as soon as anything real is on screen — drives the loading skeleton
+  // (see the render below). A warm `catalogCache` keeps this true while a
+  // navigation revalidates in the background, so the page never flashes empty.
+  const hasCatalog = campaigns.length > 0 || games.length > 0 || vendors.length > 0;
+
   // Homepage showcase: the first in-stock games of the (already sorted)
   // catalog list — keeps the "موجود در انبار" promise honest and puts
   // freshly added products up front.
@@ -804,6 +832,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         </div>
       )}
 
+      {/* Route-change feedback for the whole app */}
+      {isNavigating ? <StorefrontNavProgress /> : null}
+
       {/* Main Top Navigation */}
       <Navbar
         cartCount={cart.reduce((sum, i) => sum + i.quantity, 0)}
@@ -812,6 +843,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         activeTab={activeTab === 'games' ? 'shop' : activeTab}
         onNavigate={handleNavClick}
         user={currentUser}
+        isAuthenticated={isAuthenticated}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         onSelectGame={handleSelectGame}
@@ -839,12 +871,15 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           </div>
         )}
 
-        {/* VIEW 1: Checkout Process */}
-        {isCheckingOut ? (
+        {/* Nothing on screen yet: show the skeleton instead of empty-result
+            grids, which read as "the store has no products". */}
+        {isLoading && !hasCatalog ? (
+          <StorefrontLoading label="در حال دریافت محصولات…" />
+        ) : isCheckingOut ? (
           <CheckoutView
             items={cart}
             user={currentUser}
-            onBack={() => router.push('/shop')}
+            onBack={() => push('/shop')}
             discountAmount={discountAmount}
             couponCode={couponCode}
             paymentPlans={paymentPlans}
@@ -863,7 +898,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'کمپین مورد نظر یافت نشد.'}
                   </p>
                   <button
-                    onClick={() => router.push('/kickstarter')}
+                    onClick={() => push('/kickstarter')}
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به پیش‌خریدها
@@ -875,7 +910,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <CampaignDetailView
                 campaign={camp}
                 paymentPlans={paymentPlans}
-                onBack={() => router.push('/kickstarter')}
+                onBack={() => push('/kickstarter')}
                 onPreorder={handlePreorderProduct}
                 onPledgeTier={handlePledgeCampaign}
                 onSelectPledgeTier={handlePledgeCampaign}
@@ -897,7 +932,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'بازی مورد نظر یافت نشد.'}
                   </p>
                   <button
-                    onClick={() => router.push('/shop')}
+                    onClick={() => push('/shop')}
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به فروشگاه
@@ -909,7 +944,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <GameDetailView
                 game={gm}
                 paymentPlans={paymentPlans}
-                onBack={() => router.push('/shop')}
+                onBack={() => push('/shop')}
                 onAddToCart={handleAddGameToCart}
                 onViewVendor={handleSelectVendor}
                 onViewCampaign={handleSelectCampaign}
@@ -929,7 +964,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'ناشر مورد نظر یافت نشد.'}
                   </p>
                   <button
-                    onClick={() => router.push('/vendors')}
+                    onClick={() => push('/vendors')}
                     className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
                   >
                     بازگشت به ناشران
@@ -942,7 +977,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 vendor={ven}
                 games={games.filter(g => g.vendorId === selectedVendorId)}
                 campaigns={campaigns.filter(c => c.vendorId === selectedVendorId)}
-                onBack={() => router.push('/vendors')}
+                onBack={() => push('/vendors')}
                 onSelectGame={handleSelectGame}
                 onSelectCampaign={handleSelectCampaign}
                 onAddToCart={handleAddGameToCart}
@@ -969,7 +1004,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 orders={orders}
                 onUpdateUser={setCurrentUser}
                 onViewOrderDetails={(orderId) => {
-                  router.push('/orders');
+                  push('/orders');
                 }}
                 onNavigateHome={() => handleNavClick('kickstarter')}
               />
@@ -984,18 +1019,38 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             onUploadReceiptForOrder={handleUploadReceiptForOrder}
           />
         ) : activeTab === 'admin' ? (
-          /* VIEW 7: Admin & Vendor Portal Dashboard */
-          <VendorAdminDashboard
-            orders={orders}
-            campaigns={campaigns}
-            vendors={vendors}
-            user={currentUser}
-            canVerifyReceipts={Boolean(currentUser.permissions?.includes('payments.verify'))}
-            onApproveReceipt={handleApproveReceipt}
-            onRejectReceipt={handleRejectReceipt}
-            onApproveInstallmentReceipt={handleApproveInstallmentReceipt}
-            onRejectInstallmentReceipt={handleRejectInstallmentReceipt}
-          />
+          /* VIEW 7: Admin & Vendor Portal Dashboard. Signed-out visitors used to
+             land on a dashboard rendered with the fake guest identity — they get
+             a sign-in gate instead. */
+          isAuthenticated ? (
+            <VendorAdminDashboard
+              orders={orders}
+              campaigns={campaigns}
+              vendors={vendors}
+              user={currentUser}
+              canVerifyReceipts={Boolean(currentUser.permissions?.includes('payments.verify'))}
+              onApproveReceipt={handleApproveReceipt}
+              onRejectReceipt={handleRejectReceipt}
+              onApproveInstallmentReceipt={handleApproveInstallmentReceipt}
+              onRejectInstallmentReceipt={handleRejectInstallmentReceipt}
+            />
+          ) : (
+            <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
+              <ShieldCheck className="w-16 h-16 text-gray-400 mx-auto" />
+              <h2 className="text-xl font-bold text-[var(--cs-text)]">
+                برای دیدن این بخش وارد شوید
+              </h2>
+              <p className="text-xs text-[var(--cs-text-muted)]">
+                این صفحه فقط برای کاربران واردشده در دسترس است.
+              </p>
+              <button
+                onClick={() => handleNavClick('profile')}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
+              >
+                ورود / ثبت‌نام
+              </button>
+            </div>
+          )
         ) : activeTab === 'vendors' ? (
           /* VIEW 8: Publishers Directory */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
@@ -1338,7 +1393,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         onRemoveItem={handleRemoveCartItem}
         onProceedToCheckout={() => {
           setIsCartOpen(false);
-          router.push('/checkout');
+          push('/checkout');
         }}
         couponCode={couponCode}
         setCouponCode={setCouponCode}
