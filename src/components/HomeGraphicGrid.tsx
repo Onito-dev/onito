@@ -11,10 +11,10 @@ import {
   ArrowLeft,
   ExternalLink
 } from 'lucide-react';
+import { imageSrcSet } from '../lib/utils';
 
 interface HomeGraphicGridProps {
   onNavigate: (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'profile' | 'music') => void;
-  onOpenSleeveAdvisor?: (game?: any) => void;
   games?: any[];
   campaigns?: any[];
 }
@@ -58,13 +58,13 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
     {
       id: 'music-hub',
       title: 'اتمسفر و موزیک بازی',
-      subtitle: 'موزیک‌های حماسی دورهمی بردگیم در music.ontio.ir',
+      subtitle: 'موزیک‌های حماسی دورهمی بردگیم در music.onito.ir',
       image: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=900&auto=format&fit=crop&q=85',
-      badge: 'music.ontio.ir',
+      badge: 'music.onito.ir',
       badgeColor: 'bg-purple-700 text-white',
       actionText: 'پخش موزیک',
       isExternal: true,
-      onClick: () => handleOpenExternal('https://music.ontio.ir'),
+      onClick: () => handleOpenExternal('https://music.onito.ir'),
       colSpan: 'col-span-6 sm:col-span-5',
       height: 'h-[170px] sm:h-[250px]',
       icon: Music
@@ -110,7 +110,7 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
         {/* User Panel Link */}
         <button
           onClick={() => onNavigate('profile')}
-          className="bg-[var(--cs-surface)] hover:bg-gradient-to-r hover:from-violet-600 hover:to-purple-600 hover:text-white border border-[var(--cs-border-medium)] px-3 py-1.5 rounded-xl text-xs font-bold text-[var(--cs-text)] flex items-center gap-1.5 transition-all group shrink-0 shadow-xs"
+          className="bg-[var(--cs-surface)] hover:bg-gradient-to-r hover:from-violet-600 hover:to-purple-600 hover:text-white border border-[var(--cs-border-medium)] px-3 min-h-11 rounded-xl text-xs font-bold text-[var(--cs-text)] flex items-center gap-1.5 transition-all group shrink-0 shadow-xs"
         >
           <Wallet className="w-3.5 h-3.5 text-purple-600 group-hover:text-white transition-colors" />
           <span>پنل کاربری</span>
@@ -135,6 +135,10 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
                   alt={card.title}
                   loading="lazy"
                   decoding="async"
+                  width={900}
+                  height={600}
+                  srcSet={imageSrcSet(card.image, [340, 480, 640, 900])}
+                  sizes="(min-width: 1024px) 60vw, (min-width: 640px) 55vw, 100vw"
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 brightness-90 group-hover:brightness-100"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-black/30" />
@@ -143,7 +147,10 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
 
               {/* Top Tag & Icon — smaller badges on mobile to avoid wrapping */}
               <div className="relative z-10 flex items-center justify-between">
-                <span className={`text-[10px] sm:text-xs font-black px-2 sm:px-3 py-1 rounded-full whitespace-nowrap max-w-[75%] truncate ${card.badgeColor} shadow-md`}>
+                {/* dir="auto" keeps Latin domains reading LTR so the ellipsis
+                    lands at the end (“baordgame.onit…”) instead of eating the
+                    first characters. */}
+                <span dir="auto" title={card.badge} className={`text-[10px] sm:text-xs font-black px-2 sm:px-3 py-1 rounded-full whitespace-nowrap max-w-[75%] truncate ${card.badgeColor} shadow-md`}>
                   {card.badge}
                 </span>
 

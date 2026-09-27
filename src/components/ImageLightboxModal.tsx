@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, ChevronRight, ChevronLeft, ZoomIn, ZoomOut, RotateCcw, Maximize2 } from 'lucide-react';
+import { imageSrcSet } from '../lib/utils';
 
 interface ImageLightboxModalProps {
   isOpen: boolean;
@@ -193,13 +194,25 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
                 setZoomLevel(1);
                 setCurrentIndex(idx);
               }}
+              aria-label={`نمایش تصویر ${idx + 1}${title ? ` — ${title}` : ''}`}
+              aria-current={idx === currentIndex}
               className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition-all bg-black/50 ${
                 idx === currentIndex
                   ? 'border-violet-500 scale-105 shadow-lg shadow-violet-500/30'
                   : 'border-white/20 opacity-60 hover:opacity-100'
               }`}
             >
-              <img src={img} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
+              <img
+                src={img}
+                alt={`${title || 'تصویر بزرگ‌شده'} — تصویر ${idx + 1}`}
+                loading="lazy"
+                decoding="async"
+                width={112}
+                height={112}
+                srcSet={imageSrcSet(img, [112, 224])}
+                sizes="56px"
+                className="w-full h-full object-cover"
+              />
             </button>
           ))}
         </div>

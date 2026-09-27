@@ -716,6 +716,10 @@ export type Payment = z.infer<typeof paymentSchema>;
 export const uploadReceiptBodySchema = z.object({
   // Card-to-card requires ONLY a receipt image from the customer.
   receiptImageUrl: z.string().url().min(1, "تصویر رسید الزامی است"),
+  // Amount this receipt covers. Defaults to the order's payable amount; a cart
+  // that mixes cash and installment lines uploads only its CASH share here
+  // (the installment advances are recorded by the installments module).
+  amountToman: tomans().optional(),
 });
 export type UploadReceiptBody = z.infer<typeof uploadReceiptBodySchema>;
 
@@ -800,6 +804,27 @@ export const walletTransactionSchema = z.object({
   createdAt: timestamptz(),
 });
 export type WalletTransaction = z.infer<typeof walletTransactionSchema>;
+
+/** Wallet balance + recent ledger, as returned by the wallet endpoints. */
+export const walletSummarySchema = z.object({
+  balanceToman: tomans(),
+  blockedToman: tomans(),
+  cashbackToman: tomans(),
+  transactions: z.array(walletTransactionSchema),
+});
+export type WalletSummary = z.infer<typeof walletSummarySchema>;
+
+/**
+ * Wallet credit by an admin/finance user. Customers can never top up their own
+ * wallet: the only ways money enters a wallet are this admin credit and system
+ * cashback, and the balance can only be SPENT on new orders.
+ */
+export const walletCreditBodySchema = z.object({
+  customerId: uuid(),
+  amountToman: tomans().min(1, "مبلغ باید بزرگ‌تر از صفر باشد"),
+  titleFa: z.string().max(200).optional(),
+});
+export type WalletCreditBody = z.infer<typeof walletCreditBodySchema>;
 
 // ─── Customer addresses ────────────────────────────────────────────────
 

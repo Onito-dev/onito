@@ -11,7 +11,11 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const result = (await backendFetch("/api/v1/payment-plans")) as {
+    // activeOnly=true: a deactivated plan must never reach a picker — the
+    // backend rejects orders that reference an inactive plan.
+    const result = (await backendFetch(
+      "/api/v1/payment-plans?activeOnly=true"
+    )) as {
       success?: boolean;
       data?: unknown;
     };

@@ -51,14 +51,29 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     // Transform store format → backend format. Prices/titles/discounts are
-    // deliberately omitted — the backend prices the order itself.
+    // deliberately omitted — the backend prices the order itself. Every buyer
+    // choice that changes the price MUST travel: the plan id (installments),
+    // the add-ons (charged once per line) and the payment method (wallet
+    // settles the order in full). Checkout sends `installmentPlanId`;
+    // `selectedInstallmentPlanId` is the cart-item field name and is accepted
+    // too so a persisted cart never silently loses its plan.
     const backendBody = {
       items: (body.items || []).map((item: Record<string, unknown>) => ({
         productId: (item.gameId || item.productId) as string,
         quantity: item.quantity as number,
         campaignId: item.campaignId as string | undefined,
-        campaignTierId: item.tierId as string | undefined,
-        installmentPlanId: item.selectedInstallmentPlanId as string | undefined,
+        campaignTierId: (item.tierId || item.campaignTierId) as string | undefined,
+        installmentPlanId: (item.installmentPlanId ||
+          item.selectedInstallmentPlanId) as string | undefined,
+        addons: Array.isArray(item.addons)
+          ? (item.addons as { addonId?: unknown; quantity?: unknown }[])
+              .filter((a) => Boolean(a?.addonId))
+              .map((a) => ({
+                addonId: a.addonId,
+                quantity:
+                  typeof a.quantity === "number" && a.quantity > 0 ? a.quantity : 1,
+              }))
+          : undefined,
       })),
       shippingMethodId: body.shippingMethodId,
       couponCode: body.couponCode,
@@ -66,6 +81,7 @@ export async function POST(request: Request) {
       recipientPhone: body.user?.phone || body.recipientPhone,
       addressId: body.user?.address?.id || body.addressId,
       customerNotes: body.notes || body.customerNotes,
+      paymentMethod: body.paymentMethod === "wallet" ? "wallet" : "card_to_card",
     };
 
     const result = (await backendFetch("/api/v1/orders", {

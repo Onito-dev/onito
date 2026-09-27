@@ -768,6 +768,14 @@ export class OrdersService {
           : 0n);
       const finalPayable = totalItemsToman + shipFee - discount;
       const paymentMethod = body.paymentMethod ?? "card_to_card";
+      // Wallet settlement pays the order IN FULL; combining it with an
+      // installment plan would charge the whole price from the wallet AND leave
+      // a schedule that is still owed.
+      if (paymentMethod === "wallet" && resolvedItems.some((i) => i.installmentPlanId)) {
+        throw new BadRequestException(
+          "پرداخت کامل با کیف پول برای سفارش‌های اقساطی امکان‌پذیر نیست؛ پرداخت کارت‌به‌کارت را انتخاب کنید.",
+        );
+      }
       if (paymentMethod === "wallet") {
         const wallet = await tx.wallet.findUnique({ where: { customerId: customer.id } });
         if (!wallet || wallet.balanceToman < finalPayable) {
@@ -838,6 +846,9 @@ export class OrdersService {
         select: { id: true, lineTotalToman: true, installmentPlanId: true },
       });
       await this.installments.generateForOrderItems(o.id, createdItems, tx);
+      // The coupon must reduce the schedule itself, not just the order's
+      // headline total — otherwise an installment order never receives it.
+      await this.installments.applyDiscountToSchedule(o.id, discount, tx);
 
       // Create the shipment record when a shipping method was chosen.
       let shipment: { id: string } | null = null;
@@ -898,7 +909,7 @@ export class OrdersService {
    */
   async uploadReceipt(
     id: string,
-    body: { receiptImageUrl?: string; depositTime?: string; depositDate?: string },
+    body: { receiptImageUrl?: string; amountToman?: number; depositTime?: string; depositDate?: string },
     user: AuthUser,
     ip?: string
   ) {
@@ -924,12 +935,21 @@ export class OrdersService {
     const publisher = firstItem?.product.publisher;
 
     // Create a pending payment record with the receipt image.
+    // The amount defaults to the order's payable total; a cart that mixes cash
+    // and installment lines uploads only its CASH share here (the installment
+    // advances are recorded separately by the installments module), so the
+    // amount is validated instead of trusted.
+    const receiptAmount =
+      body.amountToman != null ? BigInt(body.amountToman) : order.finalPayableToman;
+    if (receiptAmount <= 0n || receiptAmount > order.finalPayableToman) {
+      throw new BadRequestException("مبلغ رسید با مبلغ سفارش هم‌خوانی ندارد.");
+    }
     const payment = await this.prisma.$transaction(async (tx) => {
       const p = await tx.payment.create({
         data: {
           orderId: id,
           customerId: order.customerId,
-          amountToman: order.finalPayableToman,
+          amountToman: receiptAmount,
           method: "card_to_card",
           status: "pending",
           receiptImageUrl: body.receiptImageUrl,

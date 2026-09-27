@@ -87,6 +87,17 @@ const STORAGE_KEY = 'onito_theme_v5';
 
 interface Stored { mode: ThemeMode; accent: AccentPreset; custom?: CustomAccent }
 
+/** Safe read of the persisted theme (SSR: no window, no storage). */
+function readStored(): Stored | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Stored) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Generate 11-step scale (50..950) from hex at weight 400 */
 function genScale(hex400: string): Record<string, string> {
   const h = hex400.replace('#', '');
@@ -127,19 +138,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [open, setOpen] = useState(false);
   const isCustom = accent === 'custom';
 
+  /* The first paint already has the right theme because the inline script in
+     app/layout.tsx stamps data-mode/data-accent before hydration; this effect
+     only syncs React's state to it (running after hydration, so no mismatch). */
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const s: Stored = JSON.parse(raw);
-        if (s.mode) setModeS(s.mode);
-        if (s.accent) setAccentS(s.accent);
-        if (s.custom) setCustom(s.custom);
-      }
-    } catch {}
+    const s = readStored();
+    if (!s) return;
+    if (s.mode) setModeS(s.mode);
+    if (s.accent) setAccentS(s.accent);
+    if (s.custom) setCustom(s.custom);
   }, []);
 
+  /* Skip the very first save: on mount it would persist the default `light`
+     over a stored dark theme before the restore above has landed. */
+  const hasSavedOnce = React.useRef(false);
+
   useEffect(() => {
+    if (!hasSavedOnce.current) { hasSavedOnce.current = true; return; }
     const payload: Stored = { mode, accent };
     if (isCustom && Object.keys(customAccents).length) payload.custom = customAccents;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch {}

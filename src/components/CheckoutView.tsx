@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
   Calendar,
   Check,
@@ -13,16 +14,21 @@ import {
 import {
   CartItem,
   InstallmentPlanConfig,
-  InstallmentScheduleItem,
-  InstallmentStage,
   Order,
   User,
   UserAddress,
   Vendor
 } from '../types';
-import { formatNumberFa, formatToman, calculateInstallmentBreakdown } from '../lib/utils';
+import { formatNumberFa, formatToman } from '../lib/utils';
+import { buildCartLines, summarizeCart } from '../lib/pricing';
+import {
+  planToConfig,
+  resolveBackendPlan,
+  type PublicPaymentPlan,
+} from '../lib/payment-plans';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useAuth } from '../context/AuthContext';
+import { useWallet } from '../lib/wallet';
 
 interface CheckoutViewProps {
   items: CartItem[];
@@ -30,6 +36,8 @@ interface CheckoutViewProps {
   onBack: () => void;
   discountAmount: number;
   couponCode?: string;
+  /** Real installment plans from the backend (see lib/payment-plans.ts). */
+  paymentPlans?: PublicPaymentPlan[];
   onOrderSuccess: (order: Order) => void;
 }
 
@@ -49,55 +57,13 @@ const cashPlan: InstallmentPlanConfig = {
   }]
 };
 
-const fallbackInstallmentPlans: InstallmentPlanConfig[] = [
-  cashPlan,
-  {
-    id: 'plan_2stage',
-    title: 'اقساط ۲ مرحله‌ای',
-    installmentCount: 2,
-    interestRatePercent: 0,
-    descriptionFa: 'پرداخت در ۲ قسط',
-    badgeText: 'اقساط',
-    stages: [
-      { stageNumber: 1, stageName: 'قسط اول (۵۰٪)', percentage: 50, dueDateDescription: 'امروز', isCurrentStage: true },
-      { stageNumber: 2, stageName: 'قسط دوم (۵۰٪)', percentage: 50, dueDateDescription: '۳۰ روز بعد' }
-    ]
-  },
-  {
-    id: 'plan_3stage',
-    title: 'اقساط ۳ مرحله‌ای',
-    installmentCount: 3,
-    interestRatePercent: 0,
-    descriptionFa: 'پرداخت در ۳ قسط',
-    badgeText: 'اقساط',
-    stages: [
-      { stageNumber: 1, stageName: 'قسط اول (۴۰٪)', percentage: 40, dueDateDescription: 'امروز', isCurrentStage: true },
-      { stageNumber: 2, stageName: 'قسط دوم (۳۰٪)', percentage: 30, dueDateDescription: '۳۰ روز بعد' },
-      { stageNumber: 3, stageName: 'قسط سوم (۳۰٪)', percentage: 30, dueDateDescription: '۶۰ روز بعد' }
-    ]
-  },
-  {
-    id: 'plan_4stage',
-    title: 'اقساط ۴ مرحله‌ای',
-    installmentCount: 4,
-    interestRatePercent: 0,
-    descriptionFa: 'پرداخت در ۴ قسط مساوی',
-    badgeText: 'اقساط',
-    stages: [
-      { stageNumber: 1, stageName: 'قسط اول (۲۵٪)', percentage: 25, dueDateDescription: 'امروز', isCurrentStage: true },
-      { stageNumber: 2, stageName: 'قسط دوم (۲۵٪)', percentage: 25, dueDateDescription: '۳۰ روز بعد' },
-      { stageNumber: 3, stageName: 'قسط سوم (۲۵٪)', percentage: 25, dueDateDescription: '۶۰ روز بعد' },
-      { stageNumber: 4, stageName: 'قسط چهارم (۲۵٪)', percentage: 25, dueDateDescription: '۹۰ روز بعد' }
-    ]
-  }
-];
-
 export const CheckoutView: React.FC<CheckoutViewProps> = ({
   items,
   user,
   onBack,
   discountAmount,
   couponCode,
+  paymentPlans = [],
   onOrderSuccess
 }) => {
   const [selectedAddressId, setSelectedAddressId] = useState<string>(user.addresses[0]?.id || 'addr_1');
@@ -105,6 +71,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [receiptImage, setReceiptImage] = useState<string>('');
   const [orderNotes, setOrderNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
   // Shipping methods come from the backend's public endpoint; the fee shown is
@@ -114,70 +81,32 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     { id: string; nameFa: string; carrier?: string; pricingMode: 'free' | 'fixed' | 'recipient_pays'; baseCostToman: number }[]
   >([]);
   const [selectedMethodId, setSelectedMethodId] = useState('');
-  const walletBalance = user.wallet?.balanceToman || 0;
-  const [useWallet, setUseWallet] = useState(false);
+  // The wallet balance comes from the BACKEND (`GET /api/wallet`), never from
+  // an invented local number: the server is what debits it at order time.
+  const { wallet, refresh: refreshWallet } = useWallet();
+  const walletBalance = wallet.balanceToman;
+  const [payWithWallet, setPayWithWallet] = useState(false);
   const { tokens, isAuthenticated } = useAuth();
 
-  // Real installment plans from the backend — they carry the actual
-  // interestRatePercent / fixedFeeToman the order will be charged. The UI
-  // only ever shows the resulting amounts, never the percent itself.
-  const [backendPlans, setBackendPlans] = useState<
-    { id: string; slug: string; nameFa: string; installmentCount: number; interestRatePercent: number; fixedFeeToman?: number; descriptionFa?: string }[]
-  >([]);
-  useEffect(() => {
-    fetch('/api/payment-plans')
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data)) setBackendPlans(res.data);
-      })
-      .catch(() => {
-        // Fallback plans remain in effect until the backend responds.
-      });
-  }, []);
+  // A cart line's plan must resolve to a REAL backend plan: the id the orders
+  // API validates and the interest/fee it will actually charge. Plans chosen on
+  // product/campaign pages carry backend ids now; a cart persisted before that
+  // (localStorage) may still hold a display id, which resolves by installment
+  // count (see lib/payment-plans.ts).
+  const resolvePlan = useCallback(
+    (item: CartItem): InstallmentPlanConfig | null => {
+      const real = resolveBackendPlan(item.installmentPlan, paymentPlans);
+      return real ? planToConfig(real) : null;
+    },
+    [paymentPlans]
+  );
 
-  const getPlansForItem = useCallback((item: CartItem): InstallmentPlanConfig[] => {
-    // Prefer the plan config chosen on the product page (it travels with the
-    // cart item and already matches the backend plan id).
-    if (item.installmentPlan) return [item.installmentPlan];
-    return fallbackInstallmentPlans;
-  }, []);
-
-  const getPlanForItem = useCallback((item: CartItem): InstallmentPlanConfig => {
-    const localPlans = getPlansForItem(item);
-    const chosen = localPlans.find(plan => plan.id === item.selectedInstallmentPlanId);
-    if (chosen) {
-      // Overlay the backend's pricing fields so displayed totals match what
-      // the order will actually charge (percent + flat fee stay hidden —
-      // only amounts are rendered anywhere).
-      const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
-        ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
-      if (real) {
-        return { ...chosen, installmentCount: real.installmentCount, interestRatePercent: real.interestRatePercent, fixedFeeToman: real.fixedFeeToman };
-      }
-      return chosen;
-    }
-    // No local match: try mapping the backend plan directly onto the item.
-    const real = backendPlans.find(p => p.id === item.selectedInstallmentPlanId)
-      ?? backendPlans.find(p => p.slug === item.selectedInstallmentPlanId);
-    if (real) {
-      return {
-        id: real.id,
-        title: real.nameFa,
-        installmentCount: real.installmentCount,
-        interestRatePercent: real.interestRatePercent,
-        fixedFeeToman: real.fixedFeeToman,
-        descriptionFa: real.descriptionFa || '',
-        stages: Array.from({ length: real.installmentCount }, (_, i) => ({
-          stageNumber: i + 1,
-          stageName: i === 0 ? 'پیش‌پرداخت' : `قسط ${i + 1}`,
-          percentage: 100 / real.installmentCount,
-          dueDateDescription: i === 0 ? 'امروز هنگام ثبت سفارش' : `${i * 30} روز بعد`,
-          isCurrentStage: i === 0,
-        })),
-      };
-    }
-    return cashPlan;
-  }, [backendPlans, getPlansForItem]);
+  // Lines that asked for installments but have no matching backend plan: the
+  // order is blocked instead of being created at a different price.
+  const unresolvedInstallmentLines = useMemo(
+    () => items.filter(item => (item.installmentPlan?.installmentCount ?? 1) > 1 && !resolvePlan(item)),
+    [items, resolvePlan]
+  );
 
   useEffect(() => {
     fetch('/api/shipping/methods/public')
@@ -193,46 +122,39 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       });
   }, []);
 
-  const getItemBaseAmount = (item: CartItem): number => {
-    const addonsTotal = item.selectedAddons?.reduce((sum, addon) => sum + addon.priceToman, 0)
-      || item.addonsTotalPriceToman
-      || 0;
-    return (item.unitPriceToman + addonsTotal) * item.quantity;
-  };
+  // Every line is priced with the backend formula (unitPrice × quantity +
+  // add-ons, charged once per line) and its resolved plan, so the numbers shown
+  // ARE the numbers the API will charge. The backend-computed coupon and the
+  // shipping fee reduce what is transferred today; the coupon also reduces the
+  // total commitment (the API spreads it over the earliest installments).
+  const lines = useMemo(() => buildCartLines(items, resolvePlan), [items, resolvePlan]);
 
-  const itemLines = items.map(item => {
-    const plan = getPlanForItem(item);
-    const breakdown = calculateInstallmentBreakdown(getItemBaseAmount(item), plan);
-    return { item, plan, breakdown };
-  });
+  // Cash lines get a plan-less config so every line renders uniformly below.
+  const itemLines = useMemo(
+    () => lines.map(line => ({ ...line, plan: line.plan ?? cashPlan })),
+    [lines]
+  );
 
-  const itemsTotal = itemLines.reduce((sum, line) => sum + line.breakdown.baseAmountToman, 0);
   const selectedMethod = shippingMethods.find((m) => m.id === selectedMethodId);
   // The fee shown is the selected method's cost — the exact amount the server
   // will charge when the order is created with this shippingMethodId.
   const shippingFee = selectedMethod ? Number(selectedMethod.baseCostToman) || 0 : 0;
-  const basePayable = Math.max(0, itemsTotal + shippingFee - discountAmount);
-  const hasInstallmentItems = itemLines.some(line => line.plan.installmentCount > 1);
-  const installmentAdvance = itemLines.reduce(
-    (sum, line) => sum + line.breakdown.advancePayableTodayToman,
-    0
-  );
-  const installmentCommitment = itemLines.reduce(
-    (sum, line) => sum + line.breakdown.totalPayableToman,
-    0
-  );
-  const totalInterest = itemLines.reduce(
-    (sum, line) => sum + line.breakdown.interestAmountToman,
-    0
-  );
 
-  // Wallet credit is optional payment credit; manual top-up and online gateway
-  // payments are not offered. Installment orders remain receipt-based.
-  const cardPayable = hasInstallmentItems
-    ? Math.max(0, installmentAdvance + shippingFee - discountAmount)
-    : basePayable;
-  const walletApplied = useWallet ? Math.min(walletBalance, cardPayable) : 0;
-  const finalPayable = cardPayable - walletApplied;
+  const totals = summarizeCart(lines, discountAmount, shippingFee);
+  const itemsTotal = totals.itemsTotalToman;
+  const hasInstallmentItems = totals.hasInstallments;
+  const installmentCommitment = totals.commitmentToman;
+  const totalInterest = totals.financingToman;
+
+  // The backend can pay an order IN FULL from the wallet and never mixes wallet
+  // payment with an installment schedule. Partial wallet credit is therefore not
+  // offered: it would show a smaller "pay today" number while the server charged
+  // (and financed) the full price.
+  const cardPayable = totals.payableTodayToman;
+  const walletCoversAll =
+    !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
+  const walletApplied = walletCoversAll && payWithWallet ? cardPayable : 0;
+  const finalPayable = Math.max(0, cardPayable - walletApplied);
   const currentAddress: UserAddress = user.addresses.find(address => address.id === selectedAddressId)
     || user.addresses[0]
     || {
@@ -293,104 +215,125 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       return;
     }
 
+    // An installment line without a matching backend plan would be created at a
+    // different price than the one on screen — refuse it instead.
+    if (unresolvedInstallmentLines.length > 0) {
+      setSubmitError('طرح اقساطی این سبد در حال حاضر در دسترس نیست. لطفاً پرداخت نقدی را انتخاب کنید یا سبد را به‌روز کنید.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (walletApplied < cardPayable && !receiptImage) {
       alert('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.');
       return;
     }
 
     setIsSubmitting(true);
+    setSubmitError(null);
+
+    const now = new Date();
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      ...(tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+    };
 
     try {
-      const now = new Date();
-      const orderNumber = `ON-${Math.floor(10000 + Math.random() * 90000)}`;
-      let installmentSchedule: InstallmentScheduleItem[] | undefined;
-      let installmentStages: InstallmentStage[] | undefined;
-
-      if (hasInstallmentItems) {
-        const installmentLines = itemLines.filter(line => line.plan.installmentCount > 1);
-        installmentSchedule = installmentLines.flatMap(line => line.breakdown.stages.map((stage, index) => ({
-          cartItemId: line.item.id,
-          installmentNumber: stage.stageNumber,
-          title: `${line.item.gameTitleFa} - ${stage.stageName}`,
-          amountToman: stage.amountToman,
-          status: index === 0 ? 'under_review' as const : 'pending' as const,
-          dueDate: new Date(Date.now() + index * 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          dueDateFa: stage.dueDateDescription,
-          receiptImageUrl: index === 0 ? receiptImage : undefined,
-        })));
-        installmentStages = installmentLines.flatMap(line => line.breakdown.stages.map((stage, index) => ({
-          ...stage,
-          cartItemId: line.item.id,
-          stageName: `${line.item.gameTitleFa} - ${stage.stageName}`,
-          status: index === 0 ? 'under_review' as const : 'pending' as const,
-          receiptImageUrl: index === 0 ? receiptImage : undefined,
-        })));
-      }
-
-      const orderPayload: Order = {
-        id: `ord_${Date.now()}`,
-        orderNumber,
-        userId: user.id,
-        user: {
-          name: user.displayName,
-          phone: user.phone,
-          address: currentAddress
-        },
-        items: items.map(item => ({ ...item })),
-        totalItemsPriceToman: itemsTotal,
-        sleevesTotalPriceToman: 0,
-        discountAmountToman: discountAmount,
-        couponCode,
-        shippingMethodId: selectedMethodId,
-        shippingFeeToman: shippingFee,
-        finalPayableToman: finalPayable,
-        paymentMethod: walletApplied === cardPayable ? 'wallet' as const : 'card_to_card' as const,
-        paymentStatus: 'receipt_uploaded' as const,
-        orderStatus: items.some(item => item.isKickstarter) ? 'production' : 'processing',
-        installmentSchedule,
-        installmentStages,
-        ...(walletApplied < cardPayable ? { cardToCardDetails: {
-          vendorId: vendor.id,
-          vendorName: vendor.nameFa,
-          bankName: vendor.bankCardInfo.bankName,
-          cardNumber: vendor.bankCardInfo.cardNumber,
-          shebaNumber: vendor.bankCardInfo.shebaNumber,
-          accountHolder: vendor.bankCardInfo.accountHolderName,
-          receiptImageUrl: receiptImage,
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          // Prices, titles and the coupon discount are resolved server-side;
+          // only the buyer's choices travel: product, tier, plan and add-ons.
+          items: itemLines.map(line => ({
+            productId: line.item.gameId,
+            quantity: line.item.quantity,
+            campaignId: line.item.campaignId,
+            campaignTierId: line.item.tierId,
+            // The REAL backend plan id (cash lines send none).
+            installmentPlanId: line.plan.installmentCount > 1 ? line.plan.id : undefined,
+            addons: line.item.selectedAddons?.map(addon => ({ addonId: addon.addonId, quantity: 1 })),
+          })),
+          shippingMethodId: selectedMethodId,
+          couponCode,
+          paymentMethod: walletApplied > 0 && walletApplied === cardPayable ? 'wallet' : 'card_to_card',
+          recipientName: user.displayName,
+          recipientPhone: user.phone,
+          addressId: currentAddress.id,
+          customerNotes: orderNotes,
           depositTime,
-          depositDate: now.toLocaleDateString('fa-IR')
-        } } : {}),
-        createdAt: now.toISOString(),
-        createdAtFa: `امروز - ${depositTime}`,
-        notes: orderNotes
-      };
+          receiptImageUrl: receiptImage,
+        }),
+      });
 
-      try {
-        const response = await fetch('/api/orders', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
-          },
-          body: JSON.stringify({
-            ...orderPayload,
-            paymentMethod: walletApplied === cardPayable ? 'wallet' : 'card_to_card',
-            items: items.map(item => ({
-              productId: item.gameId,
-              quantity: item.quantity,
-              campaignId: item.campaignId,
-              campaignTierId: item.tierId,
-              installmentPlanId: item.selectedInstallmentPlanId,
-            })),
-            addressId: currentAddress.id,
-          })
-        });
-        const result = await response.json();
-        onOrderSuccess(response.ok && result.success && result.data ? result.data as Order : orderPayload);
-      } catch (error) {
-        console.warn('Order API unavailable; using local checkout state.', error);
-        onOrderSuccess(orderPayload);
+      const result = await response.json().catch(() => null) as
+        | { success?: boolean; data?: unknown; message?: string }
+        | null;
+
+      if (!response.ok || !result?.success || !result?.data) {
+        // The server refused the order (invalid plan/add-on, coupon, stock…).
+        // There is deliberately NO local fallback here: creating a client-side
+        // order used to show a "registered" order that the backend never had,
+        // with a receipt nobody could match to it.
+        setSubmitError(result?.message || `ثبت سفارش ناموفق بود (کد ${response.status}).`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
+
+      const created = result.data as Order;
+
+      // Attach the receipt the buyer uploaded here — it used to be dropped for
+      // cash orders and never reached the installment rows either.
+      if (receiptImage && tokens?.accessToken && finalPayable > 0) {
+        // What the CASH lines owe today: everything payable now minus the
+        // installment advances (each advance is recorded by the installments
+        // module from its own receipt). A mixed cart therefore uploads its
+        // cash share to the order-level receipt — otherwise that money was
+        // never recorded anywhere.
+        const advanceToday = lines.reduce(
+          (sum, line) => sum + (line.plan ? line.breakdown.advancePayableTodayToman : 0),
+          0,
+        );
+        const cashToday = Math.max(0, cardPayable - advanceToday);
+
+        // Order-level first: it only accepts a receipt while the order is still
+        // awaiting payment.
+        if (cashToday > 0 && created.id) {
+          await fetch(`/api/orders/${created.id}/upload-receipt`, {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              receiptImageUrl: receiptImage,
+              amountToman: cashToday,
+              depositTime,
+              depositDate: now.toLocaleDateString('fa-IR'),
+            }),
+          }).catch(() => undefined);
+        }
+
+        const firstInstallments = (created.installmentSchedule ?? [])
+          .filter(inst => inst.installmentNumber === 1 && inst.id);
+        if (hasInstallmentItems && firstInstallments.length > 0) {
+          // One installment per plan line: the first one of each line.
+          await Promise.all(
+            firstInstallments.map(inst =>
+              fetch(`/api/installments/${inst.id}/pay`, {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({ receiptImageUrl: receiptImage }),
+              }).catch(() => undefined),
+            ),
+          );
+        }
+      }
+
+      // A wallet-settled order just debited the balance server-side.
+      if (walletApplied > 0) void refreshWallet();
+
+      onOrderSuccess(created);
+    } catch (error) {
+      console.warn('Order API unavailable.', error);
+      setSubmitError('ارتباط با سرور برقرار نشد. لطفاً چند لحظه بعد دوباره تلاش کنید.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
@@ -456,11 +399,18 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>شرایط پرداخت انتخاب‌شده</span>
             </h3>
-            {walletBalance > 0 && !hasInstallmentItems && (
+            {/* Wallet credit only when it covers the WHOLE order: the backend has no
+                partial-wallet flow and never mixes wallet with an installment plan. */}
+            {walletCoversAll && (
               <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-200 flex items-center gap-3 cursor-pointer">
-                <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                <span>استفاده از موجودی کیف پول ({formatToman(walletBalance)}) به‌عنوان اعتبار خرید</span>
+                <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
+                <span>پرداخت کامل این سفارش از موجودی کیف پول ({formatToman(walletBalance)})</span>
               </label>
+            )}
+            {walletBalance > 0 && !walletCoversAll && (
+              <p className="text-[10px] text-[var(--cs-text-muted)]">
+                موجودی کیف پول ({formatToman(walletBalance)}) برای تسویه کامل این سفارش کافی نیست، یا این سفارش اقساطی است؛ کیف پول فقط برای تسویه کامل قابل استفاده است.
+              </p>
             )}
             <div className="p-3.5 rounded-2xl border border-violet-500/40 bg-violet-500/10 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
               <Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
@@ -681,10 +631,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               </div>
             )}
 
+            {submitError && (
+              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-200 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <span className="leading-relaxed">{submitError}</span>
+              </div>
+            )}
+
             <button
               type="submit"
               id="confirm-checkout-btn"
-              disabled={isSubmitting || !selectedMethodId || (walletApplied < cardPayable && !receiptImage)}
+              disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !selectedMethodId || (walletApplied < cardPayable && !receiptImage)}
               className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-violet-600/25"
             >
               {isSubmitting ? (

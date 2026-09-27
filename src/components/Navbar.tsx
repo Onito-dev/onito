@@ -13,7 +13,8 @@ import {
   Menu,
   X,
   Sun,
-  Moon
+  Moon,
+  Paintbrush
 } from 'lucide-react';
 import { User } from '../types';
 import { formatToman } from '../lib/utils';
@@ -53,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const { mode, toggleMode } = useTheme();
+  const { mode, toggleMode, setIsThemePickerOpen } = useTheme();
 
   const handleTabChange = (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'music') => {
     if (setActiveTab) setActiveTab(tab);
@@ -166,10 +167,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Action Buttons: Theme Toggle, Search Toggle (Mobile), Cart & User */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
-            {/* Mobile Search Button Toggle */}
+            {/* Mobile Search Button Toggle — 44×44 minimum touch target */}
             <button
               onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              className="md:hidden p-2.5 rounded-xl bg-[var(--cs-surface-high)]/70 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:text-purple-600 transition-colors"
+              className="md:hidden p-2.5 min-w-11 min-h-11 flex items-center justify-center rounded-xl bg-[var(--cs-surface-high)]/70 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:text-purple-600 transition-colors"
               title="جستجو"
               aria-label="جستجو"
             >
@@ -180,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="theme-mode-toggle-btn"
               onClick={toggleMode}
-              className="p-2.5 rounded-xl bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:text-purple-600 hover:border-purple-500/30 transition-all flex items-center justify-center group"
+              className="p-2.5 min-w-11 min-h-11 rounded-xl bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:text-purple-600 hover:border-purple-500/30 transition-all flex items-center justify-center group"
               title={mode === 'dark' ? 'تغییر به تم روشن' : 'تغییر به تم تاریک'}
               aria-label="تغییر تم"
             >
@@ -195,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="header-cart-btn"
               onClick={handleOpenCart}
-              className="relative p-2.5 rounded-xl bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] hover:border-purple-500/30 text-[var(--cs-text-secondary)] hover:text-purple-600 transition-all flex items-center justify-center group shrink-0"
+              className="relative p-2.5 min-w-11 min-h-11 rounded-xl bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] hover:border-purple-500/30 text-[var(--cs-text-secondary)] hover:text-purple-600 transition-all flex items-center justify-center group shrink-0"
               title="سبد خرید"
               aria-label="سبد خرید"
             >
@@ -207,12 +208,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* User Profile Dropdown Button */}
-            <div className="relative">
+            {/* User Profile Dropdown Button — hidden on phones, where the same
+                entry lives in the drawer and the bottom nav; it kept the header
+                row wider than the viewport (measured 374px inside 361px). */}
+            <div className="relative hidden sm:block">
               <button
                 id="header-user-btn"
                 onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="flex items-center gap-2 bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] hover:border-purple-500/30 pl-2 pr-2 sm:pl-2.5 sm:pr-3 py-1.5 rounded-2xl text-xs text-[var(--cs-text-secondary)] transition-all shrink-0"
+                className="flex items-center gap-2 min-h-11 bg-[var(--cs-surface-high)]/80 hover:bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] hover:border-purple-500/30 pl-2 pr-2 sm:pl-2.5 sm:pr-3 py-1.5 rounded-2xl text-xs text-[var(--cs-text-secondary)] transition-all shrink-0"
               >
                 <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-violet-600 to-purple-500 text-white flex items-center justify-center font-bold text-[11px] shadow-sm">
                   {user.displayName.charAt(0) || 'م'}
@@ -270,7 +273,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               id="header-mobile-menu-btn"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2.5 rounded-xl bg-[var(--cs-surface-high)]/80 border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)]"
+              className="lg:hidden p-2.5 min-w-11 min-h-11 flex items-center justify-center rounded-xl bg-[var(--cs-surface-high)]/80 border border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)]"
               aria-label="منو"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -302,38 +305,47 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => handleTabChange('home')}
-                className={`p-3 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'home' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
+                className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'home' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Dices className="w-4 h-4" />
                 <span>خانه</span>
               </button>
               <button
                 onClick={() => handleTabChange('kickstarter')}
-                className={`p-3 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
+                className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Flame className="w-4 h-4 text-purple-400" />
                 <span>پیش‌خرید</span>
               </button>
               <button
                 onClick={() => handleTabChange('shop')}
-                className={`p-3 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'shop' || activeTab === 'games' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
+                className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'shop' || activeTab === 'games' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Store className="w-4 h-4" />
                 <span>فروشگاه</span>
               </button>
               <button
                 onClick={() => handleTabChange('vendors')}
-                className={`p-3 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'vendors' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
+                className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'vendors' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Building2 className="w-4 h-4" />
                 <span>ناشران</span>
               </button>
               <button
                 onClick={() => handleTabChange('profile')}
-                className={`p-3.5 rounded-2xl text-xs font-bold text-center col-span-2 flex items-center justify-center gap-2 ${activeTab === 'profile' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
+                className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'profile' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <UserIcon className="w-4 h-4" />
-                <span>پنل کاربری (سفارشات، اقساط، کیف پول)</span>
+                <span>پنل کاربری</span>
+              </button>
+              {/* Accent palette lives here on phones; the floating FAB used to
+                  cover product cards. */}
+              <button
+                onClick={() => { setMobileMenuOpen(false); setIsThemePickerOpen(true); }}
+                className="p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]"
+              >
+                <Paintbrush className="w-4 h-4 text-purple-500" />
+                <span>تم و رنگ‌بندی</span>
               </button>
             </div>
           </div>

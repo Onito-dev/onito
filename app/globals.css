@@ -1,6 +1,45 @@
 @import "tailwindcss";
 @source "../src";
 
+/* ── Dark variant is driven by the APP theme (data-mode), not the OS ──
+   Without this, Tailwind's default `dark:` = `@media (prefers-color-scheme: dark)`,
+   so every `dark:*` utility followed the operating system while the surfaces
+   followed `data-mode`. A user with OS-dark + app-light got pale lilac prices on
+   white (1.85:1), and OS-light + app-dark got dark purple on obsidian (2.63:1). */
+@custom-variant dark (&:where([data-mode="dark"] *));
+
+/* =====================================================================
+   VAZIRMATN — self-hosted variable font (100..900), split by subset.
+   Previously loaded from fonts.googleapis.com, which is unreliable/blocked
+   for part of the Iranian audience: the whole storefront silently fell back
+   to system-ui. Files live in /public/fonts (arabic 46KB + latin-ext 22KB
+   + latin 34KB).
+   ===================================================================== */
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn-arabic.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+1EE00-1EEFF;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/vazirmatn-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* =====================================================================
    ONITO TYPE SCALE — one fixed ramp for the whole storefront.
 
@@ -49,7 +88,11 @@
   body { min-height: 100vh; margin: 0; font-size: .875rem; line-height: 1.65; font-feature-settings: "ss01" on,"cv01" on; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; transition: background-color .25s ease, color .25s ease; background: var(--cs-canvas); color: var(--cs-text); }
   img, video, canvas, svg { max-width: 100%; }
   button, input, select, textarea { max-width: 100%; }
-  h1, h2, h3, h4, h5, h6 { font-weight: 800; letter-spacing: 0; overflow-wrap: anywhere; }
+  /* `anywhere` (not `break-word`) also shrinks a flex/grid item's *min-content*
+     size, so labels were being cut mid-token on narrow phones (“2023” rendering
+     as “202”/“3”, “60-90 دقیقه” as “0-90”). `break-word` still prevents overflow
+     for long unbroken strings but never shrinks a box to break a word. */
+  h1, h2, h3, h4, h5, h6 { font-weight: 800; letter-spacing: 0; overflow-wrap: break-word; }
   /* Semantic heading sizes — utilities (text-xl …) still override per spot */
   h1 { font-size: var(--text-3xl); line-height: var(--text-3xl--line-height); }
   h2 { font-size: var(--text-2xl); line-height: var(--text-2xl--line-height); }
@@ -61,7 +104,7 @@
   /* Text sitting on photos — literal white over the scrim, both themes */
   .on-media { color: rgb(255 255 255 / .96); }
   .on-media-sub { color: rgb(255 255 255 / .78); }
-  p, span, strong, button, label { overflow-wrap: anywhere; }
+  p, span, strong, button, label { overflow-wrap: break-word; }
   /* Ambient brand glow — one fixed layer behind everything. Adds depth to
      the flat canvas without any extra DOM or clutter. */
   body::before {

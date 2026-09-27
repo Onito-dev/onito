@@ -125,28 +125,6 @@ export const mockGames: BoardGame[] = [
       heightMm: 105,
       weightGrams: 2400
     },
-    sleeves: [
-      {
-        id: 'slv_std_usa',
-        name: 'اسلیو استاندارد امریکن (Standard USA)',
-        widthMm: 56,
-        heightMm: 87,
-        cardCount: 102,
-        pricePerPackToman: 85000,
-        packQuantity: 60,
-        brand: 'مایفار اولترا مات'
-      },
-      {
-        id: 'slv_monster_tarot',
-        name: 'اسلیو سایز بزرگ هیولاها (Tarot Size)',
-        widthMm: 70,
-        heightMm: 120,
-        cardCount: 24,
-        pricePerPackToman: 95000,
-        packQuantity: 30,
-        brand: 'مایفار کلیر پروتکت'
-      }
-    ],
     editions: [
       {
         id: 'ed_std',
@@ -222,13 +200,6 @@ export const mockGames: BoardGame[] = [
         descriptionFa: 'جایگزین توکن‌های مقوایی با سکه‌های آلیاژ برنج سنگین و طرح برجسته وایکینگی.',
         category: 'component'
       },
-      {
-        id: 'addon_full_sleeves',
-        titleFa: 'پک کامل اسلیوهای مات اختصاصی مایفار',
-        priceToman: 140000,
-        descriptionFa: 'پوشش محافظتی ۱۲۶ عددی ضد خش و مات برای تمام کارت‌های بازی.',
-        category: 'sleeves'
-      }
     ],
     installmentSupported: true,
     installmentPlans: [
@@ -313,28 +284,6 @@ export const mockGames: BoardGame[] = [
       heightMm: 100,
       weightGrams: 3200
     },
-    sleeves: [
-      {
-        id: 'slv_scythe_std',
-        name: 'اسلیو کارت‌های مأموریت و نبرد (Euro Standard)',
-        widthMm: 57.5,
-        heightMm: 89,
-        cardCount: 96,
-        pricePerPackToman: 90000,
-        packQuantity: 50,
-        brand: 'مایفار پریمیوم'
-      },
-      {
-        id: 'slv_scythe_encounters',
-        name: 'اسلیو سایز بزرگ ماجراجویی (Large Encounter)',
-        widthMm: 70,
-        heightMm: 110,
-        cardCount: 42,
-        pricePerPackToman: 110000,
-        packQuantity: 50,
-        brand: 'مایفار دبل کلیر'
-      }
-    ],
     editions: [
       {
         id: 'ed_scythe_persian_full',
@@ -455,18 +404,6 @@ export const mockGames: BoardGame[] = [
       heightMm: 75,
       weightGrams: 1650
     },
-    sleeves: [
-      {
-        id: 'slv_tahmasb_cards',
-        name: 'اسلیو سایز استاندارد کارت‌های پهلوانی',
-        widthMm: 63.5,
-        heightMm: 88,
-        cardCount: 140,
-        pricePerPackToman: 75000,
-        packQuantity: 50,
-        brand: 'مایفار مات گیمینگ'
-      }
-    ],
     editions: [
       {
         id: 'ed_tahmasb_backer',
@@ -543,18 +480,6 @@ export const mockGames: BoardGame[] = [
       heightMm: 70,
       weightGrams: 980
     },
-    sleeves: [
-      {
-        id: 'slv_cascadia_scoring',
-        name: 'اسلیو کارت‌های امتیازشماری حیات وحش (Tarot Size)',
-        widthMm: 70,
-        heightMm: 120,
-        cardCount: 25,
-        pricePerPackToman: 70000,
-        packQuantity: 30,
-        brand: 'مایفار اولترا کلیر'
-      }
-    ],
     editions: [
       {
         id: 'ed_cascadia_std',
@@ -691,7 +616,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
         estimatedDelivery: 'مهر ۱۴۰۵',
         backersCount: 52,
         isFeatured: false,
-        includesSleeves: false
       },
       {
         id: 'tier_jarl_deluxe',
@@ -710,8 +634,7 @@ export const mockCampaigns: KickstarterCampaign[] = [
         estimatedDelivery: 'مهر ۱۴۰۵',
         backersCount: 54,
         isFeatured: true,
-        includesSleeves: true,
-        bonusItems: ['پک اسلیو پریمیوم ۱۰۰٪ رایگان', 'توکن‌های فلزی سفارشی']
+        bonusItems: ['توکن‌های فلزی سفارشی']
       },
       {
         id: 'tier_odin_collector',
@@ -731,7 +654,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
         backersCount: 12,
         limitCount: 20,
         isFeatured: false,
-        includesSleeves: true
       }
     ],
     stretchGoals: [
@@ -900,13 +822,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
         descriptionFa: 'جعبه لوکس چوب راش منبت‌کاری شده جایگزین جعبه مقوایی پایه.',
         category: 'deluxe'
       },
-      {
-        id: 'addon_sleeves_tahmasb',
-        titleFa: 'پک اسلیوهای شفاف محافظ کارت مایفار (۱۴۰ عددی)',
-        priceToman: 95000,
-        descriptionFa: 'اسلیوهای استاندارد ضخیم برای محافظت دائمی از تمام کارت‌های سناریو و پهلوانان.',
-        category: 'sleeves'
-      }
     ],
     tiers: [
       {
@@ -943,7 +858,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
         backersCount: 24,
         limitCount: 30,
         isFeatured: false,
-        includesSleeves: true
       }
     ],
     stretchGoals: [
@@ -1126,20 +1040,10 @@ export const mockInitialOrders: Order[] = [
         tierId: 'tier_jarl_deluxe',
         tierTitle: 'سطح ۲: یارل افتخار (نسخه دیلاکس + تمام افزونه‌ها)',
         quantity: 1,
-        unitPriceToman: 3950000,
-        selectedSleeves: [
-          {
-            sleeveId: 'slv_std_usa',
-            name: 'اسلیو استاندارد امریکن (Standard USA)',
-            packCount: 2,
-            pricePerPackToman: 85000,
-            sizeDescription: '۵۶ × ۸۷ میلی‌متر'
-          }
-        ]
+        unitPriceToman: 3950000
       }
     ],
     totalItemsPriceToman: 3950000,
-    sleevesTotalPriceToman: 170000,
     discountAmountToman: 200000,
     couponCode: 'KICKSTARTER_VIP',
     shippingFeeToman: 65000,
@@ -1187,12 +1091,10 @@ export const mockInitialOrders: Order[] = [
         tierId: 'tier_tahmasb_pahlavan',
         tierTitle: 'سطح پهلوان (بازی کامل + استرچ‌گل‌ها)',
         quantity: 1,
-        unitPriceToman: 1750000,
-        selectedSleeves: []
+        unitPriceToman: 1750000
       }
     ],
     totalItemsPriceToman: 1750000,
-    sleevesTotalPriceToman: 0,
     discountAmountToman: 0,
     shippingFeeToman: 55000,
     finalPayableToman: 1805000,

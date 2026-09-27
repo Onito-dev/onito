@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from "@nestjs/common";
@@ -35,8 +36,13 @@ export class PaymentPlansController {
   ) {}
 
   @Get()
-  async list() {
+  async list(@Query() query: Record<string, unknown>) {
+    // Checkout asks for `activeOnly=true`: an inactive plan must never be
+    // offered, because order creation validates `isActive` and would reject the
+    // whole order. The panels omit the flag and still manage the full catalog.
+    const activeOnly = query.activeOnly === "true";
     const data = await this.prisma.paymentPlan.findMany({
+      where: activeOnly ? { isActive: true } : undefined,
       orderBy: [{ isActive: "desc" }, { installmentCount: "asc" }],
     });
     return { success: true, data };

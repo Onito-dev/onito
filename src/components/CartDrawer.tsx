@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { CartItem } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
+import { buildCartLines, lineBaseToman, summarizeCart } from '../lib/pricing';
+import { planToConfig, resolveBackendPlan, type PublicPaymentPlan } from '../lib/payment-plans';
 import { useAuth } from '../context/AuthContext';
 
 interface CartDrawerProps {
@@ -27,6 +29,8 @@ interface CartDrawerProps {
   couponCode: string;
   setCouponCode: (code: string) => void;
   discountAmount: number;
+  /** Real backend installment plans; used to price installment lines. */
+  paymentPlans?: PublicPaymentPlan[];
   onApplyCoupon: (code: string, discountToman: number) => void;
 }
 
@@ -40,6 +44,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   couponCode,
   setCouponCode,
   discountAmount,
+  paymentPlans = [],
   onApplyCoupon
 }) => {
   const [couponInput, setCouponInput] = useState(couponCode || '');
@@ -49,26 +54,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  // Calculate items total including base price and addons
-  const itemsTotal = items.reduce((sum, item) => {
-    const addonsSum = item.selectedAddons?.reduce((aSum, a) => aSum + a.priceToman, 0) || item.addonsTotalPriceToman || 0;
-    return sum + ((item.unitPriceToman + addonsSum) * item.quantity);
-  }, 0);
-
-  // Sum the amounts already selected on each product page. The cart does not
-  // offer a second installment-plan selector.
-  const advancePayableToday = items.reduce((sum, item) => {
-    if (item.advancePayableTodayToman) {
-      return sum + (item.advancePayableTodayToman * item.quantity);
-    }
-    const addonsSum = item.selectedAddons?.reduce((aSum, a) => aSum + a.priceToman, 0) || item.addonsTotalPriceToman || 0;
-    return sum + ((item.unitPriceToman + addonsSum) * item.quantity);
-  }, 0);
-
-  // Shipping is calculated authoritatively during checkout from the selected backend method.
-  // The cart only shows a neutral estimate and never claims shipping is always free.
-  const shippingFee = 0;
-  const finalPayableToday = Math.max(0, advancePayableToday + shippingFee - discountAmount);
+  // One pricing path for the whole app (lib/pricing.ts): the same backend
+  // formula the checkout and the orders API use, with each line's plan resolved
+  // to a REAL backend plan. Shipping is added during checkout from the selected
+  // method, so the cart only shows the items + coupon.
+  const lines = buildCartLines(items, (item) => {
+    const real = resolveBackendPlan(item.installmentPlan, paymentPlans);
+    return real ? planToConfig(real) : null;
+  });
+  const totals = summarizeCart(lines, discountAmount, 0);
+  const itemsTotal = totals.itemsTotalToman;
+  const finalPayableToday = totals.payableTodayToman;
 
   // Coupon codes are validated by the BACKEND against this exact cart; the
   // discount shown is the server-computed amount the order will actually apply.
@@ -150,7 +146,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <button
               id="close-cart-btn"
               onClick={onClose}
-              className="p-2 rounded-xl bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
+              aria-label="بستن سبد خرید"
+              className="p-2 min-w-11 min-h-11 flex items-center justify-center rounded-xl bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -170,11 +167,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
             ) : (
               items.map((item) => {
-                const itemAddonsSum = item.selectedAddons?.reduce((s, a) => s + a.priceToman, 0) || item.addonsTotalPriceToman || 0;
-                const nominalItemCost = (item.unitPriceToman + itemAddonsSum) * item.quantity;
-                const totalItemCost = item.totalPayableToman
-                  ? item.totalPayableToman * item.quantity
-                  : nominalItemCost;
+                const line = lines.find(l => l.item.id === item.id);
+                const isInstallment = (line?.plan?.installmentCount ?? 1) > 1;
+                const totalItemCost = line ? line.breakdown.totalPayableToman : lineBaseToman(item);
+                const advanceItemCost = line ? line.breakdown.advancePayableTodayToman : totalItemCost;
 
                 return (
                   <div
@@ -193,8 +189,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           </h4>
                           <button
                             onClick={() => onRemoveItem(item.id)}
-                            className="text-gray-400 hover:text-rose-500 p-1 transition-colors"
+                            className="text-gray-400 hover:text-rose-500 min-w-11 min-h-11 flex items-center justify-center transition-colors"
                             title="حذف"
+                            aria-label={`حذف ${item.gameTitleFa} از سبد`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -240,11 +237,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     {/* Price & Quantity Controls */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--cn-200)]/60 dark:border-white/10">
                       <div>
-                        {item.advancePayableTodayToman ? (
+                        {isInstallment ? (
                           <div>
                             <span className="text-[10px] text-[var(--cs-text-muted)] block">پیش‌پرداخت امروز:</span>
                             <span className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono">
-                              {formatToman(item.advancePayableTodayToman * item.quantity)}
+                              {formatToman(advanceItemCost)}
                             </span>
                             <span className="text-[10px] text-[var(--cs-text-muted)] block font-mono">
                               (مجموع کل: {formatToman(totalItemCost)})
@@ -260,7 +257,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       <div className="flex items-center gap-2 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl p-1">
                         <button
                           onClick={() => onUpdateQuantity(item.id, -1)}
-                          className="w-6 h-6 rounded-lg bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center transition-colors"
+                          aria-label={`کاهش تعداد ${item.gameTitleFa}`}
+                          className="w-11 h-11 rounded-lg bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center transition-colors"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
@@ -269,7 +267,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </span>
                         <button
                           onClick={() => onUpdateQuantity(item.id, 1)}
-                          className="w-6 h-6 rounded-lg bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center transition-colors"
+                          aria-label={`افزایش تعداد ${item.gameTitleFa}`}
+                          className="w-11 h-11 rounded-lg bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center transition-colors"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -293,12 +292,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder="کد تخفیف (مثلا KICKSTARTER_VIP)"
-                  className="flex-1 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                  className="flex-1 min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 />
                 <button
                   type="submit"
                   disabled={couponLoading}
-                  className="bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] font-bold px-3 py-2 rounded-xl text-xs transition-colors border border-[var(--cn-200)]/70 dark:border-white/10 disabled:opacity-50"
+                  className="min-h-11 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] font-bold px-4 py-2 rounded-xl text-xs transition-colors border border-[var(--cn-200)]/70 dark:border-white/10 disabled:opacity-50"
                 >
                   {couponLoading ? '...' : 'اعمال'}
                 </button>

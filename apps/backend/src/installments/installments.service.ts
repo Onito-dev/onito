@@ -136,6 +136,44 @@ export class InstallmentsService {
     }
   }
 
+  /**
+   * Apply an order-level discount (coupon) to the schedule that was just
+   * generated for it.
+   *
+   * Installments are derived from each line's PRE-discount total, so without
+   * this step the schedule sums to more than the order's `finalPayableToman`:
+   * the coupon reduced what the order says is owed while the customer kept
+   * paying the full price in installments. The discount is taken off the
+   * EARLIEST installments first — the same thing the checkout screen shows
+   * (the coupon lowers "پرداخت امروز") — so the schedule always reconciles:
+   *   Σ(installments) + shippingFee == finalPayable + interest + fees
+   */
+  async applyDiscountToSchedule(
+    orderId: string,
+    discountToman: bigint,
+    tx?: Prisma.TransactionClient
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+    if (discountToman <= 0n) return;
+
+    const pending = await db.paymentInstallment.findMany({
+      where: { orderId, status: "pending" },
+      orderBy: [{ dueAt: "asc" }, { installmentNumber: "asc" }],
+      select: { id: true, amountToman: true },
+    });
+
+    let remaining = discountToman;
+    for (const installment of pending) {
+      if (remaining <= 0n) break;
+      const cut = remaining < installment.amountToman ? remaining : installment.amountToman;
+      await db.paymentInstallment.update({
+        where: { id: installment.id },
+        data: { amountToman: installment.amountToman - cut },
+      });
+      remaining -= cut;
+    }
+  }
+
   /** Batch-mark pending installments whose due date has passed as overdue. */
   async markOverdue(tx?: Prisma.TransactionClient): Promise<number> {
     const db = tx ?? this.prisma;
@@ -515,10 +553,9 @@ export class InstallmentsService {
         data: { status: "under_review", paymentId: payment.id },
       });
 
-      await tx.order.update({
-        where: { id: installment.orderId },
-        data: { paymentStatus: "partially_paid" },
-      });
+      // Uploading a receipt pays NOTHING — the installment is under review.
+      // The order status must not claim a partial payment here; it follows the
+      // approved installments and is recomputed in verify().
 
       await tx.orderEvent.create({
         data: {
@@ -627,7 +664,20 @@ export class InstallmentsService {
         where: { orderId },
         select: { status: true },
       });
-      const allPaid = all.length > 0 && all.every((i) => i.status === "paid");
+      const paidCount = all.filter((i) => i.status === "paid").length;
+      const allPaid = all.length > 0 && paidCount === all.length;
+      // The order's payment status follows what was actually APPROVED. A
+      // rejected receipt used to leave the order "partially_paid" with zero
+      // paid installments; with nothing approved yet the order keeps its
+      // order-level receipt state (a card-to-card receipt may still be under
+      // review) instead of pretending money arrived.
+      const nextPaymentStatus = allPaid
+        ? "paid"
+        : paidCount > 0
+          ? "partially_paid"
+          : installment.order.paymentStatus === "receipt_uploaded"
+            ? "receipt_uploaded"
+            : "pending";
       const nextOrderStatus =
         approve &&
         (installment.order.orderStatus === "pending_payment" ||
@@ -638,7 +688,7 @@ export class InstallmentsService {
       const order = await tx.order.update({
         where: { id: orderId },
         data: {
-          paymentStatus: allPaid ? "paid" : "partially_paid",
+          paymentStatus: nextPaymentStatus,
           orderStatus: nextOrderStatus,
         },
         select: { paymentStatus: true, orderStatus: true },

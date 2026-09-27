@@ -178,7 +178,6 @@ export function mapBackendOrder(raw: JsonObject): Order {
         ? String(item.installmentPlanId)
         : undefined,
       selectedInstallmentPlanTitle: plan.nameFa ? String(plan.nameFa) : undefined,
-      selectedSleeves: [],
     };
   });
 
@@ -246,7 +245,6 @@ export function mapBackendOrder(raw: JsonObject): Order {
     items,
     totalItemsPriceToman: toNumber(raw.totalItemsToman),
     totalAmountToman: toNumber(raw.finalPayableToman),
-    sleevesTotalPriceToman: toNumber(raw.sleevesTotalToman),
     discountAmountToman: toNumber(raw.discountToman),
     couponCode: raw.couponCode ? String(raw.couponCode) : undefined,
     shippingFeeToman: toNumber(raw.shippingFeeToman),

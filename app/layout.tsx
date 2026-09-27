@@ -33,16 +33,32 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fa" dir="rtl" data-mode="light" data-accent="royal">
+    <html lang="fa" dir="rtl" data-mode="light" data-accent="royal" suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* Vazirmatn only, as ONE variable font (100..900) — the old URL pulled
-            15 static font files across 3 families (Sahel/Samim are never
-            referenced) which dominated mobile load time. */}
+        {/* Stamp the saved theme on <html> before the first paint so a returning
+            visitor never sees a light flash, and so the client render matches
+            the server output (no hydration mismatch on mode-dependent icons). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=JSON.parse(localStorage.getItem('onito_theme_v5')||'{}');var r=document.documentElement;r.setAttribute('data-theme','');if(s.mode)r.setAttribute('data-mode',s.mode);if(s.accent)r.setAttribute('data-accent',s.accent);}catch(e){}})();`,
+          }}
+        />
+        {/* Vazirmatn is self-hosted (see @font-face in globals.css). The two
+            subsets that paint the first screen are preloaded so text never
+            swaps late; the rest stream in as the browser needs them. */}
         <link
-          href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap"
-          rel="stylesheet"
+          rel="preload"
+          href="/fonts/vazirmatn-arabic.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/vazirmatn-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
         />
       </head>
       <body className="bg-[var(--cs-canvas)] text-[var(--cs-text)] font-['Vazirmatn','Yekan_Bakh','IRANSans','Sahel','Samim','Vazir',system-ui,-apple-system,sans-serif] antialiased">

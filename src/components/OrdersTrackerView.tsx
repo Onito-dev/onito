@@ -36,7 +36,6 @@ interface OrdersTrackerViewProps {
     installmentNumber?: number;
     cartItemId?: string;
   }) => void;
-  onPayInstallment: (orderId: string, installmentNumber: number) => void;
   onNavigateToShop?: () => void;
   onNavigateToKickstarter?: () => void;
 }
@@ -45,7 +44,6 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   orders,
   currentUser,
   onUploadReceiptForOrder,
-  onPayInstallment,
   onNavigateToShop,
   onNavigateToKickstarter
 }) => {

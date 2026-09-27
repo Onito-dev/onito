@@ -30,9 +30,7 @@ import {
   CartItem,
   User,
   GameEdition,
-  CartSleeveSelection,
   CampaignTier,
-  CardSleeve,
   SelectedAddon,
   InstallmentPlanConfig
 } from './types';
@@ -44,8 +42,13 @@ import {
   generateGameJsonLd,
   formatToman,
   formatNumberFa,
-  calculateInstallmentBreakdown
+  calculateInstallmentBreakdown,
+  getDaysLeft,
+  mechanismLabelFa,
+  categoryLabelFa
 } from './lib/utils';
+
+import { usePaymentPlans } from './lib/payment-plans';
 
 // Components
 import { Navbar } from './components/Navbar';
@@ -55,7 +58,6 @@ import { GameCard } from './components/GameCard';
 import { CampaignDetailView } from './components/CampaignDetailView';
 import { GameDetailView } from './components/GameDetailView';
 import { VendorDetailView } from './components/VendorDetailView';
-import { SleeveCalculatorModal } from './components/SleeveCalculatorModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutView } from './components/CheckoutView';
 import { OrdersTrackerView } from './components/OrdersTrackerView';
@@ -179,8 +181,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const isCheckingOut = routeView === 'checkout';
 
   // Modals & Popups
-  const [sleeveAdvisorGame, setSleeveAdvisorGame] = useState<BoardGame | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
+
+  // Installment plans come from the backend (`payment_plans`) so the cart always
+  // carries the id the API validates and the schedule it will actually create.
+  const { plans: paymentPlans } = usePaymentPlans();
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -302,18 +307,30 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const handleAddGameToCart = (
     game: BoardGame,
     selectedEdition?: GameEdition,
-    selectedSleeves: CartSleeveSelection[] = []
+    selectedPlan?: InstallmentPlanConfig
   ) => {
     const edition = selectedEdition || game.editions[0];
     const unitPrice = game.priceToman + (edition?.priceModifierToman || 0);
+    const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;
+    const planId = isInstallment ? selectedPlan!.id : '';
 
-    const existingIndex = cart.findIndex(item => item.gameId === game.id && item.editionId === edition?.id);
+    // A line is identified by product + edition + chosen plan: switching the
+    // plan must create its own line (the plan belongs to the line).
+    const existingIndex = cart.findIndex(
+      item =>
+        item.gameId === game.id &&
+        item.editionId === edition?.id &&
+        (item.selectedInstallmentPlanId || '') === planId
+    );
 
     if (existingIndex > -1) {
       const updated = [...cart];
       updated[existingIndex].quantity += 1;
       setCart(updated);
     } else {
+      const breakdown = isInstallment
+        ? calculateInstallmentBreakdown(unitPrice, selectedPlan!)
+        : undefined;
       const newItem: CartItem = {
         id: `cart_item_${Date.now()}`,
         gameId: game.id,
@@ -327,34 +344,32 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         editionName: edition?.name,
         unitPriceToman: unitPrice,
         quantity: 1,
-        selectedSleeves
+        ...(isInstallment && selectedPlan && breakdown
+          ? {
+              selectedInstallmentPlanId: selectedPlan.id,
+              selectedInstallmentPlanTitle: selectedPlan.title,
+              advancePayableTodayToman: breakdown.advancePayableTodayToman,
+              totalPayableToman: breakdown.totalPayableToman,
+              installmentStages: breakdown.stages,
+              installmentPlan: selectedPlan
+            }
+          : {})
       };
       setCart(prev => [...prev, newItem]);
     }
 
-    showToast(`بازی «${game.titleFa}» به سبد خرید اضافه شد! 🎲`);
+    showToast(
+      isInstallment
+        ? `بازی «${game.titleFa}» با ${selectedPlan!.title} به سبد خرید اضافه شد! 🎲`
+        : `بازی «${game.titleFa}» به سبد خرید اضافه شد! 🎲`
+    );
     setIsCartOpen(true);
   };
 
   const handlePledgeCampaign = (
     campaign: KickstarterCampaign,
-    tier: CampaignTier,
-    includeSleeves: boolean = false
+    tier: CampaignTier
   ) => {
-    const sleeves: CartSleeveSelection[] = [];
-    if (includeSleeves && campaign.game?.sleeves) {
-      campaign.game.sleeves.forEach(s => {
-        const packs = Math.ceil(s.cardCount / s.packQuantity);
-        sleeves.push({
-          sleeveId: s.id,
-          name: s.name,
-          packCount: packs,
-          pricePerPackToman: s.pricePerPackToman,
-          sizeDescription: `${s.widthMm} × ${s.heightMm} میلی‌متر`
-        });
-      });
-    }
-
     const newItem: CartItem = {
       id: `pledge_${Date.now()}`,
       gameId: campaign.game?.id || campaign.gameId || campaign.id,
@@ -367,9 +382,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       campaignId: campaign.id,
       tierId: tier.id,
       tierTitle: tier.titleFa,
-      unitPriceToman: tier.pledgeAmountToman || tier.priceToman,
-      quantity: 1,
-      selectedSleeves: sleeves
+      // The orders API prices a tier line from `campaign_tiers.price_toman`, so
+      // that is the number that must be shown (pledgeAmountToman is metadata).
+      unitPriceToman: tier.priceToman || tier.pledgeAmountToman || 0,
+      quantity: 1
     };
 
     setCart(prev => [...prev, newItem]);
@@ -383,7 +399,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     selectedPlan: InstallmentPlanConfig,
     quantity: number = 1
   ) => {
-    const basePrice = campaign.basePriceToman || campaign.tiers?.[0]?.priceToman || 2850000;
+    // A campaign line is priced server-side from the PRODUCT row (the order
+    // carries campaignId, not a tier), so the price shown must be the product's
+    // own price — campaign payload fields like basePriceToman are display copy.
+    const basePrice =
+      campaign.game?.priceToman ||
+      campaign.basePriceToman ||
+      campaign.tiers?.[0]?.priceToman ||
+      0;
     const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.priceToman, 0);
     // CartItem stores per-unit installment values; quantity is applied by the
     // cart/checkout calculation so it is not multiplied twice.
@@ -409,8 +432,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       totalPayableToman: breakdown.totalPayableToman,
       installmentStages: breakdown.stages,
       installmentPlan: selectedPlan,
-      quantity,
-      selectedSleeves: []
+      quantity
     };
 
     setCart(prev => [...prev, newItem]);
@@ -433,35 +455,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     showToast('ردیف کالا از سبد خرید حذف شد.', 'info');
   };
 
-  const handleRemoveSleeveFromItem = (itemId: string, sleeveId: string) => {
-    setCart(prev => prev.map(item => {
-      if (item.id === itemId) {
-        return {
-          ...item,
-          selectedSleeves: item.selectedSleeves.filter(s => s.sleeveId !== sleeveId)
-        };
-      }
-      return item;
-    }));
-  };
-
   // The discount amount always comes from the backend validation (see
   // CartDrawer) — the server is the only source of truth for coupon math.
   const handleApplyCoupon = (code: string, discountToman: number) => {
     setCouponCode(code);
     setDiscountAmount(discountToman);
-  };
-
-  const handleAddSleevesFromModal = (game: BoardGame, sleevesSelection: CartSleeveSelection[]) => {
-    // If game exists in cart, add sleeves to it, else create cart item
-    const existing = cart.find(i => i.gameId === game.id);
-    if (existing) {
-      setCart(prev => prev.map(i => i.id === existing.id ? { ...i, selectedSleeves: sleevesSelection } : i));
-    } else {
-      handleAddGameToCart(game, undefined, sleevesSelection);
-    }
-    setSleeveAdvisorGame(null);
-    showToast('پک اسلیوهای سفارشی به سبد اعمال شد! 🛡️');
   };
 
   // Order Submission & Admin Handlers
@@ -550,87 +548,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     showToast(`فیش قسط شماره ${stageNumber} رد شد و قسط در حالت پرداخت‌نشده قرار گرفت.`, 'error');
   };
 
-  const handleApproveWalletDeposit = (txId: string) => {
-    setCurrentUser(prevUser => {
-      const currentWallet = prevUser.wallet || {
-        balanceToman: 0,
-        blockedBalanceToman: 0,
-        cashbackEarnedToman: 0,
-        totalSpentToman: 0,
-        transactions: []
-      };
-
-      const targetTx = (currentWallet.transactions || []).find(t => t.id === txId);
-      const addedAmount = targetTx?.amountToman || 0;
-
-      const updatedTxs = (currentWallet.transactions || []).map(tx => {
-        if (tx.id === txId) {
-          return { ...tx, status: 'success' as const };
-        }
-        return tx;
-      });
-
-      return {
-        ...prevUser,
-        wallet: {
-          ...currentWallet,
-          balanceToman: currentWallet.balanceToman + addedAmount,
-          transactions: updatedTxs
-        }
-      };
-    });
-    showToast('فیش شارژ کیف پول تایید شد و موجودی کاربر افزایش یافت! 💳');
-  };
-
-  const handleRejectWalletDeposit = (txId: string, reason: string) => {
-    setCurrentUser(prevUser => {
-      const currentWallet = prevUser.wallet || {
-        balanceToman: 0,
-        blockedBalanceToman: 0,
-        cashbackEarnedToman: 0,
-        totalSpentToman: 0,
-        transactions: []
-      };
-
-      const updatedTxs = (currentWallet.transactions || []).map(tx => {
-        if (tx.id === txId) {
-          return { ...tx, status: 'rejected' as const, descriptionFa: `رد شده: ${reason}` };
-        }
-        return tx;
-      });
-
-      return {
-        ...prevUser,
-        wallet: {
-          ...currentWallet,
-          transactions: updatedTxs
-        }
-      };
-    });
-    showToast('فیش شارژ کیف پول رد شد.', 'error');
-  };
-
-  const handlePayInstallment = (orderId: string, installmentNumber: number, cartItemId?: string) => {
-    setOrders(prev => prev.map(o => {
-      if (o.id !== orderId) return o;
-      const matchesLine = (lineItemId?: string) => !cartItemId || !lineItemId || lineItemId === cartItemId;
-      const updatedSchedule = o.installmentSchedule?.map(inst => {
-        if (inst.installmentNumber === installmentNumber && matchesLine(inst.cartItemId)) {
-          return { ...inst, status: 'paid' as const, paidDate: 'امروز' };
-        }
-        return inst;
-      });
-      const updatedStages = o.installmentStages?.map(stage => {
-        if (stage.stageNumber === installmentNumber && matchesLine(stage.cartItemId)) {
-          return { ...stage, status: 'paid' as const, paidDate: 'امروز' };
-        }
-        return stage;
-      });
-      return { ...o, installmentSchedule: updatedSchedule, installmentStages: updatedStages };
-    }));
-    showToast(`رسید قسط شماره ${installmentNumber} برای بررسی ناشر ارسال شد.`);
-  };
-
+  // There are deliberately NO local wallet handlers: a wallet balance only ever
+  // changes on the server (admin/finance credit, or an order settling from it).
+  // The previous approve/reject pair credited `user.wallet` in React state
+  // alone — money that existed nowhere — and offered customers a self-service
+  // top-up the backend does not support.
 
   const handleUploadReceiptForOrder = (orderId: string, receiptData: {
     receiptImageUrl: string;
@@ -651,19 +573,41 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       installmentId = inst?.id;
     }
 
-    // Also persist to backend when authenticated
+    // Persist to the backend when authenticated. An installment receipt MUST go
+    // to the installments module — the order endpoint would register it against
+    // the order-level payment instead — and a silent failure used to leave the
+    // customer believing a receipt was delivered when the server never got it.
     if (tokens?.accessToken) {
-      const url = installmentId
-        ? `/api/installments/${installmentId}/pay`
-        : `/api/orders/${orderId}/upload-receipt`;
-      fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify({ receiptImageUrl: receiptData.receiptImageUrl }),
-      }).catch(() => {}); // fire-and-forget; UI already updated locally
+      const post = (url: string) =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ receiptImageUrl: receiptData.receiptImageUrl }),
+        });
+      const send = (url: string, rejectedMessage: string) => {
+        void post(url)
+          .then(res => {
+            if (!res.ok) showToast(rejectedMessage, 'error');
+          })
+          .catch(() =>
+            showToast('ارتباط با سرور برقرار نشد؛ رسید در سیستم ثبت نشد.', 'error')
+          );
+      };
+
+      if (receiptData.installmentNumber !== undefined) {
+        if (!installmentId) {
+          // The row belongs to an order we have not loaded yet — tell the user
+          // instead of attaching the receipt to the wrong payment.
+          showToast('قسط مورد نظر در سرور یافت نشد؛ سفارش‌ها را دوباره بارگذاری کنید.', 'error');
+        } else {
+          send(`/api/installments/${installmentId}/pay`, 'ارسال رسید قسط ناموفق بود.');
+        }
+      } else {
+        send(`/api/orders/${orderId}/upload-receipt`, 'ارسال رسید سفارش ناموفق بود.');
+      }
     }
 
     setOrders(prev => prev.map(o => {
@@ -770,11 +714,35 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     });
   }, [games, searchQuery, selectedCategory, selectedMechanism, sortBy]);
 
+  // Shop filter options come from the live catalogue and are labelled in
+  // Persian — the chips used to be a hardcoded English list that could drift
+  // from the data, and the category <select> compared Persian option values
+  // against English API keys, so it never matched anything.
+  const hotMechanisms = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const g of games) for (const m of g.mechanisms || []) counts.set(m, (counts.get(m) || 0) + 1);
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 7)
+      .map(([key]) => ({ key, label: mechanismLabelFa(key) }));
+  }, [games]);
+
+  const categoryOptions = useMemo(() => {
+    const keys = new Set<string>();
+    for (const g of games) for (const c of g.categories || []) keys.add(c);
+    return [...keys].sort().map((key) => ({ key, label: categoryLabelFa(key) }));
+  }, [games]);
+
   const filteredCampaigns = useMemo(() => {
     return campaigns.filter(c => {
       if (campaignFilter === 'active') return c.status === 'active';
       if (campaignFilter === 'funded') return c.raisedToman >= c.goalToman;
-      if (campaignFilter === 'ending') return c.daysRemaining <= 10;
+      // `daysRemaining` is not always present in the API payload — derive the
+      // countdown from the real end date instead of filtering everything out.
+      if (campaignFilter === 'ending') {
+        const left = c.daysRemaining ?? getDaysLeft(c.endDate);
+        return left > 0 && left <= 10;
+      }
       return true;
     });
   }, [campaigns, campaignFilter]);
@@ -851,6 +819,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             onBack={() => router.push('/shop')}
             discountAmount={discountAmount}
             couponCode={couponCode}
+            paymentPlans={paymentPlans}
             onOrderSuccess={handleOrderSuccess}
           />
         ) : selectedCampaignId ? (
@@ -877,11 +846,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             return (
               <CampaignDetailView
                 campaign={camp}
+                paymentPlans={paymentPlans}
                 onBack={() => router.push('/kickstarter')}
                 onPreorder={handlePreorderProduct}
                 onPledgeTier={handlePledgeCampaign}
                 onSelectPledgeTier={handlePledgeCampaign}
-                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
                 onViewVendor={handleSelectVendor}
                 onViewGame={handleSelectGame}
               />
@@ -911,9 +880,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             return (
               <GameDetailView
                 game={gm}
+                paymentPlans={paymentPlans}
                 onBack={() => router.push('/shop')}
                 onAddToCart={handleAddGameToCart}
-                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
                 onViewVendor={handleSelectVendor}
                 onViewCampaign={handleSelectCampaign}
               />
@@ -948,7 +917,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 onBack={() => router.push('/vendors')}
                 onSelectGame={handleSelectGame}
                 onSelectCampaign={handleSelectCampaign}
-                onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
                 onAddToCart={handleAddGameToCart}
               />
             );
@@ -986,7 +954,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           <OrdersTrackerView
             orders={orders}
             onUploadReceiptForOrder={handleUploadReceiptForOrder}
-            onPayInstallment={handlePayInstallment}
           />
         ) : activeTab === 'admin' ? (
           /* VIEW 7: Admin & Vendor Portal Dashboard */
@@ -1081,7 +1048,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجوی عنوان بازی یا ناشر..."
-                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                    className="w-full min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                   />
                 </div>
 
@@ -1089,20 +1056,19 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                  className="min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 >
                   <option value="همه">تمام دسته‌بندی‌ها</option>
-                  <option value="استراتژی">استراتژی</option>
-                  <option value="علمی تخیلی">علمی تخیلی</option>
-                  <option value="بقا و وحشت">بقا و وحشت</option>
-                  <option value="کارت بازی">کارت بازی</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c.key} value={c.key}>{c.label}</option>
+                  ))}
                 </select>
 
                 {/* Sort Option */}
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                  className="min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 >
                   <option value="bgg">مرتب‌سازی بر اساس رتبه BGG</option>
                   <option value="priceAsc">ارزان‌ترین به گران‌ترین</option>
@@ -1111,20 +1077,21 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 </select>
               </div>
 
-              {/* Mechanism Quick Chips */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+              {/* Mechanism Quick Chips — data-driven, Persian-labelled, 44px tall,
+                  with soft edges so scrolling never looks like broken text. */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs [mask-image:linear-gradient(90deg,transparent_0,black_16px,black_calc(100%_-_16px),transparent_100%)]">
                 <span className="text-[var(--cs-text-muted)] text-[11px] shrink-0 font-medium">مکانیزم‌های داغ:</span>
-                {['همه', 'Area Control', 'Engine Building', 'Hidden Roles', 'Dice Rolling', 'Modular Board'].map((m) => (
+                {[{ key: 'همه', label: 'همه' }, ...hotMechanisms].map((m) => (
                   <button
-                    key={m}
-                    onClick={() => setSelectedMechanism(m)}
-                    className={`px-3 py-1 rounded-xl shrink-0 transition-all font-bold ${
-                      selectedMechanism === m
+                    key={m.key}
+                    onClick={() => setSelectedMechanism(m.key)}
+                    className={`px-4 min-h-11 inline-flex items-center rounded-xl shrink-0 transition-all font-bold ${
+                      selectedMechanism === m.key
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
                         : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] border border-[var(--cn-200)]/60 dark:border-white/5'
                     }`}
                   >
-                    {m}
+                    {m.label}
                   </button>
                 ))}
               </div>
@@ -1138,7 +1105,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     key={game.id}
                     game={game}
                     onSelect={handleSelectGame}
-                    onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
                     onAddToCart={(g) => handleAddGameToCart(g)}
                   />
                 ))}
@@ -1181,7 +1147,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 <div className="flex items-center gap-1.5 sm:gap-2 bg-[var(--cs-surface)] p-1.5 rounded-2xl border border-[var(--cn-200)]/70 dark:border-white/5 text-xs overflow-x-auto">
                   <button
                     onClick={() => setCampaignFilter('all')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                    className={`px-4 min-h-11 inline-flex items-center rounded-xl font-bold transition-all shrink-0 ${
                       campaignFilter === 'all'
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -1191,7 +1157,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   </button>
                   <button
                     onClick={() => setCampaignFilter('active')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                    className={`px-4 min-h-11 inline-flex items-center rounded-xl font-bold transition-all shrink-0 ${
                       campaignFilter === 'active'
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -1201,7 +1167,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   </button>
                   <button
                     onClick={() => setCampaignFilter('ending')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                    className={`px-4 min-h-11 inline-flex items-center rounded-xl font-bold transition-all shrink-0 ${
                       campaignFilter === 'ending'
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -1211,7 +1177,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   </button>
                   <button
                     onClick={() => setCampaignFilter('funded')}
-                    className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 ${
+                    className={`px-4 min-h-11 inline-flex items-center rounded-xl font-bold transition-all shrink-0 ${
                       campaignFilter === 'funded'
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md shadow-violet-600/20'
                         : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
@@ -1265,7 +1231,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                       handleNavClick(item.tab as any);
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl shrink-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-500/40 text-xs font-bold transition-all shadow-xs"
+                  className="px-4 min-h-11 inline-flex items-center rounded-xl shrink-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-300 hover:border-violet-500/40 text-xs font-bold transition-all shadow-xs"
                 >
                   {item.name}
                 </button>
@@ -1275,7 +1241,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             {/* Bento Graphic Grid Navigation Hub */}
             <HomeGraphicGrid
               onNavigate={handleNavClick}
-              onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
               games={games}
               campaigns={campaigns}
             />
@@ -1299,7 +1264,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 {games.length > 0 && (
                   <button
                     onClick={() => handleNavClick('games')}
-                    className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline shrink-0"
+                    className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline shrink-0 inline-flex items-center min-h-9"
                   >
                     مشاهده همه ←
                   </button>
@@ -1313,7 +1278,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                       key={game.id}
                       game={game}
                       onSelect={handleSelectGame}
-                      onOpenSleeveAdvisor={(g) => setSleeveAdvisorGame(g)}
                       onAddToCart={(g) => handleAddGameToCart(g)}
                     />
                   ))}
@@ -1336,16 +1300,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
       </main>
 
-      {/* Sleeve Calculator Modal */}
-      {sleeveAdvisorGame && (
-        <SleeveCalculatorModal
-          isOpen={true}
-          onClose={() => setSleeveAdvisorGame(null)}
-          game={sleeveAdvisorGame}
-          onAddSleevesToCart={(game, sleeves) => handleAddSleevesFromModal(game, sleeves)}
-        />
-      )}
-
       {/* Cart Drawer Panel */}
       <CartDrawer
         isOpen={isCartOpen}
@@ -1360,6 +1314,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         couponCode={couponCode}
         setCouponCode={setCouponCode}
         discountAmount={discountAmount}
+        paymentPlans={paymentPlans}
         onApplyCoupon={handleApplyCoupon}
       />
 

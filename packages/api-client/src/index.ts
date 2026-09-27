@@ -42,6 +42,8 @@ import type {
   UpdateShippingMethodBody,
   UploadReceiptBody,
   VerifyReceiptBody,
+  WalletCreditBody,
+  WalletSummary,
 } from "@onito/shared-types";
 
 /**
@@ -316,6 +318,25 @@ export function createClient(options: ClientOptions) {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Customer>>("/v1/customers", {}, params),
       get: (id: string) => request<Customer>(`/v1/customers/${id}`),
+    },
+
+    /**
+     * Customer wallets. Customers can never top up their own wallet — money is
+     * added by an admin/finance credit and can only be spent on new orders.
+     */
+    wallet: {
+      /** The signed-in customer's own wallet. */
+      me: () =>
+        request<WalletSummary>("/v1/wallet/me"),
+      /** Panel: one customer's wallet (balance + ledger). */
+      forCustomer: (customerId: string) =>
+        request<WalletSummary>(`/v1/wallet/${customerId}`),
+      /** Panel: add money to a customer's wallet (`payments.verify`). */
+      credit: (body: WalletCreditBody) =>
+        request<{ customerId: string; balanceToman: number; amountToman: number }>(
+          "/v1/wallet/credit",
+          { method: "POST", body: JSON.stringify(body) }
+        ),
     },
 
     installments: {

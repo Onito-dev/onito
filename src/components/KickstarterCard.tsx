@@ -11,7 +11,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { KickstarterCampaign } from '../types';
-import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa } from '../lib/utils';
+import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, imageSrcSet } from '../lib/utils';
 
 interface KickstarterCardProps {
   campaign: KickstarterCampaign;
@@ -37,6 +37,10 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
           alt={campaign.titleFa}
           loading="lazy"
           decoding="async"
+          width={1200}
+          height={750}
+          srcSet={imageSrcSet(campaign.heroBanner, [320, 480, 800, 1200])}
+          sizes="(min-width: 640px) 192px, 128px"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />

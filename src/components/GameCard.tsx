@@ -12,13 +12,12 @@ import {
   Package
 } from 'lucide-react';
 import { BoardGame } from '../types';
-import { formatToman, getComplexityLabel, formatNumberFa } from '../lib/utils';
+import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, primaryNameFa } from '../lib/utils';
 
 interface GameCardProps {
   game: BoardGame;
   onSelect: (gameId: string) => void;
   onAddToCart: (game: BoardGame) => void;
-  onOpenSleeveAdvisor?: (game: BoardGame) => void;
 }
 
 export const GameCard: React.FC<GameCardProps> = ({
@@ -27,6 +26,7 @@ export const GameCard: React.FC<GameCardProps> = ({
   onAddToCart
 }) => {
   const complexity = getComplexityLabel(game.complexityWeight);
+  const vendorName = game.vendor?.nameFa || 'ناشر اختصاصی';
 
   return (
     <div
@@ -43,6 +43,10 @@ export const GameCard: React.FC<GameCardProps> = ({
           alt={game.titleFa}
           loading="lazy"
           decoding="async"
+          width={800}
+          height={600}
+          srcSet={imageSrcSet(game.images.cover, [240, 320, 480, 640, 800])}
+          sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
@@ -55,14 +59,16 @@ export const GameCard: React.FC<GameCardProps> = ({
               پیش‌خرید
             </span>
           ) : (
-            <span className="bg-emerald-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" />
-              موجود در انبار
+            <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 whitespace-nowrap">
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              <span className="sm:hidden">موجود</span>
+              <span className="hidden sm:inline">موجود در انبار</span>
             </span>
           )}
 
+          {/* dir="ltr" so the rank reads “#38 BGG”, not the bidi-flipped “BGG #38”. */}
           {game.bggRank && (
-            <span className="bg-[var(--cs-surface)]/90 backdrop-blur-md text-purple-600 dark:text-purple-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-purple-500/30">
+            <span dir="ltr" className="bg-[var(--cs-surface)]/90 backdrop-blur-md text-purple-600 dark:text-purple-400 text-[10px] font-bold px-2 py-0.5 rounded-full border border-purple-500/30 whitespace-nowrap shrink-0">
               #{game.bggRank} BGG
             </span>
           )}
@@ -83,13 +89,17 @@ export const GameCard: React.FC<GameCardProps> = ({
       </div>
 
       {/* Main Content */}
-      <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-3">
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-3">
 
         <div>
-          <div className="text-[10px] text-purple-600 dark:text-purple-400 font-bold mb-0.5 flex items-center gap-1">
-            <span>{game.vendor?.nameFa || 'ناشر اختصاصی'}</span>
-            <span className="opacity-40">•</span>
-            <span className="text-[var(--cs-text-muted)]">{game.yearPublished}</span>
+          {/* Vendor truncates; the year never shrinks or wraps — with the old
+              global `overflow-wrap: anywhere` a 170px card split “2023” into
+              “202” / “3” and clipped the tail. */}
+          <div className="text-[10px] text-purple-600 dark:text-purple-400 font-bold mb-0.5 flex items-center gap-1 min-w-0">
+            <span className="truncate sm:hidden">{primaryNameFa(vendorName)}</span>
+            <span className="truncate hidden sm:inline">{vendorName}</span>
+            <span className="opacity-40 shrink-0">•</span>
+            <span className="text-[var(--cs-text-muted)] shrink-0 whitespace-nowrap">{game.yearPublished}</span>
           </div>
 
           <h3
@@ -103,8 +113,9 @@ export const GameCard: React.FC<GameCardProps> = ({
           </p>
         </div>
 
-        {/* Technical Specs Bar */}
-        <div className="grid grid-cols-2 gap-1.5 bg-[var(--cs-surface-deep)] p-2 rounded-xl border border-[var(--cs-border-subtle)] text-[11px]">
+        {/* Technical Specs Bar — one column on narrow cards so “۶۰-۹۰ دقیقه”
+            and “۲ تا ۴ نفر” are never ellipsised into “0-90” / “4 تا 2”. */}
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-1.5 bg-[var(--cs-surface-deep)] p-2 rounded-xl border border-[var(--cs-border-subtle)] text-[11px]">
           <div className="flex items-center gap-1.5 text-[var(--cs-text-secondary)]">
             <Users className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
             <span className="truncate">{game.minPlayers} تا {game.maxPlayers} نفر</span>
@@ -116,14 +127,16 @@ export const GameCard: React.FC<GameCardProps> = ({
         </div>
 
         {/* Price & Action */}
-        <div className="pt-2 border-t border-[var(--cs-border-subtle)] flex items-center justify-between gap-2">
+        {/* Price wraps as a whole when the 44px CTA leaves no room, instead of
+            being cut off by the card's overflow-hidden on a 170px card. */}
+        <div className="pt-2 border-t border-[var(--cs-border-subtle)] flex flex-wrap items-center justify-between gap-1.5">
           <div className="min-w-0">
             {game.originalPriceToman && game.originalPriceToman > game.priceToman && (
-              <span className="text-[10px] text-[var(--cs-text-muted)] line-through block leading-tight">
+              <span className="text-[10px] text-[var(--cs-text-muted)] line-through block leading-tight whitespace-nowrap">
                 {formatToman(game.originalPriceToman)}
               </span>
             )}
-            <span className="text-sm sm:text-base font-black text-purple-700 dark:text-purple-300 truncate block">
+            <span className="text-[13px] sm:text-base font-black text-purple-700 dark:text-purple-300 block whitespace-nowrap">
               {formatToman(game.priceToman)}
             </span>
           </div>
@@ -131,7 +144,7 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             id={`quick-add-btn-${game.id}`}
             onClick={(e) => { e.stopPropagation(); onAddToCart(game); }}
-            className="bg-gradient-to-br from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 text-white p-2.5 rounded-xl font-bold shadow-md shadow-purple-600/30 hover:shadow-lg hover:shadow-purple-600/40 active:scale-95 transition-all flex items-center justify-center shrink-0"
+            className="ms-auto bg-gradient-to-br from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 text-white p-2.5 min-w-11 min-h-11 rounded-xl font-bold shadow-md shadow-purple-600/30 hover:shadow-lg hover:shadow-purple-600/40 active:scale-95 transition-all flex items-center justify-center shrink-0"
             title="افزودن به سبد خرید"
             aria-label="افزودن به سبد خرید"
           >

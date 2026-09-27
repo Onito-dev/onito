@@ -13,7 +13,7 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import { KickstarterCampaign } from '../types';
-import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa } from '../lib/utils';
+import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, imageSrcSet } from '../lib/utils';
 
 interface KickstarterHeroProps {
   campaign: KickstarterCampaign;
@@ -44,6 +44,11 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
             <img
               src={campaign.heroBanner}
               alt={campaign.titleFa}
+              width={1200}
+              height={750}
+              fetchPriority="high"
+              srcSet={imageSrcSet(campaign.heroBanner, [480, 800, 1200])}
+              sizes="(min-width: 1024px) 50vw, 100vw"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-transparent" />
@@ -72,7 +77,17 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
                 className="rounded-xl overflow-hidden h-16 sm:h-20 border border-[var(--cs-border-subtle)] shadow-sm relative group cursor-pointer bg-[var(--cs-surface-raised)]"
                 onClick={() => onViewCampaign(campaign.id)}
               >
-                <img src={img} alt="Prototype" className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
+                <img
+                  src={img}
+                  alt={`${campaign.titleFa} — نمونه اولیه ${idx + 1}`}
+                  loading="lazy"
+                  decoding="async"
+                  width={200}
+                  height={80}
+                  srcSet={imageSrcSet(img, [200, 400])}
+                  sizes="33vw"
+                  className="w-full h-full object-cover group-hover:scale-110 transition-transform"
+                />
               </div>
             ))}
           </div>

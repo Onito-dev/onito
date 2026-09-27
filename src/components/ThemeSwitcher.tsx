@@ -15,9 +15,12 @@ export const ThemeSwitcher: React.FC = () => {
 
   return (
     <>
+      {/* Desktop-only: on phones this floating button covered product cards and
+          duplicated the header toggle. The palette now opens from the header's
+          mobile drawer (تم و رنگ‌بندی). */}
       <button id="theme-switcher-btn" onClick={() => { setIsThemePickerOpen(!isThemePickerOpen); setView('presets'); }}
-        className="fixed bottom-24 right-4 z-50 lg:bottom-8 w-11 h-11 rounded-2xl bg-[var(--cs-surface-high,#1e1e24)] border border-[var(--cs-border-medium,rgba(255,255,255,.1))] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:border-[var(--cap-400)] shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md"
-        title="تغییر تم">
+        className="hidden lg:flex fixed bottom-8 right-4 z-50 w-11 h-11 rounded-2xl bg-[var(--cs-surface-high,#1e1e24)] border border-[var(--cs-border-medium,rgba(255,255,255,.1))] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:border-[var(--cap-400)] shadow-xl items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 backdrop-blur-md"
+        aria-label="تغییر تم و رنگ‌بندی">
         <Paintbrush className="w-5 h-5" />
       </button>
 

@@ -31,7 +31,9 @@ const ValueItem: React.FC<{ icon: React.ReactNode; title: string; sub: string }>
 );
 
 const FLink: React.FC<{ onClick?: () => void; children: React.ReactNode }> = ({ onClick, children }) => (
-  <button onClick={onClick} className="text-start text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
+  // min-h-9 (36px) keeps dense footer link lists comfortable on touch while
+  // staying well above the 24px WCAG 2.5.8 minimum for inline text links.
+  <button onClick={onClick} className="text-start inline-flex items-center min-h-9 text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors">
     {children}
   </button>
 );
@@ -106,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({
           <strong className="text-[var(--cs-text)] text-xs block font-bold">سامانه‌های اونیتو</strong>
           <div className="space-y-2.5">
             <a
-              href="https://music.ontio.ir"
+              href="https://music.onito.ir"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-3 bg-[var(--cs-surface)] p-2.5 rounded-2xl border border-[var(--cs-border-subtle)] hover:border-purple-500/30 transition-colors group"
@@ -116,7 +118,7 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[var(--cs-text)] font-bold text-xs">سامانه موزیک</div>
-                <div className="text-[10px] text-[var(--cs-text-muted)]" dir="ltr">music.ontio.ir</div>
+                <div className="text-[10px] text-[var(--cs-text-muted)] truncate" dir="ltr">music.onito.ir</div>
               </div>
               <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-purple-600 transition-colors" />
             </a>
@@ -131,7 +133,7 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[var(--cs-text)] font-bold text-xs">مرجع بردگیم‌ها</div>
-                <div className="text-[10px] text-[var(--cs-text-muted)]" dir="ltr">baordgame.onito.ir</div>
+                <div className="text-[10px] text-[var(--cs-text-muted)] truncate" dir="ltr">baordgame.onito.ir</div>
               </div>
               <ExternalLink className="w-3.5 h-3.5 text-[var(--cs-text-muted)] group-hover:text-purple-600 transition-colors" />
             </a>

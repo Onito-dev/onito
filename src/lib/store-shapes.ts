@@ -115,7 +115,6 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     maxPlaytime: asNumber(raw.maxPlaytime ?? raw.maxPlaytimeMin),
     minAge: asNumber(raw.minAge, 1),
     complexityWeight: asNumber(raw.complexityWeight, 1),
-    sleeves: Array.isArray(raw.sleeves) ? raw.sleeves : [],
     editions: Array.isArray(raw.editions) ? raw.editions : [],
     mechanisms: asStringArray(raw.mechanisms),
     categories: asStringArray(raw.categories),

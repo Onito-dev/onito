@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Flame,
   Clock,
@@ -28,11 +28,14 @@ import {
   BadgeCheck
 } from 'lucide-react';
 import { KickstarterCampaign, GameAddon, SelectedAddon, InstallmentPlanConfig, BoardGame } from '../types';
-import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, calculateInstallmentBreakdown } from '../lib/utils';
+import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, calculateInstallmentBreakdown, imageSrcSet } from '../lib/utils';
+import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 
 interface CampaignDetailViewProps {
   campaign: KickstarterCampaign;
+  /** Real installment plans from the backend; empty until they load. */
+  paymentPlans?: PublicPaymentPlan[];
   onBack: () => void;
   onPreorder?: (
     campaign: KickstarterCampaign,
@@ -41,15 +44,15 @@ interface CampaignDetailViewProps {
     quantity: number
   ) => void;
   // Fallbacks for backward compatibility
-  onPledgeTier?: (campaign: KickstarterCampaign, tier: any, includeSleeves?: boolean) => void;
-  onSelectPledgeTier?: (campaign: KickstarterCampaign, tier: any, includeSleeves?: boolean) => void;
+  onPledgeTier?: (campaign: KickstarterCampaign, tier: any) => void;
+  onSelectPledgeTier?: (campaign: KickstarterCampaign, tier: any) => void;
   onViewVendor?: (vendorId: string) => void;
   onViewGame?: (gameId: string) => void;
-  onOpenSleeveAdvisor?: (game: BoardGame) => void;
 }
 
 export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   campaign,
+  paymentPlans,
   onBack,
   onPreorder,
   onPledgeTier,
@@ -62,7 +65,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [quantity, setQuantity] = useState<number>(1);
 
-  // Available addons for this campaign (excluding sleeves)
+  // Available addons for this campaign
   const availableAddons: GameAddon[] = (campaign.availableAddons || [
     {
       id: 'addon_cloth_board',
@@ -92,73 +95,35 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       descriptionFa: 'برج پرتاب تاس تاشو با چوب راش و پوشش مخمل داخلی ضد صدا.',
       category: 'deluxe'
     }
-  ]).filter(a => a.category !== 'sleeves' && !a.titleFa.includes('اسلیو'));
+  ]);
 
   // Selected Addons State (checkboxes)
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
 
-  // Base Game Price (Fixed single base price)
-  const basePriceToman = campaign.basePriceToman || campaign.tiers?.[0]?.priceToman || 2850000;
+  // Base game price. The orders API prices a campaign line from the PRODUCT row
+  // (the order carries campaignId, not a tier), so the embedded game's price is
+  // the number that will actually be charged — display copy comes second.
+  const basePriceToman =
+    campaign.game?.priceToman ||
+    campaign.basePriceToman ||
+    campaign.tiers?.[0]?.priceToman ||
+    0;
 
-  // Available Installment Plans
-  const installmentPlans: InstallmentPlanConfig[] = campaign.installmentPlans?.length > 0
-    ? campaign.installmentPlans
-    : [
-        {
-          id: 'plan_cash_discount',
-          title: 'پرداخت نقدی',
-          installmentCount: 1,
-          interestRatePercent: 0,
-          descriptionFa: 'تسویه کامل نقدی',
-          badgeText: 'نقدی',
-          stages: [
-            { stageNumber: 1, stageName: 'پرداخت نقدی', percentage: 100, dueDateDescription: 'هنگام ثبت سفارش', isCurrentStage: true }
-          ]
-        },
-        {
-          id: 'plan_2stage_50',
-          title: 'اقساط ۲ مرحله‌ای',
-          installmentCount: 2,
-          interestRatePercent: 0,
-          descriptionFa: 'پرداخت در ۲ قسط',
-          badgeText: 'اقساط',
-          stages: [
-            { stageNumber: 1, stageName: 'قسط اول (۵۰٪)', percentage: 50, dueDateDescription: 'امروز هنگام پیش‌ثبت‌نام', isCurrentStage: true },
-            { stageNumber: 2, stageName: 'قسط دوم (۵۰٪)', percentage: 50, dueDateDescription: 'همزمان با شروع تولید' }
-          ]
-        },
-        {
-          id: 'plan_3stage_kickstarter',
-          title: 'اقساط ۳ مرحله‌ای',
-          installmentCount: 3,
-          interestRatePercent: 0,
-          descriptionFa: 'پرداخت در ۳ قسط',
-          badgeText: 'اقساط',
-          stages: [
-            { stageNumber: 1, stageName: 'قسط اول (۴۰٪)', percentage: 40, dueDateDescription: 'امروز هنگام پیش‌ثبت‌نام', isCurrentStage: true },
-            { stageNumber: 2, stageName: 'قسط دوم (۳۰٪)', percentage: 30, dueDateDescription: 'زمان اتمام چاپ و تولید' },
-            { stageNumber: 3, stageName: 'قسط سوم (۳۰٪)', percentage: 30, dueDateDescription: 'زمان تحویل و ارسال' }
-          ]
-        },
-        {
-          id: 'plan_snappay_4month',
-          title: 'اقساط ۴ مرحله‌ای',
-          installmentCount: 4,
-          interestRatePercent: 0,
-          descriptionFa: 'پرداخت در ۴ قسط مساوی',
-          badgeText: 'اقساط',
-          stages: [
-            { stageNumber: 1, stageName: 'قسط اول (۲۵٪)', percentage: 25, dueDateDescription: 'امروز', isCurrentStage: true },
-            { stageNumber: 2, stageName: 'قسط دوم (۲۵٪)', percentage: 25, dueDateDescription: '۳۰ روز بعد' },
-            { stageNumber: 3, stageName: 'قسط سوم (۲۵٪)', percentage: 25, dueDateDescription: '۶۰ روز بعد' },
-            { stageNumber: 4, stageName: 'قسط چهارم (۲۵٪)', percentage: 25, dueDateDescription: '۹۰ روز بعد' }
-          ]
-        }
-      ];
+  // Installment plans come from the backend `payment_plans` table: these ARE the
+  // ids the orders API validates and the EQUAL split it actually creates, so a
+  // payload copy of the plans can no longer promise amounts the schedule won't
+  // contain (see lib/payment-plans.ts). Cash is always first.
+  const installmentPlans: InstallmentPlanConfig[] = useMemo(
+    () => buildPlanCatalog(paymentPlans ?? []),
+    [paymentPlans]
+  );
 
-  // Selected Installment Plan
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(installmentPlans[1]?.id || installmentPlans[0].id);
-  const currentPlan = installmentPlans.find(p => p.id === selectedPlanId) || installmentPlans[0];
+  // Selected Installment Plan — defaults to the first real installment plan once
+  // the backend list arrives, and falls back to cash when there is none.
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const currentPlan = installmentPlans.find(p => p.id === selectedPlanId)
+    ?? installmentPlans.find(p => p.installmentCount > 1)
+    ?? installmentPlans[0];
 
   // Toggle Addon Checkbox
   const handleToggleAddon = (addonId: string) => {
@@ -274,7 +239,12 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             >
               <img
                 src={activeImage}
-                alt={campaign.titleFa}
+                alt={`${campaign.titleFa} — تصویر اصلی`}
+                width={1200}
+                height={750}
+                fetchPriority="high"
+                srcSet={imageSrcSet(activeImage, [480, 800, 1200])}
+                sizes="(min-width: 1024px) 55vw, 100vw"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
@@ -319,7 +289,17 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         : 'border-white/10 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt={`نمای ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img
+                      src={img}
+                      alt={`${campaign.titleFa} — نمای ${idx + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      width={320}
+                      height={320}
+                      srcSet={imageSrcSet(img, [160, 320])}
+                      sizes="96px"
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
@@ -492,7 +472,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
               <div className="grid grid-cols-1 gap-2">
                 {installmentPlans.map((plan) => {
-                  const isSelected = selectedPlanId === plan.id;
+                  const isSelected = currentPlan?.id === plan.id;
                   const planBreakdown = calculateInstallmentBreakdown(singleUnitTotalNominal, plan);
 
                   return (

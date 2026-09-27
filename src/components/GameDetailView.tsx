@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Users,
   Clock,
@@ -17,21 +17,28 @@ import {
   Sparkles,
   ArrowRight
 } from 'lucide-react';
-import { BoardGame, GameEdition } from '../types';
-import { formatToman, getComplexityLabel, formatNumberFa } from '../lib/utils';
+import { BoardGame, GameEdition, InstallmentPlanConfig } from '../types';
+import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, mechanismLabelFa, categoryLabelFa, calculateInstallmentBreakdown } from '../lib/utils';
+import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 
 interface GameDetailViewProps {
   game: BoardGame;
+  /** Real installment plans from the backend; empty until they load. */
+  paymentPlans?: PublicPaymentPlan[];
   onBack: () => void;
-  onAddToCart: (game: BoardGame, selectedEdition?: GameEdition) => void;
-  onOpenSleeveAdvisor?: (game: BoardGame) => void;
+  onAddToCart: (
+    game: BoardGame,
+    selectedEdition?: GameEdition,
+    selectedPlan?: InstallmentPlanConfig
+  ) => void;
   onViewVendor: (vendorId: string) => void;
   onViewCampaign?: (campaignId: string) => void;
 }
 
 export const GameDetailView: React.FC<GameDetailViewProps> = ({
   game,
+  paymentPlans,
   onBack,
   onAddToCart,
   onViewVendor,
@@ -41,9 +48,23 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [selectedEdition, setSelectedEdition] = useState<GameEdition>(game.editions[0]);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
 
   const complexity = getComplexityLabel(game.complexityWeight);
   const currentPrice = game.priceToman + (selectedEdition?.priceModifierToman || 0);
+
+  // Installment plans come from the backend `payment_plans` table — the same ids
+  // and the same equal split the API will use to price the line (see
+  // lib/payment-plans.ts). Buying a game in installments used to be impossible:
+  // the product's own plan payload was never surfaced here and never reached the
+  // order payload.
+  const planCatalog: InstallmentPlanConfig[] = useMemo(
+    () => buildPlanCatalog(paymentPlans ?? []),
+    [paymentPlans]
+  );
+  const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
+  const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;
+  const planBreakdown = calculateInstallmentBreakdown(currentPrice, currentPlan);
 
   const galleryImages = [
     game.images.cover,
@@ -60,7 +81,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   };
 
   const handleBuy = () => {
-    onAddToCart(game, selectedEdition);
+    onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
 
   return (
@@ -80,7 +101,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         <button
           id="game-detail-back-btn"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)] shadow-xs"
+          className="inline-flex items-center gap-1.5 min-h-11 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)] shadow-xs"
         >
           <ChevronRight className="w-4 h-4" />
           <span>بازگشت به فروشگاه</span>
@@ -90,7 +111,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           {game.vendor && (
             <button
               onClick={() => onViewVendor(game.vendorId)}
-              className="flex items-center gap-2 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
+              className="flex items-center gap-2 min-h-11 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
             >
               <Building2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
               <span>ناشر: {game.vendor.nameFa}</span>
@@ -99,7 +120,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
           <button
             onClick={handleShare}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
+            className="flex items-center gap-1.5 min-h-11 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copiedLink ? 'لینک کپی شد!' : 'اشتراک‌گذاری'}</span>
@@ -118,7 +139,12 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           >
             <img
               src={activeImage}
-              alt={game.titleFa}
+              alt={`${game.titleFa} — تصویر اصلی`}
+              width={800}
+              height={800}
+              fetchPriority="high"
+              srcSet={imageSrcSet(activeImage, [480, 640, 800])}
+              sizes="(min-width: 1024px) 42vw, 100vw"
               className="max-h-full max-w-full object-contain drop-shadow-2xl rounded-xl group-hover:scale-105 transition-all duration-300"
             />
 
@@ -144,13 +170,25 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                   key={i}
                   onClick={() => setSelectedImageIndex(i)}
                   onDoubleClick={() => setIsLightboxOpen(true)}
+                  aria-label={`نمایش تصویر ${i + 1} از ${game.titleFa}`}
+                  aria-current={selectedImageIndex === i}
                   className={`w-20 h-20 rounded-2xl overflow-hidden border-2 shrink-0 bg-[var(--cs-surface)] transition-all ${
                     selectedImageIndex === i
                       ? 'border-purple-600 scale-95 shadow-md shadow-purple-600/20'
                       : 'border-[var(--cs-border-subtle)] opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="Thumbnail" className="w-full h-full object-cover" />
+                  <img
+                    src={img}
+                    alt={`${game.titleFa} — تصویر ${i + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    width={160}
+                    height={160}
+                    srcSet={imageSrcSet(img, [160, 320])}
+                    sizes="80px"
+                    className="w-full h-full object-cover"
+                  />
                 </button>
               ))}
             </div>
@@ -164,7 +202,17 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] overflow-hidden flex items-center justify-center">
                 {game.vendor?.logo ? (
-                  <img src={game.vendor.logo} alt={game.vendor.nameFa} className="w-full h-full object-cover" />
+                  <img
+                    src={game.vendor.logo}
+                    alt={game.vendor.nameFa}
+                    loading="lazy"
+                    decoding="async"
+                    width={96}
+                    height={96}
+                    srcSet={imageSrcSet(game.vendor.logo, [96, 192])}
+                    sizes="48px"
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <Building2 className="w-6 h-6 text-purple-600 dark:text-purple-400" />
                 )}
@@ -274,12 +322,59 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
           {/* Pricing & Add to Cart Action */}
           <div className="bg-gradient-to-br from-purple-500/[0.06] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/15 space-y-4 shadow-sm">
+            {/* Payment terms — the plan travels with the cart line and is priced by
+                the backend (equal split + its own interest/fees). */}
+            {planCatalog.length > 1 && (
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-[var(--cs-text-secondary)] block">نحوه پرداخت:</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {planCatalog.map(plan => {
+                    const selected = currentPlan?.id === plan.id;
+                    const option = calculateInstallmentBreakdown(currentPrice, plan);
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => setSelectedPlanId(plan.id)}
+                        className={`p-2.5 rounded-2xl border text-right transition-all ${
+                          selected
+                            ? 'bg-purple-500/10 border-purple-500 ring-1 ring-purple-500/30'
+                            : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-purple-500/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                            selected ? 'border-purple-500 bg-purple-500' : 'border-gray-400'
+                          }`}>
+                            {selected && <span className="w-1.5 h-1.5 rounded-full bg-black" />}
+                          </span>
+                          <strong className="text-xs text-[var(--cs-text)]">{plan.title}</strong>
+                        </div>
+                        <span className="text-[10px] text-[var(--cs-text-muted)] block mt-1">
+                          {plan.installmentCount > 1
+                            ? `پیش‌پرداخت امروز: ${formatToman(option.advancePayableTodayToman)}`
+                            : `تسویه کامل: ${formatToman(currentPrice)}`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex items-baseline justify-between">
               <div>
-                <span className="text-xs text-[var(--cs-text-muted)] block font-medium">مبلغ نهایی سفارش:</span>
+                <span className="text-xs text-[var(--cs-text-muted)] block font-medium">
+                  {isInstallment ? 'مبلغ قابل پرداخت امروز:' : 'مبلغ نهایی سفارش:'}
+                </span>
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-400 font-mono mt-0.5">
-                  {formatToman(currentPrice)}
+                  {formatToman(isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice)}
                 </div>
+                {isInstallment && (
+                  <span className="text-[11px] text-[var(--cs-text-muted)] block mt-1 font-mono">
+                    مجموع تعهد: {formatToman(planBreakdown.totalPayableToman)} • {formatNumberFa(currentPlan.installmentCount)} قسط
+                  </span>
+                )}
               </div>
 
               <div className="text-left text-xs">
@@ -318,12 +413,12 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <div className="flex flex-wrap gap-1.5">
               {game.mechanisms.map((mech, i) => (
                 <span key={i} className="bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] text-xs px-2.5 py-1 rounded-lg border border-[var(--cs-border-subtle)] font-medium">
-                  ⚙️ {mech}
+                  ⚙️ {mechanismLabelFa(mech)}
                 </span>
               ))}
               {game.categories.map((cat, i) => (
                 <span key={i} className="bg-purple-500/10 text-purple-700 dark:text-purple-300 text-xs px-2.5 py-1 rounded-lg border border-purple-500/20 font-medium">
-                  🏷️ {cat}
+                  🏷️ {categoryLabelFa(cat)}
                 </span>
               ))}
             </div>

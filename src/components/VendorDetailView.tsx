@@ -25,7 +25,6 @@ interface VendorDetailViewProps {
   onBack: () => void;
   onSelectGame: (gameId: string) => void;
   onSelectCampaign: (campaignId: string) => void;
-  onOpenSleeveAdvisor: (game: BoardGame) => void;
   onAddToCart: (game: BoardGame) => void;
 }
 
@@ -36,7 +35,6 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
   onBack,
   onSelectGame,
   onSelectCampaign,
-  onOpenSleeveAdvisor,
   onAddToCart
 }) => {
   const [copiedCard, setCopiedCard] = useState(false);
@@ -221,7 +219,6 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
               key={game.id}
               game={game}
               onSelect={onSelectGame}
-              onOpenSleeveAdvisor={onOpenSleeveAdvisor}
               onAddToCart={onAddToCart}
             />
           ))}

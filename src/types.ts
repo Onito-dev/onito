@@ -1,15 +1,3 @@
-export interface CardSleeve {
-  id: string;
-  name: string;
-  widthMm: number;
-  heightMm: number;
-  cardCount: number;
-  pricePerPackToman: number;
-  packQuantity: number; // e.g. 50 or 100 per pack
-  imageUrl?: string;
-  brand?: string;
-}
-
 export interface GameEdition {
   id: string;
   name: string;
@@ -28,7 +16,7 @@ export interface GameAddon {
   priceToman: number;
   descriptionFa: string;
   imageUrl?: string;
-  category?: 'deluxe' | 'component' | 'sleeves' | 'organizer' | 'art';
+  category?: 'deluxe' | 'component' | 'organizer' | 'art';
 }
 
 export interface SelectedAddon {
@@ -66,7 +54,6 @@ export interface CampaignTier {
   isLimited?: boolean;
   thumbnail?: string;
   recommended?: boolean;
-  includesSleeves?: boolean;
   bonusItems?: string[];
 }
 
@@ -177,7 +164,6 @@ export interface BoardGame {
     weightGrams: number;
   };
 
-  sleeves: CardSleeve[];
   editions: GameEdition[];
   mechanisms: string[];
   categories: string[];
@@ -260,14 +246,6 @@ export interface KickstarterCampaign {
   prototypeImages: string[];
 }
 
-export interface CartSleeveSelection {
-  sleeveId: string;
-  name: string;
-  packCount: number;
-  pricePerPackToman: number;
-  sizeDescription: string;
-}
-
 export interface CartItem {
   id: string;
   gameId: string;
@@ -310,8 +288,6 @@ export interface CartItem {
   }[];
   // The plan belongs to this cart line, never to the cart as a whole.
   installmentPlan?: InstallmentPlanConfig;
-
-  selectedSleeves: CartSleeveSelection[];
 }
 
 export interface UserAddress {
@@ -375,7 +351,6 @@ export interface Order {
   items: CartItem[];
   totalItemsPriceToman: number;
   totalAmountToman?: number;
-  sleevesTotalPriceToman: number;
   discountAmountToman: number;
   couponCode?: string;
   shippingFeeToman: number;

@@ -36,6 +36,7 @@ import { OrderInstallmentsModal } from './OrderInstallmentsModal';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useWallet } from '../lib/wallet';
 
 interface UserProfileDashboardProps {
   user: User;
@@ -84,12 +85,16 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   const [telegramUsername, setTelegramUsername] = useState(user.telegramUsername || '');
   const [profileSavedMsg, setProfileSavedMsg] = useState(false);
 
+  // The wallet shown here is the BACKEND wallet (balance + ledger). It used to
+  // be invented locally (a fake 1,850,000 balance with locked amounts) while
+  // checkout — which reads the real balance — refused to spend it.
+  const { wallet: liveWallet, loading: walletLoading, refresh: refreshWallet } = useWallet();
   const wallet = user.wallet || {
-    balanceToman: 1850000,
-    blockedBalanceToman: 541500,
-    cashbackEarnedToman: 240000,
-    totalSpentToman: 7800000,
-    transactions: []
+    balanceToman: liveWallet.balanceToman,
+    blockedBalanceToman: liveWallet.blockedToman,
+    cashbackEarnedToman: liveWallet.cashbackToman,
+    totalSpentToman: 0,
+    transactions: liveWallet.transactions
   };
 
   // Collect all installments from user orders (support both installmentStages and installmentSchedule)
@@ -430,7 +435,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               </div>
 
               <div className="my-6 relative z-10">
-                <span className="text-xs font-bold text-white/80 block mb-1">موجودی در دسترس جهت خرید و تسویه اقساط:</span>
+                <span className="text-xs font-bold text-white/80 block mb-1">موجودی در دسترس برای پرداخت سفارش‌های جدید:</span>
                 <div className="text-3xl sm:text-4xl font-black tracking-tight font-mono">
                   {formatToman(wallet.balanceToman)}
                 </div>
@@ -444,6 +449,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    id="wallet-refresh-btn"
+                    onClick={() => void refreshWallet()}
+                    disabled={walletLoading}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white/15 hover:bg-white/25 disabled:opacity-60 text-white px-3 py-1.5 rounded-xl transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${walletLoading ? 'animate-spin' : ''}`} />
+                    <span>به‌روزرسانی موجودی</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -454,11 +468,11 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
-                </h3>                  <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">موجودی این کیف پول فقط توسط مدیر کل یا کش‌بک سیستمی افزایش می‌یابد؛ امکان شارژ دستی یا پرداخت از کیف پول در این نسخه وجود ندارد.</p>
+                </h3>                  <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ ترکیب کیف پول با پرداخت اقساطی ممکن نیست.</p>
                 <ul className="text-xs text-gray-300 space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>استفاده از موجودی اعتبار برای خرید، در صورت کافی بودن موجودی</span>
+                    <span>استفاده از موجودی اعتبار برای تسویه کامل سفارش‌های جدید، در صورت کافی بودن موجودی</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
@@ -466,7 +480,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>افزایش موجودی فقط توسط مدیر کل یا کش‌بک سیستم انجام می‌شود</span>
+                    <span>افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود</span>
                   </li>
                 </ul>
               </div>
@@ -487,10 +501,10 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>تاریخچه و گردش تراکنش‌های کیف پول</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">ریز شارژها، پرداخت اقساط و پاداش‌های ثبت‌شده</p>
+                <p className="text-xs text-gray-400 mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
               </div>
 
-              <span className="text-[11px] text-gray-500">موجودی فقط توسط مدیر کل یا کش‌بک افزایش می‌یابد؛ استفاده از موجودی برای خرید مجاز است.</span>
+              <span className="text-[11px] text-gray-500">افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ استفاده از موجودی برای سفارش‌های جدید مجاز است.</span>
             </div>
 
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
