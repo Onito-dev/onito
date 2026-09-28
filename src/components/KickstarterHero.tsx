@@ -125,7 +125,7 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
 
             {/* Glowing Purple Progress Bar */}
             <div className="space-y-1.5">
-              <div className="w-full bg-purple-950/10 dark:bg-white/10 rounded-full h-2.5 overflow-hidden">
+              <div className="w-full bg-purple-500/10 dark:bg-white/10 rounded-full h-2.5 overflow-hidden">
                 <div
                   className="bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-500 h-full rounded-full transition-all duration-1000 shadow-[0_0_12px_rgba(168,85,247,0.45)]"
                   style={{ width: `${Math.min(progress, 100)}%` }}

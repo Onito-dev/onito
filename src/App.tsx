@@ -824,7 +824,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             : 'bg-[var(--cs-surface)]/95 text-violet-700 dark:text-violet-300 border-violet-500/30 shadow-violet-950/20'
         }`}>
           {toastMessage.type === 'error' ? (
-            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+            <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
           ) : (
             <Sparkles className="w-5 h-5 text-violet-600 dark:text-violet-400 shrink-0" />
           )}
@@ -856,9 +856,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         {/* Database Connection Error Notice */}
         {dbError && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-            <div className="bg-rose-950/40 border border-rose-500/30 text-rose-300 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="bg-rose-500/10 dark:bg-rose-950/40 border border-rose-500/30 text-rose-600 dark:text-rose-400 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
               <div className="flex items-center gap-2.5">
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-400" />
+                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400" />
                 <span>خطا در برقراری ارتباط با پایگاه داده — داده‌ای یافت نشد.</span>
               </div>
               <button
@@ -892,7 +892,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!camp) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <PackageX className="w-16 h-16 text-[var(--cs-text-muted)] mx-auto" />
                   <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
                   <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'کمپین مورد نظر یافت نشد.'}
@@ -926,7 +926,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!gm) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <PackageX className="w-16 h-16 text-[var(--cs-text-muted)] mx-auto" />
                   <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
                   <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'بازی مورد نظر یافت نشد.'}
@@ -958,7 +958,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             if (!ven) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-                  <PackageX className="w-16 h-16 text-gray-400 mx-auto" />
+                  <PackageX className="w-16 h-16 text-[var(--cs-text-muted)] mx-auto" />
                   <h2 className="text-xl font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h2>
                   <p className="text-xs text-[var(--cs-text-muted)]">
                     {dbError ? 'خطا در اتصال به پایگاه داده. لطفاً ارتباط با دیتابیس را بررسی کنید.' : 'ناشر مورد نظر یافت نشد.'}
@@ -994,7 +994,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 </p>
                 <button
                   onClick={() => logout()}
-                  className="text-xs font-bold text-gray-400 hover:text-rose-400 bg-[var(--cs-surface)] border border-white/10 px-3.5 py-2 rounded-xl transition-colors"
+                  className="text-xs font-bold text-[var(--cs-text-muted)] hover:text-rose-600 dark:hover:text-rose-400 bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] px-3.5 py-2 rounded-xl transition-colors"
                 >
                   خروج از حساب
                 </button>
@@ -1036,7 +1036,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             />
           ) : (
             <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-              <ShieldCheck className="w-16 h-16 text-gray-400 mx-auto" />
+              <ShieldCheck className="w-16 h-16 text-[var(--cs-text-muted)] mx-auto" />
               <h2 className="text-xl font-bold text-[var(--cs-text)]">
                 برای دیدن این بخش وارد شوید
               </h2>
@@ -1098,10 +1098,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8 my-4">
-                <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
-                <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
-                <p className="text-xs text-gray-400 mt-2">
+              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-[var(--cs-border-subtle)] p-8 my-4">
+                <PackageX className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto mb-3" />
+                <h3 className="text-lg font-bold text-[var(--cs-text-secondary)]">داده‌ای یافت نشد</h3>
+                <p className="text-xs text-[var(--cs-text-muted)] mt-2">
                   {dbError
                     ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
                     : 'در حال حاضر هیچ ناشری در سیستم ثبت نشده است.'}
@@ -1126,13 +1126,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Search Bar */}
                 <div className="relative">
-                  <Search className="w-4 h-4 text-gray-400 absolute right-3.5 top-3.5" />
+                  <Search className="w-4 h-4 text-[var(--cs-text-muted)] absolute right-3.5 top-3.5" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجوی عنوان بازی یا ناشر..."
-                    className="w-full min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                    className="w-full min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-2.5 text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                   />
                 </div>
 
@@ -1194,10 +1194,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-8 my-4">
-                <PackageX className="w-12 h-12 text-gray-500 mx-auto mb-3" />
-                <h3 className="text-lg font-bold text-gray-200">داده‌ای یافت نشد</h3>
-                <p className="text-xs text-gray-400 mt-2">
+              <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-[var(--cs-border-subtle)] p-8 my-4">
+                <PackageX className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto mb-3" />
+                <h3 className="text-lg font-bold text-[var(--cs-text-secondary)]">داده‌ای یافت نشد</h3>
+                <p className="text-xs text-[var(--cs-text-muted)] mt-2">
                   {dbError
                     ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس در Coolify را بررسی کنید.'
                     : 'در حال حاضر هیچ محصولی در فروشگاه موجود نیست.'}
@@ -1284,7 +1284,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   ))
                 ) : (
                   <div className="text-center py-20 bg-[var(--cs-surface)] rounded-3xl border border-[var(--cn-200)]/70 dark:border-white/5 p-8">
-                    <PackageX className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+                    <PackageX className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto mb-3" />
                     <h3 className="text-lg font-bold text-[var(--cs-text)]">داده‌ای یافت نشد</h3>
                     <p className="text-xs text-[var(--cs-text-muted)] mt-2">
                       {dbError
@@ -1367,10 +1367,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-12 bg-[var(--cs-surface)] rounded-3xl border border-white/5 p-6">
-                  <PackageX className="w-10 h-10 text-gray-500 mx-auto mb-2" />
-                  <h3 className="text-base font-bold text-gray-200">داده‌ای یافت نشد</h3>
-                  <p className="text-xs text-gray-400 mt-1">
+                <div className="text-center py-12 bg-[var(--cs-surface)] rounded-3xl border border-[var(--cs-border-subtle)] p-6">
+                  <PackageX className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto mb-2" />
+                  <h3 className="text-base font-bold text-[var(--cs-text-secondary)]">داده‌ای یافت نشد</h3>
+                  <p className="text-xs text-[var(--cs-text-muted)] mt-1">
                     {dbError
                       ? 'خطا در برقراری ارتباط با پایگاه داده. لطفاً اتصال دیتابیس را بررسی کنید.'
                       : 'در حال حاضر هیچ محصولی موجود نیست.'}

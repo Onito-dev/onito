@@ -76,12 +76,14 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-transparent" />
         </div>
 
-        {/* Profile Info Overlay */}
-        <div className="p-6 sm:p-8 -mt-20 relative z-10 space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
+        {/* Profile Info Overlay — only the logo overlaps the banner, so the
+            name/meta always sit on the theme surface and stay readable in
+            both modes. */}
+        <div className="p-6 sm:p-8 relative z-10 space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 pt-7 sm:pt-9">
 
             <div className="flex flex-wrap items-end gap-4 min-w-0">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[var(--cs-surface)] border-4 border-[var(--cs-surface)] shadow-2xl shrink-0">
+              <div className="absolute -top-20 right-6 sm:right-8 w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[var(--cs-surface)] border-4 border-[var(--cs-surface)] shadow-2xl">
                 <img src={vendor.logo} alt={vendor.nameFa} className="w-full h-full object-cover" />
               </div>
 

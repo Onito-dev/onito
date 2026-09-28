@@ -193,11 +193,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
       />
 
       {/* Top Header & Breadcrumbs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
         <button
           id="campaign-back-btn"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-white/10"
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)]"
         >
           <ChevronRight className="w-4 h-4" />
           <span>بازگشت به کمپین‌های پیش‌ثبت‌نام</span>
@@ -207,7 +207,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           {campaign.vendor && (
             <button
               onClick={() => onViewVendor && onViewVendor(campaign.vendorId)}
-              className="flex items-center gap-2 text-xs text-gray-300 hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-white/10 transition-colors"
+              className="flex items-center gap-2 text-xs text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
             >
               <Building2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               <span>ناشر: {campaign.vendor.nameFa}</span>
@@ -216,7 +216,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
           <button
             onClick={handleShare}
-            className="flex items-center gap-1.5 text-xs text-gray-300 hover:text-white bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-white/10 transition-colors"
+            className="flex items-center gap-1.5 text-xs text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copiedLink ? 'لینک کپی شد!' : 'اشتراک‌گذاری'}</span>
@@ -235,7 +235,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             <div
               id="campaign-main-image-container"
               onClick={() => setIsLightboxOpen(true)}
-              className="relative aspect-video sm:aspect-[16/10] rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-white/10 shadow-2xl group cursor-zoom-in"
+              className="relative aspect-video sm:aspect-[16/10] rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-2xl group cursor-zoom-in"
             >
               <img
                 src={activeImage}
@@ -286,7 +286,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     className={`relative w-20 h-16 sm:w-24 sm:h-18 rounded-2xl overflow-hidden border-2 shrink-0 bg-[var(--cs-surface)] transition-all ${
                       selectedImageIndex === idx
                         ? 'border-violet-500 scale-95 shadow-lg shadow-violet-500/30'
-                        : 'border-white/10 opacity-70 hover:opacity-100'
+                        : 'border-[var(--cs-border-subtle)] opacity-70 hover:opacity-100'
                     }`}
                   >
                     <img
@@ -314,14 +314,14 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">روند حدنصاب تولید (Production Target)</h3>
-                  <span className="text-[11px] text-gray-400">با تکمیل حدنصاب، خط تولید بلافاصله آغاز به کار می‌کند</span>
+                  <h3 className="text-sm font-bold text-[var(--cs-text)]">روند حدنصاب تولید (Production Target)</h3>
+                  <span className="text-[11px] text-[var(--cs-text-muted)]">با تکمیل حدنصاب، خط تولید بلافاصله آغاز به کار می‌کند</span>
                 </div>
               </div>
 
               <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
                 isQuotaReached
-                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                   : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30'
               }`}>
                 {isQuotaReached ? 'حدنصاب تکمیل شد • در حال تولید' : 'در حال پیش‌ثبت‌نام'}
@@ -330,7 +330,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             {/* Progress Bar */}
             <div className="space-y-2">
-              <div className="w-full bg-[var(--cs-surface-high)] h-3.5 rounded-full overflow-hidden p-0.5 border border-white/5">
+              <div className="w-full bg-[var(--cs-surface-high)] h-3.5 rounded-full overflow-hidden p-0.5 border border-[var(--cs-border-subtle)]">
                 <div
                   className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-300 h-full rounded-full transition-all duration-1000 shadow-lg shadow-amber-500/40"
                   style={{ width: `${Math.min(100, Math.max(8, quotaPercent))}%` }}
@@ -338,50 +338,50 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
 
               <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-white">
+                <span className="text-[var(--cs-text)]">
                   {formatNumberFa(currentPreorders)} پیش‌ثبت‌نام شده
                 </span>
-                <span className="text-amber-400 font-mono">
+                <span className="text-amber-600 dark:text-amber-400 font-mono">
                   {quotaPercent}٪ از هدف ({formatNumberFa(targetQuota)} نسخه)
                 </span>
               </div>
             </div>
 
             {/* Quota Rule Callout */}
-            <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-white/5 text-xs text-gray-300 flex items-start gap-2.5 leading-relaxed">
+            <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] text-xs text-[var(--cs-text-secondary)] flex items-start gap-2.5 leading-relaxed">
               <Info className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
               <p>
-                <strong className="text-white">نحوه سفارش:</strong> قیمت پایه تولید ثابت است و شما تنها مبلغ پیش‌پرداخت را پرداخت می‌کنید. در صورت تمایل می‌توانید آیتم‌های اضافی مانند صفحه صحافی‌شده دوبل یا سکه‌های فلزی را انتخاب نمایید.
+                <strong className="text-[var(--cs-text)]">نحوه سفارش:</strong> قیمت پایه تولید ثابت است و شما تنها مبلغ پیش‌پرداخت را پرداخت می‌کنید. در صورت تمایل می‌توانید آیتم‌های اضافی مانند صفحه صحافی‌شده دوبل یا سکه‌های فلزی را انتخاب نمایید.
               </p>
             </div>
           </div>
 
           {/* Story & Production Details Section */}
-          <div className="bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-white/5 space-y-6">
-            <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 border-b border-white/5 pb-3">
+          <div className="bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
+            <h3 className="text-base sm:text-lg font-bold text-[var(--cs-text)] flex items-center gap-2 border-b border-[var(--cs-border-subtle)] pb-3">
               <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>داستان و معرفی این پروژه</span>
             </h3>
 
-            <div className="text-xs sm:text-sm text-gray-300 leading-relaxed whitespace-pre-line space-y-4">
+            <div className="text-xs sm:text-sm text-[var(--cs-text-secondary)] leading-relaxed whitespace-pre-line space-y-4">
               {campaign.summaryFa}
             </div>
 
             {/* Timeline Stages */}
             {campaign.productionTimelineFa && campaign.productionTimelineFa.length > 0 && (
-              <div className="pt-4 border-t border-white/5 space-y-3">
+              <div className="pt-4 border-t border-[var(--cs-border-subtle)] space-y-3">
                 <h4 className="text-xs font-bold text-violet-600 dark:text-violet-400 flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
                   <span>مراحل زمان‌بندی و تحویل تولید</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {campaign.productionTimelineFa.map((t, idx) => (
-                    <div key={idx} className="bg-[var(--cs-surface-raised)] p-3 rounded-2xl border border-white/5 space-y-1">
+                    <div key={idx} className="bg-[var(--cs-surface-raised)] p-3 rounded-2xl border border-[var(--cs-border-subtle)] space-y-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white">{t.title}</span>
+                        <span className="font-bold text-[var(--cs-text)]">{t.title}</span>
                         <span className="text-[10px] text-violet-600 dark:text-violet-400 font-mono">{t.month}</span>
                       </div>
-                      <p className="text-[11px] text-gray-400 leading-normal">{t.desc}</p>
+                      <p className="text-[11px] text-[var(--cs-text-muted)] leading-normal">{t.desc}</p>
                     </div>
                   ))}
                 </div>
@@ -397,15 +397,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           <div className="bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-2xl space-y-6">
 
             {/* Step 1: Base Game Price */}
-            <div className="border-b border-white/10 pb-4">
-              <span className="text-[11px] font-bold text-gray-400 block mb-1">
+            <div className="border-b border-[var(--cs-border-subtle)] pb-4">
+              <span className="text-[11px] font-bold text-[var(--cs-text-muted)] block mb-1">
                 ۱. قیمت پایه بازی اصلی (تولید استاندارد ثابت):
               </span>
               <div className="flex items-baseline justify-between">
-                <h2 className="text-xl sm:text-2xl font-black text-white">
+                <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">
                   {formatToman(basePriceToman)}
                 </h2>
-                <span className="text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
+                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
                   قیمت مصوب تولید
                 </span>
               </div>
@@ -413,13 +413,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             {/* Step 2: Optional Add-ons Checkboxes */}
             {availableAddons.length > 0 && (
-              <div className="space-y-3 border-b border-white/10 pb-5">
+              <div className="space-y-3 border-b border-[var(--cs-border-subtle)] pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                     <span>۲. افزودنی‌های اختیاری (انتخاب دلخواه):</span>
                   </span>
-                  <span className="text-[10px] text-gray-400">اختیاری</span>
+                  <span className="text-[10px] text-[var(--cs-text-muted)]">اختیاری</span>
                 </div>
 
                 <div className="space-y-2.5">
@@ -432,25 +432,25 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
                           isChecked
                             ? 'bg-violet-500/10 border-violet-500/60 shadow-md shadow-violet-600/20'
-                            : 'bg-[var(--cs-surface-raised)] border-white/5 hover:border-white/20'
+                            : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)]'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => {}} // Handled by parent div
-                          className="w-4 h-4 mt-0.5 rounded text-violet-600 focus:ring-violet-500 bg-[var(--cs-canvas)] border-white/20 shrink-0 cursor-pointer"
+                          className="w-4 h-4 mt-0.5 rounded text-violet-600 focus:ring-violet-500 bg-[var(--cs-canvas)] border-[var(--cs-border-medium)] shrink-0 cursor-pointer"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-xs font-bold text-white truncate">
+                            <span className="text-xs font-bold text-[var(--cs-text)] truncate">
                               {addon.titleFa}
                             </span>
                             <span className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono shrink-0">
                               +{formatToman(addon.priceToman)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-gray-400 mt-0.5 line-clamp-2 leading-relaxed">
+                          <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5 line-clamp-2 leading-relaxed">
                             {addon.descriptionFa}
                           </p>
                         </div>
@@ -462,9 +462,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             )}
 
             {/* Step 3: Installment Plan Selection (Applied Right on this Game) */}
-            <div className="space-y-3 border-b border-white/10 pb-5">
+            <div className="space-y-3 border-b border-[var(--cs-border-subtle)] pb-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                   <span>۳. شرایط و نحوه پرداخت (مستقل برای این بازی):</span>
                 </span>
@@ -482,8 +482,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                       onClick={() => setSelectedPlanId(plan.id)}
                       className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between ${
                         isSelected
-                          ? 'bg-violet-500/15 border-violet-500 text-[color:var(--cs-white)] shadow-md'
-                          : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-300 hover:border-white/20'
+                          ? 'bg-violet-500/15 border-violet-500 text-[var(--cs-text)] shadow-md'
+                          : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-[var(--cs-border-medium)]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
@@ -494,14 +494,14 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <strong className="text-xs text-white">{plan.title}</strong>
+                            <strong className="text-xs text-[var(--cs-text)]">{plan.title}</strong>
                             {plan.badgeText && (
                               <span className="text-[9px] bg-violet-500/20 text-violet-600 dark:text-violet-400 px-1.5 py-0.2 rounded font-bold">
                                 {plan.badgeText}
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] text-gray-400 block mt-0.5">
+                          <span className="text-[10px] text-[var(--cs-text-muted)] block mt-0.5">
                             پیش‌پرداخت امروز: <strong className="text-violet-600 dark:text-violet-400 font-mono">{formatToman(planBreakdown.advancePayableTodayToman)}</strong>
                           </span>
                         </div>
@@ -509,9 +509,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
                       <div className="text-left font-mono text-[11px]">
                         {plan.installmentCount === 1 ? (
-                          <span className="text-emerald-400 font-bold">تسویه ۱۰۰٪</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">تسویه ۱۰۰٪</span>
                         ) : (
-                          <span className="text-gray-400">{plan.installmentCount} مرحله</span>
+                          <span className="text-[var(--cs-text-muted)]">{plan.installmentCount} مرحله</span>
                         )}
                       </div>
                     </button>
@@ -521,17 +521,17 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
               {/* Installment Stages Breakdown Table */}
               {breakdown.stages.length > 1 && (
-                <div className="bg-[var(--cs-surface-raised)] p-3 rounded-2xl border border-white/5 space-y-1.5 text-[11px]">
-                  <span className="text-[10px] font-bold text-gray-400 block mb-1">
+                <div className="bg-[var(--cs-surface-raised)] p-3 rounded-2xl border border-[var(--cs-border-subtle)] space-y-1.5 text-[11px]">
+                  <span className="text-[10px] font-bold text-[var(--cs-text-muted)] block mb-1">
                     جدول سررسید و مراحل پرداخت طرح انتخابی:
                   </span>
                   {breakdown.stages.map((st) => (
-                    <div key={st.stageNumber} className="flex items-center justify-between text-gray-300 py-0.5">
+                    <div key={st.stageNumber} className="flex items-center justify-between text-[var(--cs-text-secondary)] py-0.5">
                       <span className="flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${st.isCurrentStage ? 'bg-violet-600' : 'bg-gray-600'}`} />
                         <span>{st.stageName} ({st.dueDateDescription})</span>
                       </span>
-                      <span className="font-mono font-bold text-white">
+                      <span className="font-mono font-bold text-[var(--cs-text)]">
                         {formatToman(st.amountToman * quantity)}
                       </span>
                     </div>
@@ -542,23 +542,23 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             {/* Quantity Selector & Summary */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-gray-400">
+              <div className="flex items-center justify-between text-xs text-[var(--cs-text-muted)]">
                 <span>تعداد سفارش:</span>
-                <div className="flex items-center gap-3 bg-[var(--cs-surface-raised)] p-1.5 rounded-xl border border-white/10">
+                <div className="flex items-center gap-3 bg-[var(--cs-surface-raised)] p-1.5 rounded-xl border border-[var(--cs-border-subtle)]">
                   <button
                     type="button"
                     onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
-                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-white flex items-center justify-center font-bold text-sm transition-colors"
+                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-sm transition-colors"
                   >
                     -
                   </button>
-                  <span className="font-bold text-white font-mono text-sm w-5 text-center">
+                  <span className="font-bold text-[var(--cs-text)] font-mono text-sm w-5 text-center">
                     {formatNumberFa(quantity)}
                   </span>
                   <button
                     type="button"
                     onClick={() => setQuantity(prev => prev + 1)}
-                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-white flex items-center justify-center font-bold text-sm transition-colors"
+                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-sm transition-colors"
                   >
                     +
                   </button>
@@ -566,25 +566,25 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
 
               {/* Live Pricing Breakdown */}
-              <div className="bg-[var(--cs-surface-deep)] p-4 rounded-2xl border border-white/5 space-y-2 text-xs">
-                <div className="flex justify-between text-gray-400">
+              <div className="bg-[var(--cs-surface-deep)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] space-y-2 text-xs">
+                <div className="flex justify-between text-[var(--cs-text-muted)]">
                   <span>قیمت کل بازی و افزودنی‌ها:</span>
-                  <span className="font-mono text-gray-200">{formatToman(singleUnitTotalNominal * quantity)}</span>
+                  <span className="font-mono text-[var(--cs-text-secondary)]">{formatToman(singleUnitTotalNominal * quantity)}</span>
                 </div>
                 {breakdown.interestAmountToman > 0 && (
-                  <div className="flex justify-between text-gray-400">
+                  <div className="flex justify-between text-[var(--cs-text-muted)]">
                     <span>هزینهٔ پرداخت اقساطی:</span>
-                    <span className="font-mono text-green-400">+{formatToman(breakdown.interestAmountToman * quantity)}</span>
+                    <span className="font-mono text-green-600 dark:text-green-400">+{formatToman(breakdown.interestAmountToman * quantity)}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-baseline pt-2 border-t border-white/10 text-white">
+                <div className="flex justify-between items-baseline pt-2 border-t border-[var(--cs-border-subtle)] text-[var(--cs-text)]">
                   <span className="font-bold">مبلغ پیش‌پرداخت امروز:</span>
                   <div className="text-right">
                     <span className="text-xl sm:text-2xl font-black text-violet-600 dark:text-violet-400 font-mono block">
                       {formatToman(grandPayableToday)}
                     </span>
                     {breakdown.stages.length > 1 && (
-                      <span className="text-[10px] text-gray-400 block font-mono">
+                      <span className="text-[10px] text-[var(--cs-text-muted)] block font-mono">
                         (مجموع کل تعهد اقساط: {formatToman(grandTotalCost)})
                       </span>
                     )}
@@ -603,8 +603,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 <ArrowRight className="w-4 h-4 rotate-180" />
               </button>
 
-              <div className="flex items-center justify-center gap-2 text-[11px] text-gray-400 pt-1">
-                <BadgeCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <div className="flex items-center justify-center gap-2 text-[11px] text-[var(--cs-text-muted)] pt-1">
+                <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>امکان واریز مستقیم کارت‌به‌کارت به حساب ناشر یا درگاه آنلاین</span>
               </div>
 

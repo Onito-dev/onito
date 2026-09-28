@@ -103,7 +103,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <label className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+        <label className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
           <Camera className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
           <span>{label}</span>
         </label>
@@ -123,7 +123,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
       {!receiptImage ? (
         <div
           onClick={handleTriggerInput}
-          className="cursor-pointer border-2 border-dashed border-white/20 hover:border-violet-500/60 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] rounded-2xl p-4 sm:p-5 text-center transition-all group flex flex-col items-center justify-center gap-2.5 min-h-[110px]"
+          className="cursor-pointer border-2 border-dashed border-[var(--cs-border-medium)] hover:border-violet-500/60 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] rounded-2xl p-4 sm:p-5 text-center transition-all group flex flex-col items-center justify-center gap-2.5 min-h-[110px]"
         >
           <div className="w-11 h-11 rounded-2xl bg-violet-500/10 group-hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center transition-colors">
             {isProcessing ? (
@@ -134,10 +134,10 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
           </div>
 
           <div>
-            <span className="text-xs font-bold text-white group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors block">
+            <span className="text-xs font-bold text-[var(--cs-text)] group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors block">
               {isProcessing ? 'در حال بارگذاری و بهینه‌سازی تصویر...' : 'لمس کنید تا عکس فیش را از گالری یا دوربین انتخاب کنید'}
             </span>
-            <p className="text-[11px] text-gray-400 mt-0.5">
+            <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5">
               {helperText}
             </p>
           </div>
@@ -165,11 +165,11 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
             </div>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span className="truncate">تصویر رسید واریز بارگذاری شد</span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-0.5">
+              <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5">
                 فایل آماده ارسال و بررسی توسط کارشناس ناشر است.
               </p>
             </div>
@@ -179,14 +179,14 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
             <button
               type="button"
               onClick={handleTriggerInput}
-              className="px-2.5 py-1.5 bg-white/5 hover:bg-white/10 text-gray-200 text-[11px] font-bold rounded-xl border border-white/10 transition-colors"
+              className="px-2.5 py-1.5 bg-violet-500/10 hover:bg-violet-500/15 text-[var(--cs-text-secondary)] text-[11px] font-bold rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
             >
               تغییر عکس
             </button>
             <button
               type="button"
               onClick={handleClear}
-              className="p-1.5 text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors"
+              className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors"
               title="حذف تصویر"
             >
               <X className="w-4 h-4" />
@@ -196,7 +196,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
       )}
 
       {errorMessage && (
-        <p className="text-[11px] text-rose-400 font-bold">{errorMessage}</p>
+        <p className="text-[11px] text-rose-600 dark:text-rose-400 font-bold">{errorMessage}</p>
       )}
 
       {/* Fullscreen Preview Modal */}
@@ -205,20 +205,20 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
           onClick={() => setPreviewOpen(false)}
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-white/20 rounded-3xl p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <span className="text-xs font-bold text-white flex items-center gap-2">
+          <div className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--cs-border-subtle)]">
+              <span className="text-xs font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <FileCheck className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>پیش‌نمایش فیش واریز</span>
               </span>
               <button
                 onClick={() => setPreviewOpen(false)}
-                className="p-1.5 text-gray-400 hover:text-white rounded-xl hover:bg-white/10"
+                className="p-1.5 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] rounded-xl hover:bg-violet-500/15"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto rounded-2xl border border-white/5">
+            <div className="max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--cs-border-subtle)]">
               <img src={receiptImage} alt="فیش کامل" className="w-full h-auto object-contain rounded-xl" />
             </div>
           </div>

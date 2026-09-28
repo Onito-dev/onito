@@ -180,11 +180,11 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
       {/* Dashboard Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/20 mb-2">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/20 mb-2">
             <ShieldCheck className="w-4 h-4" />
             <span>پنل مدیریت مرکزی Onito و تایید مالی ناشران</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white">میز کار ادمین و تایید واریزهای بانکی</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">میز کار ادمین و تایید واریزهای بانکی</h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
             بررسی و تایید فیش‌های کارت‌به‌کارت سفارش‌ها و اقساط سررسید شده (موجودی کیف پول فقط با شارژ مدیر مالی تغییر می‌کند).
           </p>
@@ -258,7 +258,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
         <>
         {!canVerifyReceipts && (
           <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 flex items-start gap-2">
-            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             <span className="leading-relaxed">
               این نما فقط برای مرور است. تأیید یا رد رسید به مجوز
               <strong className="mx-1 font-mono">payments.verify</strong>

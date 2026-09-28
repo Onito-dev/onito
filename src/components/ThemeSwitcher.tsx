@@ -37,7 +37,7 @@ export const ThemeSwitcher: React.FC = () => {
               </div>
               <div className="flex items-center gap-1">
                 <button onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-                  className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold ${mode === 'dark' ? 'bg-[var(--cs-surface-high)] text-[var(--cs-text)]' : 'bg-amber-400/20 text-amber-400'}`}
+                  className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-bold ${mode === 'dark' ? 'bg-[var(--cs-surface-high)] text-[var(--cs-text)]' : 'bg-amber-400/20 text-amber-600 dark:text-amber-400'}`}
                   title={mode === 'dark' ? 'حالت تاریک' : 'حالت روشن'}>
                   {mode === 'dark' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
                 </button>

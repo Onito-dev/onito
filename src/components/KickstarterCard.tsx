@@ -70,7 +70,7 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
 
         {/* Progress Bar */}
         <div className="space-y-1">
-          <div className="w-full bg-purple-950/10 dark:bg-white/10 rounded-full h-1.5 overflow-hidden">
+          <div className="w-full bg-purple-500/10 dark:bg-white/10 rounded-full h-1.5 overflow-hidden">
             <div
               className="bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-500 h-full rounded-full"
               style={{ width: `${Math.min(progress, 100)}%` }}

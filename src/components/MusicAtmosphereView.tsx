@@ -295,14 +295,14 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--cs-border-subtle)] pb-6">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-purple-400 bg-purple-500/10 px-3 py-1 rounded-xl border border-purple-500/20 mb-2">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-3 py-1 rounded-xl border border-purple-500/20 mb-2">
             <Music className="w-4 h-4" />
             <span>پلیر صوتی و فضاسازی تماتیک بردگیم</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white">موزیک و اتمسفر صوتی شب بازی</h1>
-          <p className="text-xs sm:text-sm text-gray-400 mt-1">
+          <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">موزیک و اتمسفر صوتی شب بازی</h1>
+          <p className="text-xs sm:text-sm text-[var(--cs-text-muted)] mt-1">
             با پخش موسیقی‌های اختصاصی، امبینت‌های محیطی و افکت‌های صوتی، تجربه دورهمی بردگیم خود را سینمایی و هیجان‌انگیزتر کنید.
           </p>
         </div>
@@ -310,7 +310,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
         {onBackToHome && (
           <button
             onClick={onBackToHome}
-            className="self-start sm:self-auto px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 transition-colors"
+            className="self-start sm:self-auto px-4 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/15 border border-[var(--cs-border-subtle)] text-xs font-bold text-[var(--cs-text-secondary)] transition-colors"
           >
             ← بازگشت به صفحه اصلی
           </button>
@@ -331,7 +331,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center min-w-0">
           {/* Cover Art with Spinning Vinyl effect when playing */}
           <div className="lg:col-span-4 flex items-center justify-center">
-            <div className="relative w-48 h-48 sm:w-56 sm:h-56 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/20 group">
+            <div className="relative w-48 h-48 sm:w-56 sm:h-56 rounded-3xl overflow-hidden shadow-2xl border-2 border-[var(--cs-border-medium)] group">
               <img
                 src={currentTrack.coverImage}
                 alt={currentTrack.titleFa}
@@ -359,20 +359,20 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
           {/* Player Controls & Info */}
           <div className="min-w-0 lg:col-span-8 space-y-5">
             <div>
-              <span className="text-[11px] font-bold text-purple-400 uppercase tracking-wider bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
+              <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider bg-purple-500/10 px-2.5 py-1 rounded-lg border border-purple-500/20">
                 {currentTrack.genre}
               </span>
-              <h2 className="text-xl sm:text-2xl font-black text-white mt-2">
+              <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)] mt-2">
                 {currentTrack.titleFa}
               </h2>
-              <p className="text-xs sm:text-sm text-gray-300 mt-1 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[var(--cs-text-secondary)] mt-1 leading-relaxed">
                 {currentTrack.descriptionFa}
               </p>
             </div>
 
             {/* Best for Board Games Chips */}
             <div className="space-y-1.5">
-              <span className="text-[11px] text-gray-400 font-bold block">مناسب برای بردگیم‌های:</span>
+              <span className="text-[11px] text-[var(--cs-text-muted)] font-bold block">مناسب برای بردگیم‌های:</span>
               <div className="flex flex-wrap items-center gap-2">
                 {currentTrack.bestForGames.map(game => (
                   <span key={game} className="text-xs font-bold bg-[var(--cs-surface-raised)] text-violet-600 dark:text-violet-300 border border-violet-500/20 px-3 py-1 rounded-xl">
@@ -437,13 +437,13 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
       </div>
 
       {/* Board Game Soundboard SFX */}
-      <div className="bg-[var(--cs-surface)] border border-white/10 rounded-3xl p-6 space-y-4 shadow-xl">
+      <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 space-y-4 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-green-400" />
-            <h3 className="text-base font-bold text-white">ساندبورد افکت‌های صوتی زنده (Game Master Soundboard)</h3>
+            <Sparkles className="w-4 h-4 text-green-600 dark:text-green-400" />
+            <h3 className="text-base font-bold text-[var(--cs-text)]">ساندبورد افکت‌های صوتی زنده (Game Master Soundboard)</h3>
           </div>
-          <span className="text-xs text-gray-400">کلیک کنید تا افکت در لحظه پخش شود</span>
+          <span className="text-xs text-[var(--cs-text-muted)]">کلیک کنید تا افکت در لحظه پخش شود</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -452,7 +452,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'dice'
                 ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white border-violet-400 scale-95'
-                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-violet-600 dark:hover:text-violet-400 border-white/5 hover:border-violet-500/30'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 border-[var(--cs-border-subtle)] hover:border-violet-500/30'
             }`}
           >
             <Dices className="w-4 h-4" />
@@ -464,7 +464,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'coins'
                 ? 'bg-green-500 text-black border-green-400 scale-95'
-                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-green-400 border-white/5 hover:border-green-500/30'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:text-green-600 dark:hover:text-green-400 border-[var(--cs-border-subtle)] hover:border-green-500/30'
             }`}
           >
             <Coins className="w-4 h-4" />
@@ -476,7 +476,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'sword'
                 ? 'bg-rose-500 text-[color:var(--cs-white)] border-rose-400 scale-95'
-                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-rose-400 border-white/5 hover:border-rose-500/30'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 border-[var(--cs-border-subtle)] hover:border-rose-500/30'
             }`}
           >
             <Swords className="w-4 h-4" />
@@ -488,7 +488,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
             className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all ${
               sfxPlaying === 'bell'
                 ? 'bg-emerald-500 text-black border-emerald-400 scale-95'
-                : 'bg-[var(--cs-surface-raised)] text-gray-200 hover:text-emerald-400 border-white/5 hover:border-emerald-500/30'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:text-emerald-600 dark:hover:text-emerald-400 border-[var(--cs-border-subtle)] hover:border-emerald-500/30'
             }`}
           >
             <Bell className="w-4 h-4" />
@@ -499,7 +499,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
 
       {/* Playlist Grid */}
       <div className="space-y-4">
-        <h3 className="text-lg font-black text-white flex items-center gap-2">
+        <h3 className="text-lg font-black text-[var(--cs-text)] flex items-center gap-2">
           <Disc className="w-5 h-5 text-violet-600 dark:text-violet-400 animate-spin" style={{ animationDuration: '8s' }} />
           <span>تمام فضاسازی‌ها و تم‌های صوتی شب بازی</span>
         </h3>
@@ -514,7 +514,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                 className={`rounded-3xl border p-5 cursor-pointer transition-all group space-y-4 ${
                   isSelected
                     ? 'bg-[var(--cs-surface-raised)] border-purple-500 shadow-xl shadow-purple-950/20'
-                    : 'bg-[var(--cs-surface)] border-white/5 hover:border-white/20'
+                    : 'bg-[var(--cs-surface)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)]'
                 }`}
               >
                 <div className="flex items-center gap-4">
@@ -528,24 +528,24 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                   </div>
 
                   <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-purple-400 block truncate">
+                    <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 block truncate">
                       {track.genre}
                     </span>
-                    <h4 className="text-sm font-bold text-white group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors truncate mt-0.5">
+                    <h4 className="text-sm font-bold text-[var(--cs-text)] group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors truncate mt-0.5">
                       {track.titleFa}
                     </h4>
-                    <span className="text-[11px] text-gray-400 mt-1 block">
+                    <span className="text-[11px] text-[var(--cs-text-muted)] mt-1 block">
                       {track.bpm} ضرب در دقیقه
                     </span>
                   </div>
                 </div>
 
-                <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                <p className="text-xs text-[var(--cs-text-secondary)] line-clamp-2 leading-relaxed">
                   {track.descriptionFa}
                 </p>
 
-                <div className="flex items-center justify-between pt-3 border-t border-white/5">
-                  <span className="text-[11px] text-gray-400 font-mono">
+                <div className="flex items-center justify-between pt-3 border-t border-[var(--cs-border-subtle)]">
+                  <span className="text-[11px] text-[var(--cs-text-muted)] font-mono">
                     {track.bestForGames.slice(0, 2).join('، ')}...
                   </span>
 
@@ -558,7 +558,7 @@ export const MusicAtmosphereView: React.FC<{ onBackToHome?: () => void }> = ({ o
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
                       isSelected && isPlaying
                         ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white'
-                        : 'bg-white/5 text-gray-300 hover:text-white hover:bg-white/10'
+                        : 'bg-violet-500/10 text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] hover:bg-violet-500/15'
                     }`}
                   >
                     {isSelected && isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}

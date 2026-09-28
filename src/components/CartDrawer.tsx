@@ -168,7 +168,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-3">
-                <div className="w-16 h-16 rounded-full bg-[var(--cs-surface-raised)] flex items-center justify-center text-gray-400">
+                <div className="w-16 h-16 rounded-full bg-[var(--cs-surface-raised)] flex items-center justify-center text-[var(--cs-text-muted)]">
                   <ShoppingBag className="w-8 h-8" />
                 </div>
                 <h3 className="font-bold text-[var(--cs-text)] text-sm">سبد خرید شما خالی است</h3>
@@ -200,7 +200,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                           </h4>
                           <button
                             onClick={() => onRemoveItem(item.id)}
-                            className="text-gray-400 hover:text-rose-500 min-w-11 min-h-11 flex items-center justify-center transition-colors"
+                            className="text-[var(--cs-text-muted)] hover:text-rose-500 min-w-11 min-h-11 flex items-center justify-center transition-colors"
                             title="حذف"
                             aria-label={`حذف ${item.gameTitleFa} از سبد`}
                           >
@@ -303,7 +303,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder="کد تخفیف (مثلا KICKSTARTER_VIP)"
-                  className="flex-1 min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-[var(--cs-text)] placeholder:text-gray-400 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                  className="flex-1 min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 />
                 <button
                   type="submit"

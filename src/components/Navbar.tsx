@@ -190,7 +190,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label="تغییر تم"
             >
               {mode === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400 group-hover:rotate-45 transition-transform duration-300" />
+                <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 group-hover:rotate-45 transition-transform duration-300" />
               ) : (
                 <Moon className="w-4 h-4 text-purple-600 group-hover:-rotate-12 transition-transform duration-300" />
               )}

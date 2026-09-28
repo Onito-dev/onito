@@ -160,13 +160,13 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       case 'verified_paid':
       case 'paid':
         return (
-          <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <CheckCircle2 className="w-3.5 h-3.5" /> فیش تایید شده / پرداخت کامل
           </span>
         );
       case 'receipt_uploaded':
         return (
-          <span className="inline-flex items-center gap-1 bg-green-500/10 text-green-400 border border-green-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <Clock className="w-3.5 h-3.5" /> رسید در حال بررسی ناشر
           </span>
         );
@@ -178,19 +178,19 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         );
       case 'rejected':
         return (
-          <span className="inline-flex items-center gap-1 bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <AlertCircle className="w-3.5 h-3.5" /> فیش رد شده (نیاز به بارگذاری مجدد)
           </span>
         );
       case 'refunded':
         return (
-          <span className="inline-flex items-center gap-1 bg-orange-500/10 text-orange-400 border border-orange-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <AlertCircle className="w-3.5 h-3.5" /> استرداد شده
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 bg-[var(--cs-surface-raised)] text-gray-400 border border-white/10 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+          <span className="inline-flex items-center gap-1 bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] border border-[var(--cs-border-subtle)] text-[11px] font-bold px-2.5 py-1 rounded-lg">
             در انتظار تسویه یا فیش
           </span>
         );
@@ -200,19 +200,19 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   const getOrderStatusBadge = (status: Order['orderStatus']) => {
     switch (status) {
       case 'in_review':
-        return <span className="text-green-400 text-xs font-semibold">بررسی مالی و تایید اولیه</span>;
+        return <span className="text-green-600 dark:text-green-400 text-xs font-semibold">بررسی مالی و تایید اولیه</span>;
       case 'processing':
         return <span className="text-purple-700 dark:text-purple-400 text-xs font-semibold">آماده‌سازی در انبار</span>;
       case 'production':
-        return <span className="text-purple-400 text-xs font-semibold">در خط چاپ و تولید ناشر</span>;
+        return <span className="text-purple-600 dark:text-purple-400 text-xs font-semibold">در خط چاپ و تولید ناشر</span>;
       case 'shipped':
-        return <span className="text-emerald-400 text-xs font-semibold">ارسال با پست پیشتاز</span>;
+        return <span className="text-emerald-600 dark:text-emerald-400 text-xs font-semibold">ارسال با پست پیشتاز</span>;
       case 'delivered':
-        return <span className="text-emerald-300 text-xs font-semibold">تحویل داده شده</span>;
+        return <span className="text-emerald-600 dark:text-emerald-400 text-xs font-semibold">تحویل داده شده</span>;
       case 'refunded':
-        return <span className="text-orange-400 text-xs font-semibold">استرداد شده</span>;
+        return <span className="text-orange-600 dark:text-orange-400 text-xs font-semibold">استرداد شده</span>;
       default:
-        return <span className="text-gray-400 text-xs font-semibold">لغو شده</span>;
+        return <span className="text-[var(--cs-text-muted)] text-xs font-semibold">لغو شده</span>;
     }
   };
 
@@ -240,10 +240,10 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
               <ClipboardList className="w-3.5 h-3.5" />
               <span>پنل اختصاصی کاربر و پیگیری اقساط</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-white">
+            <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">
               {currentUser?.displayName ? `سلام، ${currentUser.displayName}` : 'پنل سفارشات و اقساط شما'}
             </h1>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-[var(--cs-text-muted)] mt-1">
               مدیریت و پرداخت اقساط ماهانه، پیگیری خط تولید پیش‌خریدها و فیش‌های بانکی
             </p>
           </div>
@@ -262,14 +262,14 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         </div>
 
         {/* Tab Selection */}
-        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-white/5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-[var(--cs-border-subtle)] overflow-x-auto pb-1">
           <button
             id="tab-user-installments"
             onClick={() => setActiveSubTab('installments')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'installments'
                 ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
-                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:bg-violet-500/10 border border-[var(--cs-border-subtle)]'
             }`}
           >
             <Calendar className="w-4 h-4" />
@@ -287,12 +287,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'all_orders'
                 ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
-                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:bg-violet-500/10 border border-[var(--cs-border-subtle)]'
             }`}
           >
             <Package className="w-4 h-4" />
             <span>همه خریدها و پیش‌خریدها</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'all_orders' ? 'bg-white/20 text-white' : 'bg-white/10 text-gray-400'}`}>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeSubTab === 'all_orders' ? 'bg-white/20 text-white' : 'bg-violet-500/15 text-[var(--cs-text-muted)]'}`}>
               {formatNumberFa(orders.length)}
             </span>
           </button>
@@ -303,7 +303,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'profile'
                 ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-md font-black'
-                : 'bg-[var(--cs-surface-raised)] text-gray-300 hover:bg-white/5 border border-white/5'
+                : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] hover:bg-violet-500/10 border border-[var(--cs-border-subtle)]'
             }`}
           >
             <UserIcon className="w-4 h-4" />
@@ -318,44 +318,44 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           {/* Summary Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-[var(--cs-surface-deep)] border border-white/10 p-4 rounded-2xl">
-              <span className="text-[11px] text-gray-400 block mb-1">مجموع کل تعهد اقساطی</span>
-              <div className="text-lg font-black text-white">{formatToman(totalInstallmentsAmount)}</div>
+            <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] p-4 rounded-2xl">
+              <span className="text-[11px] text-[var(--cs-text-muted)] block mb-1">مجموع کل تعهد اقساطی</span>
+              <div className="text-lg font-black text-[var(--cs-text)]">{formatToman(totalInstallmentsAmount)}</div>
               <div className="w-full bg-[var(--cs-surface-raised)] h-1.5 rounded-full mt-2 overflow-hidden">
                 <div className="bg-violet-600 h-full rounded-full transition-all" style={{ width: `${paidPercent}%` }} />
               </div>
-              <span className="text-[10px] text-gray-500 mt-1 block">{formatNumberFa(paidPercent)}٪ پرداخت شده</span>
+              <span className="text-[10px] text-[var(--cs-text-muted)] mt-1 block">{formatNumberFa(paidPercent)}٪ پرداخت شده</span>
             </div>
 
             <div className="bg-[var(--cs-surface-deep)] border border-emerald-500/20 p-4 rounded-2xl bg-emerald-500/[0.02]">
-              <span className="text-[11px] text-emerald-400 block mb-1">مبلغ تسویه شده تاکنون</span>
-              <div className="text-lg font-black text-emerald-400">{formatToman(totalPaidAmount)}</div>
-              <span className="text-[10px] text-gray-400 mt-1 block">تایید شده توسط بخش مالی</span>
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block mb-1">مبلغ تسویه شده تاکنون</span>
+              <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">{formatToman(totalPaidAmount)}</div>
+              <span className="text-[10px] text-[var(--cs-text-muted)] mt-1 block">تایید شده توسط بخش مالی</span>
             </div>
 
             <div className="bg-[var(--cs-surface-deep)] border border-violet-500/20 p-4 rounded-2xl bg-violet-500/[0.02]">
               <span className="text-[11px] text-violet-600 dark:text-violet-400 block mb-1">مانده اقساط در نوبت</span>
               <div className="text-lg font-black text-violet-600 dark:text-violet-400">{formatToman(remainingInstallmentAmount)}</div>
-              <span className="text-[10px] text-gray-400 mt-1 block">{formatNumberFa(totalPendingCount)} قسط باقیمانده</span>
+              <span className="text-[10px] text-[var(--cs-text-muted)] mt-1 block">{formatNumberFa(totalPendingCount)} قسط باقیمانده</span>
             </div>
           </div>
 
           {/* Next Due Alert Banner */}
           {nextDueInstallment && (
-            <div className="bg-gradient-to-r from-purple-950/40 via-[var(--cs-surface-raised)] to-[var(--cs-surface-deep)] border border-violet-500/30 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-gradient-to-r from-purple-500/10 dark:from-purple-950/40 via-[var(--cs-surface-raised)] to-[var(--cs-surface-deep)] border border-violet-500/30 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
                   <span className="text-xs font-bold text-violet-600 dark:text-violet-400">نزدیک‌ترین قسط سررسید شده:</span>
-                  <span className="text-xs font-bold text-white font-mono">سفارش {nextDueInstallment.order.orderNumber}</span>
+                  <span className="text-xs font-bold text-[var(--cs-text)] font-mono">سفارش {nextDueInstallment.order.orderNumber}</span>
                 </div>
-                <h3 className="text-sm font-bold text-gray-100">
+                <h3 className="text-sm font-bold text-[var(--cs-text)]">
                   {nextDueInstallment.item.title} ({nextDueInstallment.order.items[0]?.gameTitleFa})
                 </h3>
-                <div className="text-xs text-gray-400 flex items-center gap-3">
+                <div className="text-xs text-[var(--cs-text-muted)] flex items-center gap-3">
                   <span>موعد سررسید: <strong className="text-violet-600 dark:text-violet-300">{nextDueInstallment.item.dueDateFa}</strong></span>
                   <span>•</span>
-                  <span>مبلغ قسط: <strong className="text-white font-bold">{formatToman(nextDueInstallment.item.amountToman)}</strong></span>
+                  <span>مبلغ قسط: <strong className="text-[var(--cs-text)] font-bold">{formatToman(nextDueInstallment.item.amountToman)}</strong></span>
                 </div>
               </div>
 
@@ -379,33 +379,33 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           {/* Active Installment Orders List */}
           {installmentOrders.length === 0 ? (
-            <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-8 text-center space-y-2">
-              <Calendar className="w-10 h-10 text-gray-600 mx-auto" />
-              <h4 className="text-sm font-bold text-white">شما در حال حاضر سفارش اقساطی فعالی ندارید</h4>
-              <p className="text-xs text-gray-400">می‌توانید بازی‌های مورد نظر خود را به صورت ۲، ۳ یا ۴ قسطه از فروشگاه یا پیش‌خریدهای کیک‌استارتر تهیه کنید.</p>
+            <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-8 text-center space-y-2">
+              <Calendar className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto" />
+              <h4 className="text-sm font-bold text-[var(--cs-text)]">شما در حال حاضر سفارش اقساطی فعالی ندارید</h4>
+              <p className="text-xs text-[var(--cs-text-muted)]">می‌توانید بازی‌های مورد نظر خود را به صورت ۲، ۳ یا ۴ قسطه از فروشگاه یا پیش‌خریدهای کیک‌استارتر تهیه کنید.</p>
             </div>
           ) : (
             <div className="space-y-4">
-              <h3 className="text-xs font-bold text-gray-400">جزئیات اقساط تفکیک‌شده به ازای هر سفارش:</h3>
+              <h3 className="text-xs font-bold text-[var(--cs-text-muted)]">جزئیات اقساط تفکیک‌شده به ازای هر سفارش:</h3>
 
               {installmentOrders.map(order => (
-                <div key={order.id} className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl overflow-hidden shadow-lg">
+                <div key={order.id} className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl overflow-hidden shadow-lg">
                   {/* Order Header */}
-                  <div className="p-4 bg-[var(--cs-surface-raised)] border-b border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="p-4 bg-[var(--cs-surface-raised)] border-b border-[var(--cs-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
                       <img
                         src={order.items[0]?.coverImage}
                         alt={order.items[0]?.gameTitleFa}
-                        className="w-10 h-10 rounded-xl object-cover border border-white/10"
+                        className="w-10 h-10 rounded-xl object-cover border border-[var(--cs-border-subtle)]"
                       />
                       <div>
-                        <h4 className="text-xs font-bold text-white">{order.items[0]?.gameTitleFa}</h4>
-                        <span className="text-[11px] text-gray-400">کد سفارش: {order.orderNumber} • ناشر: {order.items[0]?.vendorName}</span>
+                        <h4 className="text-xs font-bold text-[var(--cs-text)]">{order.items[0]?.gameTitleFa}</h4>
+                        <span className="text-[11px] text-[var(--cs-text-muted)]">کد سفارش: {order.orderNumber} • ناشر: {order.items[0]?.vendorName}</span>
                       </div>
                     </div>
 
                     <div className="text-left sm:text-right">
-                      <span className="text-[10px] text-gray-400 block">کل مبلغ اقساطی (با سود و کارمزد):</span>
+                      <span className="text-[10px] text-[var(--cs-text-muted)] block">کل مبلغ اقساطی (با سود و کارمزد):</span>
                       <strong className="text-sm text-violet-600 dark:text-violet-400 font-bold">{formatToman(scheduleTotal(order) || order.finalPayableToman)}</strong>
                     </div>
                   </div>
@@ -421,36 +421,36 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           key={`${inst.cartItemId || 'legacy'}-${inst.installmentNumber}`}
                           className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
                             isPaid
-                              ? 'bg-emerald-950/15 border-emerald-500/20 text-gray-200'
-                              : 'bg-[var(--cs-surface-raised)] border-white/5 text-gray-200 hover:border-white/10'
+                              ? 'bg-emerald-500/10 dark:bg-emerald-950/15 border-emerald-500/20 text-[var(--cs-text-secondary)]'
+                              : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-[var(--cs-border-subtle)]'
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                              isPaid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-gray-300'
+                              isPaid ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-violet-500/15 text-[var(--cs-text-secondary)]'
                             }`}>
                               {formatNumberFa(inst.installmentNumber)}
                             </span>
                             <div>
-                              <strong className="text-xs text-white block">{inst.title}</strong>
-                              <span className="text-[11px] text-gray-400">
+                              <strong className="text-xs text-[var(--cs-text)] block">{inst.title}</strong>
+                              <span className="text-[11px] text-[var(--cs-text-muted)]">
                                 {isPaid ? `پرداخت شده در: ${inst.paidDate || 'ثبت شده'}` : `موعد سررسید: ${inst.dueDateFa}`}
                               </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
+                          <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--cs-border-subtle)]">
                             <span className="text-xs font-bold text-violet-600 dark:text-violet-400 font-mono">{formatToman(inst.amountToman)}</span>
 
                             {isPaid ? (
-                              <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                              <span className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
                                 <Check className="w-3 h-3" /> تسویه شد
                               </span>
                             ) : isUnderReview ? (
                               /* A receipt is already waiting for review — the server
                                  refuses a second one, so offering the button only
                                  produced a failed upload. */
-                              <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                              <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
                                 <Clock className="w-3 h-3" /> در حال بررسی رسید
                               </span>
                             ) : (
@@ -480,37 +480,37 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           {/* Order Filter Bar */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-            <span className="text-gray-500 text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
+            <span className="text-[var(--cs-text-muted)] text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
             <button
               onClick={() => setOrderFilter('all')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               همه ({formatNumberFa(orders.length)})
             </button>
             <button
               onClick={() => setOrderFilter('kickstarter')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               پیش‌خریدهای کیک‌استارتر
             </button>
             <button
               onClick={() => setOrderFilter('cash')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               خریدهای نقدی
             </button>
             <button
               onClick={() => setOrderFilter('pending_receipt')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-gray-400 hover:text-[color:var(--cs-white)]'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               در انتظار فیش
             </button>
           </div>
 
           {filteredOrders.length === 0 ? (
-            <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-8 text-center space-y-2">
-              <Package className="w-10 h-10 text-gray-600 mx-auto" />
-              <h4 className="text-sm font-bold text-white">سفارشی با این فیلتر یافت نشد</h4>
+            <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-8 text-center space-y-2">
+              <Package className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto" />
+              <h4 className="text-sm font-bold text-[var(--cs-text)]">سفارشی با این فیلتر یافت نشد</h4>
             </div>
           ) : (
             <div className="space-y-4">
@@ -521,21 +521,21 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                   <div
                     key={order.id}
                     id={`order-accordion-${order.id}`}
-                    className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl overflow-hidden shadow-lg transition-all"
+                    className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl overflow-hidden shadow-lg transition-all"
                   >
                     {/* Header bar */}
                     <div
                       onClick={() => toggleExpand(order.id)}
-                      className="p-4 sm:p-5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5"
+                      className="p-4 sm:p-5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)]"
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <strong className="text-xs sm:text-sm font-bold text-white font-mono">
+                          <strong className="text-xs sm:text-sm font-bold text-[var(--cs-text)] font-mono">
                             سفارش {order.orderNumber}
                           </strong>
                           {getPaymentStatusBadge(order.paymentStatus)}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--cs-text-muted)]">
                           <span>{order.createdAtFa}</span>
                           <span>•</span>
                           <span>وضعیت: {getOrderStatusBadge(order.orderStatus)}</span>
@@ -549,13 +549,13 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
                       <div className="flex items-center justify-between sm:justify-end gap-4">
                         <div className="text-right sm:text-left">
-                          <span className="text-[10px] text-gray-400 block">مبلغ کل فاکتور:</span>
+                          <span className="text-[10px] text-[var(--cs-text-muted)] block">مبلغ کل فاکتور:</span>
                           <span className="text-sm sm:text-base font-black text-violet-600 dark:text-violet-400 font-mono">
                             {formatToman(order.finalPayableToman)}
                           </span>
                         </div>
 
-                        <button className="p-1.5 rounded-lg bg-white/5 text-gray-300">
+                        <button className="p-1.5 rounded-lg bg-violet-500/10 text-[var(--cs-text-secondary)]">
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
                       </div>
@@ -567,16 +567,16 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
                         {/* Order Items */}
                         <div className="space-y-2">
-                          <span className="text-[11px] font-bold text-gray-400 block">اقلام خریداری شده:</span>
+                          <span className="text-[11px] font-bold text-[var(--cs-text-muted)] block">اقلام خریداری شده:</span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {order.items.map(item => (
-                              <div key={item.id} className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5 flex items-center gap-3">
-                                <img src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0" />
+                              <div key={item.id} className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center gap-3">
+                                <img src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-[var(--cs-border-subtle)] shrink-0" />
                                 <div className="overflow-hidden text-xs">
-                                  <h5 className="font-bold text-white truncate">{item.gameTitleFa}</h5>
+                                  <h5 className="font-bold text-[var(--cs-text)] truncate">{item.gameTitleFa}</h5>
                                   {item.tierTitle && <span className="text-[10px] text-violet-600 dark:text-violet-400 block">⭐ {item.tierTitle}</span>}
-                                  <span className="text-[10px] text-gray-500 block">ناشر: {item.vendorName}</span>
-                                  <span className="text-gray-300 font-bold text-[11px] block mt-0.5">
+                                  <span className="text-[10px] text-[var(--cs-text-muted)] block">ناشر: {item.vendorName}</span>
+                                  <span className="text-[var(--cs-text-secondary)] font-bold text-[11px] block mt-0.5">
                                     {formatNumberFa(item.quantity)} عدد × {formatToman(item.unitPriceToman)}
                                   </span>
                                 </div>
@@ -587,11 +587,11 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
                         {/* Production / Shipping Timeline for Kickstarter */}
                         {order.items.some(i => i.isKickstarter) && (
-                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-2">
+                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-[var(--cs-border-subtle)] space-y-2">
                             <span className="text-xs font-bold text-violet-600 dark:text-violet-400 flex items-center gap-1">
                               <Truck className="w-3.5 h-3.5" /> وضعیت خط تولید و تحویل پیش‌خرید
                             </span>
-                            <p className="text-[11px] text-gray-400">
+                            <p className="text-[11px] text-[var(--cs-text-muted)]">
                               این پروژه در مرحله تولید اختصاصی توسط ناشر قرار دارد و به‌روزرسانی‌های پیشرفت برای شما ایمیل/پیامک خواهد شد.
                             </p>
                           </div>
@@ -599,9 +599,9 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
                         {/* Card to card receipt view / action */}
                         {order.paymentMethod === 'card_to_card' && order.cardToCardDetails && (
-                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 space-y-3">
+                          <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-[var(--cs-border-subtle)] space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                                 <Receipt className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                                 <span>رسید کارت‌به‌کارت مستقیم به حساب ناشر ({order.cardToCardDetails.vendorName})</span>
                               </span>
@@ -615,7 +615,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                               )}
                             </div>
 
-                            <div className="flex items-center gap-3 bg-[var(--cs-surface-deep)] p-2.5 rounded-xl border border-white/5">
+                            <div className="flex items-center gap-3 bg-[var(--cs-surface-deep)] p-2.5 rounded-xl border border-[var(--cs-border-subtle)]">
                               {order.cardToCardDetails.receiptImageUrl ? (
                                 <img
                                   src={order.cardToCardDetails.receiptImageUrl}
@@ -624,42 +624,42 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                 />
                               ) : (
                                 <div className="w-14 h-14 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
-                                  <Receipt className="w-5 h-5 text-rose-400" />
+                                  <Receipt className="w-5 h-5 text-rose-600 dark:text-rose-400" />
                                 </div>
                               )}
                               <div className="text-[11px]">
-                                <strong className={order.cardToCardDetails.receiptImageUrl ? 'text-emerald-400' : 'text-rose-400'}>
+                                <strong className={order.cardToCardDetails.receiptImageUrl ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                                   {order.cardToCardDetails.receiptImageUrl ? 'تصویر رسید ثبت شده' : 'تصویر رسید ثبت نشده'}
                                 </strong>
-                                <span className="text-gray-500 block mt-0.5">رسید برای بررسی مالی ملاک پرداخت است.</span>
+                                <span className="text-[var(--cs-text-muted)] block mt-0.5">رسید برای بررسی مالی ملاک پرداخت است.</span>
                               </div>
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
-                                <span className="text-[10px] text-gray-400 block">کد پیگیری تکمیلی:</span>
-                                <strong className="text-white font-mono text-[11px]">{order.cardToCardDetails.trackingNumber || '---'}</strong>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
+                                <span className="text-[10px] text-[var(--cs-text-muted)] block">کد پیگیری تکمیلی:</span>
+                                <strong className="text-[var(--cs-text)] font-mono text-[11px]">{order.cardToCardDetails.trackingNumber || '---'}</strong>
                               </div>
-                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
-                                <span className="text-[10px] text-gray-400 block">۴ رقم آخر کارت:</span>
-                                <strong className="text-white font-mono text-[11px]">{order.cardToCardDetails.senderCardLast4 || '---'}</strong>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
+                                <span className="text-[10px] text-[var(--cs-text-muted)] block">۴ رقم آخر کارت:</span>
+                                <strong className="text-[var(--cs-text)] font-mono text-[11px]">{order.cardToCardDetails.senderCardLast4 || '---'}</strong>
                               </div>
-                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
-                                <span className="text-[10px] text-gray-400 block">کارت مقصد:</span>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
+                                <span className="text-[10px] text-[var(--cs-text-muted)] block">کارت مقصد:</span>
                                 <strong className="text-violet-600 dark:text-violet-400 font-mono text-[11px] block">{order.cardToCardDetails.cardNumber}</strong>
                               </div>
-                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-white/5">
-                                <span className="text-[10px] text-gray-400 block">زمان واریز:</span>
-                                <strong className="text-white text-[11px]">{order.cardToCardDetails.depositTime || 'امروز'}</strong>
+                              <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
+                                <span className="text-[10px] text-[var(--cs-text-muted)] block">زمان واریز:</span>
+                                <strong className="text-[var(--cs-text)] text-[11px]">{order.cardToCardDetails.depositTime || 'امروز'}</strong>
                               </div>
                             </div>
                           </div>
                         )}
 
                         {/* Receiver Info */}
-                        <div className="p-3 bg-[var(--cs-surface-raised)] rounded-xl border border-white/5 text-[11px] text-gray-400 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <span>گیرنده: <strong className="text-gray-200">{order.user.name} ({order.user.phone})</strong></span>
-                          <span>آدرس: <strong className="text-gray-200">{order.user.address.fullAddress}</strong></span>
+                        <div className="p-3 bg-[var(--cs-surface-raised)] rounded-xl border border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <span>گیرنده: <strong className="text-[var(--cs-text-secondary)]">{order.user.name} ({order.user.phone})</strong></span>
+                          <span>آدرس: <strong className="text-[var(--cs-text-secondary)]">{order.user.address.fullAddress}</strong></span>
                         </div>
 
                       </div>
@@ -676,31 +676,31 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       {/* SUB-TAB 3: USER PROFILE & ADDRESSES */}
       {activeSubTab === 'profile' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-5 space-y-4">
+            <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
               <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>مشخصات حساب کاربری</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
-                <span className="text-[10px] text-gray-400 block mb-1">نام و نام خانوادگی:</span>
-                <strong className="text-white">{currentUser?.displayName || 'آرمان نژادفلاح'}</strong>
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)]">
+                <span className="text-[10px] text-[var(--cs-text-muted)] block mb-1">نام و نام خانوادگی:</span>
+                <strong className="text-[var(--cs-text)]">{currentUser?.displayName || 'آرمان نژادفلاح'}</strong>
               </div>
-              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
-                <span className="text-[10px] text-gray-400 block mb-1">شماره تلفن همراه (جهت پیامک):</span>
-                <strong className="text-white font-mono">{currentUser?.phone || '۰۹۱۲۳۴۵۶۷۸۹'}</strong>
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)]">
+                <span className="text-[10px] text-[var(--cs-text-muted)] block mb-1">شماره تلفن همراه (جهت پیامک):</span>
+                <strong className="text-[var(--cs-text)] font-mono">{currentUser?.phone || '۰۹۱۲۳۴۵۶۷۸۹'}</strong>
               </div>
-              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-white/5">
-                <span className="text-[10px] text-gray-400 block mb-1">اتصال به حساب کاربری:</span>
-                <strong className="text-emerald-400 font-mono">احراز هویت پیامکی فعال</strong>
+              <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)]">
+                <span className="text-[10px] text-[var(--cs-text-muted)] block mb-1">اتصال به حساب کاربری:</span>
+                <strong className="text-emerald-600 dark:text-emerald-400 font-mono">احراز هویت پیامکی فعال</strong>
               </div>
             </div>
           </div>
 
-          <div className="bg-[var(--cs-surface-deep)] border border-white/10 rounded-2xl p-5 space-y-4">
+          <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>آدرس‌های ذخیره شده جهت ارسال سفارشات</span>
               </h3>
@@ -708,15 +708,15 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
             <div className="space-y-3">
               {(currentUser?.addresses || []).map(addr => (
-                <div key={addr.id} className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-white/5 text-xs space-y-1">
+                <div key={addr.id} className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-[var(--cs-border-subtle)] text-xs space-y-1">
                   <div className="flex items-center justify-between">
-                    <strong className="text-white font-bold">{addr.title}</strong>
+                    <strong className="text-[var(--cs-text)] font-bold">{addr.title}</strong>
                     <span className="text-[10px] bg-violet-500/10 text-violet-600 dark:text-violet-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
                   </div>
-                  <p className="text-gray-300">{addr.fullAddress}</p>
-                  <div className="flex items-center gap-4 text-gray-400 text-[11px] pt-1">
-                    <span>کد پستی: <strong className="text-gray-200 font-mono">{addr.postalCode}</strong></span>
-                    <span>تحویل‌گیرنده: <strong className="text-gray-200">{addr.receiverName}</strong></span>
+                  <p className="text-[var(--cs-text-secondary)]">{addr.fullAddress}</p>
+                  <div className="flex items-center gap-4 text-[var(--cs-text-muted)] text-[11px] pt-1">
+                    <span>کد پستی: <strong className="text-[var(--cs-text-secondary)] font-mono">{addr.postalCode}</strong></span>
+                    <span>تحویل‌گیرنده: <strong className="text-[var(--cs-text-secondary)]">{addr.receiverName}</strong></span>
                   </div>
                 </div>
               ))}
@@ -728,15 +728,15 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       {/* POPUP MODAL: Upload Receipt or Pay Installment */}
       {selectedPayTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-[var(--cs-surface-raised)] border border-white/10 rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/5 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
+              <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>{selectedPayTarget.installmentNumber ? `پرداخت قسط شماره ${formatNumberFa(selectedPayTarget.installmentNumber)}` : 'ثبت فیش واریز بانکی'}</span>
               </h3>
               <button
                 onClick={() => setSelectedPayTarget(null)}
-                className="text-gray-400 hover:text-white text-xs"
+                className="text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] text-xs"
               >
                 ✕
               </button>
@@ -744,12 +744,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
             {selectedPayTarget.amount > 0 && (
               <div className="bg-violet-500/10 border border-violet-500/20 p-3 rounded-xl flex items-center justify-between text-xs">
-                <span className="text-gray-300">مبلغ واریزی:</span>
+                <span className="text-[var(--cs-text-secondary)]">مبلغ واریزی:</span>
                 <strong className="text-violet-600 dark:text-violet-400 font-black text-sm">{formatToman(selectedPayTarget.amount)}</strong>
               </div>
             )}
 
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-[var(--cs-text-muted)]">
               پس از انتقال وجه به کارت ناشر ({selectedPayTarget.vendorName || 'تولیدکننده'})، مشخصات فیش واریزی را وارد فرمایید:
             </p>              <div className="space-y-3 text-xs">
               <ReceiptImageUploader
@@ -762,7 +762,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => setSelectedPayTarget(null)}
-                className="flex-1 bg-[var(--cs-surface-raised)] hover:bg-white/5 text-gray-300 py-2.5 rounded-xl text-xs font-bold transition-colors"
+                className="flex-1 bg-[var(--cs-surface-raised)] hover:bg-violet-500/10 text-[var(--cs-text-secondary)] py-2.5 rounded-xl text-xs font-bold transition-colors"
               >
                 انصراف
               </button>

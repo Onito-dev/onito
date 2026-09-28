@@ -218,7 +218,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
 
       {/* Top Profile Header Card */}
-      <div className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-white/10 rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
+      <div className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-green-500/5 rounded-full blur-3xl pointer-events-none" />
 
@@ -229,13 +229,13 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-white">{user.displayName}</h1>
+                <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">{user.displayName}</h1>
                 <span className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-violet-600 dark:text-violet-400" />
                   <span>کاربر طلایی Onito</span>
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 font-mono">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--cs-text-muted)] font-mono">
                 <span>{user.phone}</span>
                 <span>•</span>
                 <span>شناسه کاربر: #{user.id?.slice(-6)}</span>
@@ -248,41 +248,41 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
           {/* Quick Wallet CTA in Header */}
           <div className="flex flex-wrap items-center gap-3 max-w-full">
-            <div className="bg-[var(--cs-surface-deep)] px-4 py-2.5 rounded-2xl border border-white/5 flex items-center gap-3">
+            <div className="bg-[var(--cs-surface-deep)] px-4 py-2.5 rounded-2xl border border-[var(--cs-border-subtle)] flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
                 <Wallet className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] text-gray-400 block">موجودی قابل استفاده:</span>
-                <strong className="text-base font-black text-emerald-400 font-mono">
+                <span className="text-[10px] text-[var(--cs-text-muted)] block">موجودی قابل استفاده:</span>
+                <strong className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
                   {formatToman(wallet.balanceToman)}
                 </strong>
               </div>
             </div>
             <button
               onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-              className="p-2.5 rounded-2xl bg-[var(--cs-surface-deep)] border border-white/10 text-gray-400 hover:text-white hover:border-purple-500/50 transition-all flex items-center gap-2 text-xs font-bold"
+              className="p-2.5 rounded-2xl bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:border-purple-500/50 transition-all flex items-center gap-2 text-xs font-bold"
               title={mode === 'dark' ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
             >
-              {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
+              {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
               <span className="hidden sm:inline">{mode === 'dark' ? 'حالت روشن' : 'حالت تاریک'}</span>
             </button>
           </div>
         </div>
 
         {/* Dashboard 4 Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-white/5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-[var(--cs-border-subtle)]">
           <div
             onClick={() => setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] text-gray-400">موجودی کیف پول</span>
-              <Wallet className="w-4 h-4 text-emerald-400" />
+              <span className="text-[11px] text-[var(--cs-text-muted)]">موجودی کیف پول</span>
+              <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <div className="text-sm sm:text-base font-black text-white font-mono">
+            <div className="text-sm sm:text-base font-black text-[var(--cs-text)] font-mono">
               {formatToman(wallet.balanceToman)}
             </div>
           </div>
@@ -290,11 +290,11 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('installments')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'installments' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'installments' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] text-gray-400">اقساط در انتظار</span>
+              <span className="text-[11px] text-[var(--cs-text-muted)]">اقساط در انتظار</span>
               <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             </div>
             <div className="text-sm sm:text-base font-black text-violet-600 dark:text-violet-400 font-mono">
@@ -305,14 +305,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('orders')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'orders' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'orders' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] text-gray-400">کل سفارش‌ها</span>
+              <span className="text-[11px] text-[var(--cs-text-muted)]">کل سفارش‌ها</span>
               <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />
             </div>
-            <div className="text-sm sm:text-base font-black text-white font-mono">
+            <div className="text-sm sm:text-base font-black text-[var(--cs-text)] font-mono">
               {formatNumberFa(orders.length)} سفارش
             </div>
           </div>
@@ -320,14 +320,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div
             onClick={() => setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-white/5 hover:border-white/10'
+              activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
           >
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] text-gray-400">پاداش و کش‌بک</span>
-              <Sparkles className="w-4 h-4 text-green-400" />
+              <span className="text-[11px] text-[var(--cs-text-muted)]">پاداش و کش‌بک</span>
+              <Sparkles className="w-4 h-4 text-green-600 dark:text-green-400" />
             </div>
-            <div className="text-sm sm:text-base font-black text-green-400 font-mono">
+            <div className="text-sm sm:text-base font-black text-green-600 dark:text-green-400 font-mono">
               {formatToman(wallet.cashbackEarnedToman)}
             </div>
           </div>
@@ -335,14 +335,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       </div>
 
       {/* Main Navigation Bar for User Panel */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-white/5">
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-[var(--cs-border-subtle)]">
         <button
           id="panel-tab-wallet"
           onClick={() => setActiveSubTab('wallet')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'wallet'
               ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
-              : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
+              : 'bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] border border-[var(--cs-border-subtle)]'
           }`}
         >
           <Wallet className="w-4 h-4" />
@@ -355,7 +355,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 relative ${
             activeSubTab === 'installments'
               ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
-              : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
+              : 'bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] border border-[var(--cs-border-subtle)]'
           }`}
         >
           <CreditCard className="w-4 h-4" />
@@ -375,7 +375,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'orders'
               ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
-              : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
+              : 'bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] border border-[var(--cs-border-subtle)]'
           }`}
         >
           <Package className="w-4 h-4" />
@@ -388,7 +388,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'addresses'
               ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
-              : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
+              : 'bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] border border-[var(--cs-border-subtle)]'
           }`}
         >
           <MapPin className="w-4 h-4" />
@@ -401,7 +401,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'settings'
               ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25'
-              : 'bg-[var(--cs-surface)] text-gray-300 hover:text-white border border-white/5'
+              : 'bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] border border-[var(--cs-border-subtle)]'
           }`}
         >
           <UserIcon className="w-4 h-4" />
@@ -464,54 +464,54 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
 
             {/* Wallet Quick Stats & Benefits */}
-            <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 flex flex-col justify-between space-y-4">
+            <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
                 </h3>                  <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ ترکیب کیف پول با پرداخت اقساطی ممکن نیست.</p>
-                <ul className="text-xs text-gray-300 space-y-2 leading-relaxed">
+                <ul className="text-xs text-[var(--cs-text-secondary)] space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>استفاده از موجودی اعتبار برای تسویه کامل سفارش‌های جدید، در صورت کافی بودن موجودی</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>دریافت ۳٪ تا ۵٪ کش‌بک نقدی آنی به موجودی کیف پول</span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود</span>
                   </li>
                 </ul>
               </div>
 
-              <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-white/5 flex items-center justify-between text-xs">
-                <span className="text-gray-400">مجموع کش‌بک‌های دریافتی:</span>
-                <span className="text-green-400 font-bold font-mono">{formatToman(wallet.cashbackEarnedToman)}</span>
+              <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] flex items-center justify-between text-xs">
+                <span className="text-[var(--cs-text-muted)]">مجموع کش‌بک‌های دریافتی:</span>
+                <span className="text-green-600 dark:text-green-400 font-bold font-mono">{formatToman(wallet.cashbackEarnedToman)}</span>
               </div>
             </div>
 
           </div>
 
           {/* Wallet Transaction History Table */}
-          <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>تاریخچه و گردش تراکنش‌های کیف پول</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
+                <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
               </div>
 
-              <span className="text-[11px] text-gray-500">افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ استفاده از موجودی برای سفارش‌های جدید مجاز است.</span>
+              <span className="text-[11px] text-[var(--cs-text-muted)]">افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ استفاده از موجودی برای سفارش‌های جدید مجاز است.</span>
             </div>
 
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
               <div className="text-center py-10 space-y-3">
-                <Receipt className="w-12 h-12 text-gray-600 mx-auto" />
-                <p className="text-sm text-gray-400">هنوز هیچ تراکنشی در کیف پول شما ثبت نشده است.</p>
+                <Receipt className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
+                <p className="text-sm text-[var(--cs-text-muted)]">هنوز هیچ تراکنشی در کیف پول شما ثبت نشده است.</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -528,18 +528,18 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           ? 'bg-[var(--cs-surface-raised)] border-green-500/30'
                           : isRejected
                           ? 'bg-[var(--cs-surface-raised)] border-rose-500/30'
-                          : 'bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] border-white/5'
+                          : 'bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                           isUnderReview
-                            ? 'bg-green-500/15 text-green-400'
+                            ? 'bg-green-500/15 text-green-600 dark:text-green-400'
                             : isRejected
-                            ? 'bg-rose-500/15 text-rose-400'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                             : isPositive
-                            ? 'bg-emerald-500/15 text-emerald-400'
-                            : 'bg-rose-500/15 text-rose-400'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
                         }`}>
                           {isUnderReview ? (
                             <Clock className="w-5 h-5 animate-pulse" />
@@ -551,19 +551,19 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         </div>
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <strong className="text-xs sm:text-sm text-white font-bold">{tx.titleFa}</strong>
+                            <strong className="text-xs sm:text-sm text-[var(--cs-text)] font-bold">{tx.titleFa}</strong>
 
                             {isUnderReview ? (
-                              <span className="text-[10px] bg-green-500/15 text-green-400 border border-green-500/30 px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
+                              <span className="text-[10px] bg-green-500/15 text-green-600 dark:text-green-400 border border-green-500/30 px-2 py-0.5 rounded-md font-bold flex items-center gap-1">
                                 <Clock className="w-3 h-3" />
                                 <span>در انتظار تایید ادمین</span>
                               </span>
                             ) : isRejected ? (
-                              <span className="text-[10px] bg-rose-500/15 text-rose-400 border border-rose-500/30 px-2 py-0.5 rounded-md font-bold">
+                              <span className="text-[10px] bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 px-2 py-0.5 rounded-md font-bold">
                                 فیش رد شد
                               </span>
                             ) : (
-                              <span className="text-[10px] bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded-md font-bold">
+                              <span className="text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-md font-bold">
                                 تایید شده
                               </span>
                             )}
@@ -578,21 +578,21 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               </button>
                             )}
                           </div>
-                          <p className="text-[11px] text-gray-400 mt-0.5">{tx.descriptionFa}</p>
+                          <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5">{tx.descriptionFa}</p>
                         </div>
                       </div>
 
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-white/5 pt-2 sm:pt-0 gap-1">
+                      <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center border-t sm:border-t-0 border-[var(--cs-border-subtle)] pt-2 sm:pt-0 gap-1">
                         <span className={`text-sm sm:text-base font-black font-mono ${
                           isUnderReview
-                            ? 'text-green-400'
+                            ? 'text-green-600 dark:text-green-400'
                             : isPositive
-                            ? 'text-emerald-400'
-                            : 'text-rose-400'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}>
                           {isPositive ? '+' : '-'}{formatToman(tx.amountToman)}
                         </span>
-                        <div className="flex items-center gap-2 text-[10px] text-gray-500 font-mono">
+                        <div className="flex items-center gap-2 text-[10px] text-[var(--cs-text-muted)] font-mono">
                           <span>{tx.dateFa}</span>
                           <span>•</span>
                           <span>پیگیری: {tx.trackingCode}</span>
@@ -615,21 +615,21 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {activeSubTab === 'installments' && (
         <div className="space-y-8 animate-in fade-in">
 
-          <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مدیریت و پرداخت اقساط پروژه‌ها</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">
+                <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
                   اقساط بر اساس مراحل تولید زمان‌بندی شده‌اند. پس از ارسال فیش، پرداخت تا زمان تایید قفل می‌شود.
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
                 {underReviewInstallments.length > 0 && (
-                  <div className="bg-green-500/10 border border-green-500/20 px-3.5 py-1.5 rounded-2xl text-xs font-bold text-green-400 flex items-center gap-1.5">
+                  <div className="bg-green-500/10 border border-green-500/20 px-3.5 py-1.5 rounded-2xl text-xs font-bold text-green-600 dark:text-green-400 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 animate-pulse" />
                     <span>{underReviewInstallments.length} قسط در انتظار تایید</span>
                   </div>
@@ -645,9 +645,9 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
             {allInstallments.length === 0 ? (
               <div className="text-center py-12 space-y-4">
-                <CreditCard className="w-12 h-12 text-gray-600 mx-auto" />
-                <h4 className="text-sm font-bold text-white">شما هیچ قسط فعالی ندارید</h4>
-                <p className="text-xs text-gray-400 max-w-sm mx-auto">
+                <CreditCard className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
+                <h4 className="text-sm font-bold text-[var(--cs-text)]">شما هیچ قسط فعالی ندارید</h4>
+                <p className="text-xs text-[var(--cs-text-muted)] max-w-sm mx-auto">
                   با ثبت پیش‌خرید در کمپین‌های کیک‌استارتر و انتخاب طرح اقساط، مراحل پرداخت در این قسمت نمایش داده می‌شوند.
                 </p>
                 {onNavigateHome && (
@@ -669,7 +669,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       key={`${item.orderId}_${item.stage.stageNumber}_${idx}`}
                       className={`p-5 rounded-3xl border transition-all ${
                         isPaid
-                          ? 'bg-[var(--cs-surface)] border-white/5 opacity-80'
+                          ? 'bg-[var(--cs-surface)] border-[var(--cs-border-subtle)] opacity-80'
                           : isUnderReview
                           ? 'bg-[var(--cs-surface-raised)] border-green-500/40 shadow-lg'
                           : 'bg-[var(--cs-surface-raised)] border-violet-500/30 shadow-lg'
@@ -683,7 +683,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                             <img
                               src={item.campaignHero}
                               alt={item.campaignTitle}
-                              className="w-16 h-16 rounded-2xl object-cover border border-white/10 shrink-0"
+                              className="w-16 h-16 rounded-2xl object-cover border border-[var(--cs-border-subtle)] shrink-0"
                             />
                           ) : (
                             <div className="w-16 h-16 rounded-2xl bg-[var(--cs-surface-high)] text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
@@ -693,22 +693,22 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-sm font-bold text-white">{item.campaignTitle}</h4>
-                              <span className="text-[10px] text-gray-400 font-mono">سفارش #{item.orderNumber}</span>
+                              <h4 className="text-sm font-bold text-[var(--cs-text)]">{item.campaignTitle}</h4>
+                              <span className="text-[10px] text-[var(--cs-text-muted)] font-mono">سفارش #{item.orderNumber}</span>
                             </div>
 
                             <p className="text-xs text-violet-600 dark:text-violet-300 font-bold">
                               {item.stage.stageName}
                             </p>
 
-                            <div className="flex items-center gap-3 text-[11px] text-gray-400">
+                            <div className="flex items-center gap-3 text-[11px] text-[var(--cs-text-muted)]">
                               <span className="flex items-center gap-1">
-                                <Calendar className="w-3 h-3 text-gray-500" />
+                                <Calendar className="w-3 h-3 text-[var(--cs-text-muted)]" />
                                 <span>موعد: {item.stage.dueDateDescription}</span>
                               </span>
 
                               {item.stage.trackingCode && (
-                                <span className="text-[10px] font-mono text-gray-400">
+                                <span className="text-[10px] font-mono text-[var(--cs-text-muted)]">
                                   کد فیش: {item.stage.trackingCode}
                                 </span>
                               )}
@@ -717,27 +717,27 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         </div>
 
                         {/* Amount & Payment Actions */}
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between lg:justify-end gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-white/5">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between lg:justify-end gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-[var(--cs-border-subtle)]">
                           <div className="text-right sm:text-left">
-                            <span className="text-[10px] text-gray-400 block">مبلغ این قسط:</span>
-                            <span className="text-base sm:text-lg font-black text-white font-mono">
+                            <span className="text-[10px] text-[var(--cs-text-muted)] block">مبلغ این قسط:</span>
+                            <span className="text-base sm:text-lg font-black text-[var(--cs-text)] font-mono">
                               {formatToman(item.stage.amountToman)}
                             </span>
                           </div>
 
                           {isPaid ? (
-                            <div className="flex items-center gap-1.5 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-3.5 py-2 rounded-2xl text-xs font-bold">
+                            <div className="flex items-center gap-1.5 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-3.5 py-2 rounded-2xl text-xs font-bold">
                               <CheckCircle2 className="w-4 h-4" />
                               <span>تسویه و پرداخت شده</span>
                             </div>
                           ) : isUnderReview ? (
-                            <div className="flex items-center gap-2 bg-green-500/15 text-green-300 border border-green-500/30 px-3.5 py-2 rounded-2xl text-xs font-bold">
+                            <div className="flex items-center gap-2 bg-green-500/15 text-green-600 dark:text-green-400 border border-green-500/30 px-3.5 py-2 rounded-2xl text-xs font-bold">
                               <Clock className="w-4 h-4 animate-pulse" />
                               <span>فیش ارسال شده (در انتظار تایید حسابداری)</span>
                               {item.stage.receiptImageUrl && (
                                 <button
                                   onClick={() => setPreviewReceiptUrl(item.stage.receiptImageUrl || null)}
-                                  className="text-[10px] bg-green-500/20 hover:bg-green-500/30 text-[color:var(--cs-white)] px-2 py-0.5 rounded-lg mr-1"
+                                  className="text-[10px] bg-green-500/20 hover:bg-green-500/30 text-[var(--cs-text)] px-2 py-0.5 rounded-lg mr-1"
                                 >
                                   مشاهده فیش
                                 </button>
@@ -776,24 +776,24 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'orders' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between border-b border-white/5 pb-4">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Package className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>لیست سفارشات و پیش‌خریدهای ثبت‌شده</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">مشاهده فاکتور، فیش‌های بانکی و وضعیت تایید ناشر</p>
+                <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">مشاهده فاکتور، فیش‌های بانکی و وضعیت تایید ناشر</p>
               </div>
-              <span className="text-xs text-gray-400 font-mono">
+              <span className="text-xs text-[var(--cs-text-muted)] font-mono">
                 {formatNumberFa(orders.length)} سفارش
               </span>
             </div>
 
             {orders.length === 0 ? (
               <div className="text-center py-12 space-y-3">
-                <Package className="w-12 h-12 text-gray-600 mx-auto" />
-                <p className="text-sm text-gray-400">شما هنوز سفارشی ثبت نکرده‌اید.</p>
+                <Package className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
+                <p className="text-sm text-[var(--cs-text-muted)]">شما هنوز سفارشی ثبت نکرده‌اید.</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -804,12 +804,12 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   return (
                     <div
                       key={order.id}
-                      className="bg-[var(--cs-surface-raised)] p-5 rounded-3xl border border-white/5 space-y-4 hover:border-white/15 transition-all"
+                      className="bg-[var(--cs-surface-raised)] p-5 rounded-3xl border border-[var(--cs-border-subtle)] space-y-4 hover:border-[var(--cs-border-medium)] transition-all"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-3 text-xs">
                         <div className="flex items-center gap-3">
-                          <span className="font-bold text-white">سفارش #{order.orderNumber}</span>
-                          <span className="text-gray-400 font-mono">{order.createdAtFa}</span>
+                          <span className="font-bold text-[var(--cs-text)]">سفارش #{order.orderNumber}</span>
+                          <span className="text-[var(--cs-text-muted)] font-mono">{order.createdAtFa}</span>
                           {isInstallmentOrder && (
                             <span className="bg-violet-500/20 text-violet-600 dark:text-violet-300 border border-violet-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
                               پرداخت اقساطی
@@ -820,9 +820,9 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         <div className="flex items-center gap-2">
                           <span className={`px-2.5 py-1 rounded-full font-bold text-[11px] ${
                             order.status === 'receipt_approved' || order.status === 'completed'
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
                               : order.status === 'pending_receipt'
-                              ? 'bg-green-500/15 text-green-400 border border-green-500/30'
+                              ? 'bg-green-500/15 text-green-600 dark:text-green-400 border border-green-500/30'
                               : 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
                           }`}>
                             {order.status === 'receipt_approved' ? 'تایید شده توسط ناشر' :
@@ -839,22 +839,22 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       {/* Order Items */}
                       <div className="space-y-2">
                         {order.items.map((item, i) => (
-                          <div key={i} className="flex items-center justify-between text-xs text-gray-300">
+                          <div key={i} className="flex items-center justify-between text-xs text-[var(--cs-text-secondary)]">
                             <div className="flex items-center gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0" />
-                              <span className="font-bold text-white">{item.gameTitleFa || item.titleFa}</span>
-                              <span className="text-gray-500 font-mono">({formatNumberFa(item.quantity)} عدد)</span>
+                              <span className="font-bold text-[var(--cs-text)]">{item.gameTitleFa || item.titleFa}</span>
+                              <span className="text-[var(--cs-text-muted)] font-mono">({formatNumberFa(item.quantity)} عدد)</span>
                             </div>
-                            <span className="font-mono text-gray-400">{formatToman(item.unitPriceToman * item.quantity)}</span>
+                            <span className="font-mono text-[var(--cs-text-muted)]">{formatToman(item.unitPriceToman * item.quantity)}</span>
                           </div>
                         ))}
                       </div>
 
                       {/* Footer Info & Action Buttons */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/5 text-[11px] text-gray-400">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)]">
                         <div>
                           <span>روش پرداخت: </span>
-                          <strong className="text-gray-200">
+                          <strong className="text-[var(--cs-text-secondary)]">
                             {order.paymentMethod === 'installments'
                               ? 'اقساط مستقیم به حساب فروشنده'
                               : (order.paymentMethod === 'wallet'
@@ -875,7 +875,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           </button>
 
                           {order.bankReceipt && (
-                            <div className="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl">
+                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>فیش: {order.bankReceipt.trackingCode}</span>
                             </div>
@@ -896,14 +896,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'addresses' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>آدرس‌های پستی ثبت‌شده جهت دریافت بازی‌ها</span>
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">سفارش‌های شما پس از تولید به این آدرس‌ها ارسال می‌شوند.</p>
+                <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">سفارش‌های شما پس از تولید به این آدرس‌ها ارسال می‌شوند.</p>
               </div>
 
               <button
@@ -917,8 +917,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
             {(!user.addresses || user.addresses.length === 0) ? (
               <div className="text-center py-12 space-y-3">
-                <MapPin className="w-12 h-12 text-gray-600 mx-auto" />
-                <p className="text-sm text-gray-400">هنوز هیچ آدرسی ثبت نکرده‌اید.</p>
+                <MapPin className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
+                <p className="text-sm text-[var(--cs-text-muted)]">هنوز هیچ آدرسی ثبت نکرده‌اید.</p>
                 <button
                   onClick={() => setIsAddressModalOpen(true)}
                   className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline"
@@ -934,12 +934,12 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     className={`p-5 rounded-3xl border transition-all space-y-3 relative ${
                       addr.isDefault
                         ? 'bg-violet-500/10 border-violet-500/40 shadow-lg'
-                        : 'bg-[var(--cs-surface-raised)] border-white/5 hover:border-white/15'
+                        : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <strong className="text-sm font-bold text-white">{addr.recipientName}</strong>
+                        <strong className="text-sm font-bold text-[var(--cs-text)]">{addr.recipientName}</strong>
                         {addr.isDefault && (
                           <span className="text-[10px] bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-2 py-0.5 rounded-full">
                             آدرس پیش‌فرض
@@ -951,14 +951,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         {!addr.isDefault && (
                           <button
                             onClick={() => handleSetDefaultAddress(addr.id)}
-                            className="text-[11px] text-gray-400 hover:text-violet-600 dark:hover:text-violet-400 underline"
+                            className="text-[11px] text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 underline"
                           >
                             انتخاب به عنوان پیش‌فرض
                           </button>
                         )}
                         <button
                           onClick={() => handleDeleteAddress(addr.id)}
-                          className="text-gray-500 hover:text-rose-400 p-1 transition-colors"
+                          className="text-[var(--cs-text-muted)] hover:text-rose-600 dark:hover:text-rose-400 p-1 transition-colors"
                           title="حذف آدرس"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -966,11 +966,11 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-gray-300 leading-relaxed">
+                    <p className="text-xs text-[var(--cs-text-secondary)] leading-relaxed">
                       {addr.province}، {addr.city}، {addr.fullAddress}
                     </p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[11px] text-gray-400 font-mono">
+                    <div className="flex items-center justify-between pt-2 border-t border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)] font-mono">
                       <span>کد پستی: {addr.postalCode}</span>
                       <span>تلفن: {addr.phone}</span>
                     </div>
@@ -987,17 +987,17 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'settings' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-white/5 rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl">
-            <div className="border-b border-white/5 pb-4">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl">
+            <div className="border-b border-[var(--cs-border-subtle)] pb-4">
+              <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>اطلاعات حساب کاربری و تنظیمات ورود</span>
               </h3>
-              <p className="text-xs text-gray-400 mt-0.5">مشخصات هویتی و شماره تلفن حساب کاربری</p>
+              <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">مشخصات هویتی و شماره تلفن حساب کاربری</p>
             </div>
 
             {profileSavedMsg && (
-              <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 p-3 rounded-2xl text-xs flex items-center gap-2 animate-in fade-in">
+              <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 p-3 rounded-2xl text-xs flex items-center gap-2 animate-in fade-in">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>اطلاعات حساب با موفقیت ذخیره و به‌روزرسانی شد.</span>
               </div>
@@ -1006,23 +1006,23 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-gray-300 font-bold block">نام و نام خانوادگی:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">نام و نام خانوادگی:</label>
                   <input
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-gray-300 font-bold block">شماره تلفن همراه (احراز هویت شده):</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">شماره تلفن همراه (احراز هویت شده):</label>
                   <input
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 font-mono text-left"
                     required
                   />
                 </div>
@@ -1030,23 +1030,23 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-gray-300 font-bold block">آدرس ایمیل:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">آدرس ایمیل:</label>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 font-mono text-left"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-gray-300 font-bold block">شناسه تلگرام (جهت اطلاع‌رسانی پیش‌خرید):</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">شناسه تلگرام (جهت اطلاع‌رسانی پیش‌خرید):</label>
                   <input
                     type="text"
                     value={telegramUsername}
                     onChange={(e) => setTelegramUsername(e.target.value)}
                     placeholder="@username"
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-4 py-2.5 text-white focus:outline-none focus:border-violet-500 font-mono text-left"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 font-mono text-left"
                   />
                 </div>
               </div>
@@ -1069,15 +1069,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {previewReceiptUrl && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-white/20 rounded-3xl max-w-lg w-full p-5 space-y-4 relative">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-5 space-y-4 relative">
+            <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
+              <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>تصویر فیش واریز ثبت‌شده</span>
               </h3>
               <button
                 onClick={() => setPreviewReceiptUrl(null)}
-                className="text-gray-400 hover:text-white p-1"
+                className="text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] p-1"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1091,7 +1091,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
             <button
               onClick={() => setPreviewReceiptUrl(null)}
-              className="w-full bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-white text-xs font-bold py-2.5 rounded-xl border border-white/10"
+              className="w-full bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] text-xs font-bold py-2.5 rounded-xl border border-[var(--cs-border-subtle)]"
             >
               بستن
             </button>
@@ -1128,17 +1128,17 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {isAddressModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-white/15 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-6">
+            <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
                   <MapPin className="w-4 h-4" />
                 </div>
-                <h3 className="text-base font-bold text-white">افزودن آدرس پستی جدید</h3>
+                <h3 className="text-base font-bold text-[var(--cs-text)]">افزودن آدرس پستی جدید</h3>
               </div>
               <button
                 onClick={() => setIsAddressModalOpen(false)}
-                className="text-gray-400 hover:text-white text-lg p-1"
+                className="text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] text-lg p-1"
               >
                 ✕
               </button>
@@ -1147,23 +1147,23 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <form onSubmit={handleSaveAddress} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-gray-300 font-bold block">نام و نام خانوادگی تحویل‌گیرنده:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">نام و نام خانوادگی تحویل‌گیرنده:</label>
                   <input
                     type="text"
                     value={newRecipientName}
                     onChange={(e) => setNewRecipientName(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-3.5 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-gray-300 font-bold block">شماره تلفن تماس:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">شماره تلفن تماس:</label>
                   <input
                     type="text"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-violet-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-3.5 py-2.5 text-[var(--cs-text)] font-mono text-left focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
@@ -1171,47 +1171,47 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-gray-300 font-bold block">استان:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">استان:</label>
                   <input
                     type="text"
                     value={newProvince}
                     onChange={(e) => setNewProvince(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-3.5 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-gray-300 font-bold block">شهر:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">شهر:</label>
                   <input
                     type="text"
                     value={newCity}
                     onChange={(e) => setNewCity(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-3.5 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500"
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-gray-300 font-bold block">نشانی کامل پستی (خیابان، کوچه، پلاک، زنگ):</label>
+                <label className="text-[var(--cs-text-secondary)] font-bold block">نشانی کامل پستی (خیابان، کوچه، پلاک، زنگ):</label>
                 <textarea
                   value={newFullAddress}
                   onChange={(e) => setNewFullAddress(e.target.value)}
                   rows={3}
-                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl p-3.5 text-white focus:outline-none focus:border-violet-500 resize-none"
+                  className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl p-3.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 resize-none"
                   placeholder="تهران، خیابان ولیعصر..."
                   required
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-gray-300 font-bold block">کد پستی ۱۰ رقمی:</label>
+                <label className="text-[var(--cs-text-secondary)] font-bold block">کد پستی ۱۰ رقمی:</label>
                 <input
                   type="text"
                   value={newPostalCode}
                   onChange={(e) => setNewPostalCode(e.target.value)}
-                  className="w-full bg-[var(--cs-surface-raised)] border border-white/10 rounded-2xl px-3.5 py-2.5 text-white font-mono text-left focus:outline-none focus:border-violet-500"
+                  className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-3.5 py-2.5 text-[var(--cs-text)] font-mono text-left focus:outline-none focus:border-violet-500"
                   required
                 />
               </div>
