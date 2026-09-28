@@ -1,5 +1,6 @@
 import { Controller, Get, Headers, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { OTP_LENGTH, OTP_PATTERN } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthGuard } from "../common/guards/auth.guard";
 
@@ -92,6 +93,13 @@ export class HealthController {
         status: dbStatus,
         latencyMs: dbLatencyMs,
         error: dbError,
+      },
+      // The OTP contract this build enforces. The monitor compares it with the
+      // storefront's expectation, so a backend left on the old fixed-length
+      // rule is flagged instead of silently rejecting every real code.
+      auth: {
+        otpLength: OTP_LENGTH,
+        otpPattern: OTP_PATTERN.source,
       },
       memory: {
         rssMb: Math.round(memory.rss / 1048576),

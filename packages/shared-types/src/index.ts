@@ -56,9 +56,14 @@ const phoneField = () =>
  * An OTP code the customer typed. The gateway accepts 4–12 digits and is the
  * only thing that can decide whether a code is correct, so pinning an exact
  * length here would reject codes the gateway would have accepted.
+ *
+ * Exported because the monitor reports it: a backend still running the older
+ * fixed-length rule answers «درخواست نامعتبر است» for every real 5-digit code,
+ * which is invisible until a customer tries to log in.
  */
-const otpCode = () =>
-  z.string().regex(/^\d{4,12}$/, "کد تایید نامعتبر است.");
+export const OTP_PATTERN = /^\d{4,12}$/;
+
+const otpCode = () => z.string().regex(OTP_PATTERN, "کد تایید نامعتبر است.");
 
 /** BIGINT tomans as a non-negative integer. */
 const tomans = () => z.number().int().nonnegative();

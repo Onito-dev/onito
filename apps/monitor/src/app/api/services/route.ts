@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
+import { OTP_LENGTH } from "@onito/shared-types";
 import { isRequestAuthorized, getExpectedToken } from "@/lib/auth";
 import { logStorage } from "@/lib/storage";
 import type { AppStats } from "@/lib/storage";
@@ -150,26 +151,40 @@ export async function GET(req: NextRequest) {
     database?: { status?: string; latencyMs?: number; error?: string | null };
     uptimeSeconds?: number;
     memory?: { rssMb?: number; heapUsedMb?: number };
+    auth?: { otpLength?: number; otpPattern?: string };
   };
 
   if (deep.status === 200) {
     const dbOk = deepBody.database?.status === "ok";
+    // Version drift detector: a backend still enforcing the old fixed-length
+    // OTP rule answers «درخواست نامعتبر است» to every real code, so the
+    // storefront must not be newer than the API it talks to.
+    const deployedOtpLength = deepBody.auth?.otpLength;
+    const otpDrift = deployedOtpLength !== undefined && deployedOtpLength !== OTP_LENGTH;
+
     push({
       id: "database",
       name: "دیتابیس (از دید بکند)",
       target: deepUrl,
       category: "infra",
-      status: dbOk ? "up" : "down",
+      status: !dbOk ? "down" : otpDrift ? "degraded" : "up",
       latencyMs: deepBody.database?.latencyMs ?? deep.latencyMs,
-      message: dbOk
-        ? `اتصال دیتابیس سالم است (${deepBody.database?.latencyMs ?? "-"}ms).`
-        : `دیتابیس در دسترس نیست: ${deepBody.database?.error ?? "خطای نامشخص"}`,
-      recommendation: dbOk
-        ? undefined
-        : "رشته DATABASE_URL سرویس بکند و بالا بودن کانتینر Postgres را بررسی کنید؛ سپس prisma migrate deploy را اجرا کنید.",
+      message: !dbOk
+        ? `دیتابیس در دسترس نیست: ${deepBody.database?.error ?? "خطای نامشخص"}`
+        : otpDrift
+        ? `دیتابیس سالم است، اما این نسخه از بکند کد ${deployedOtpLength.toLocaleString("fa-IR")} رقمی می‌خواهد در حالی که پیامک ${OTP_LENGTH.toLocaleString("fa-IR")} رقمی است.`
+        : `اتصال دیتابیس سالم است (${deepBody.database?.latencyMs ?? "-"}ms).`,
+      recommendation: !dbOk
+        ? "رشته DATABASE_URL سرویس بکند و بالا بودن کانتینر Postgres را بررسی کنید؛ سپس prisma migrate deploy را اجرا کنید."
+        : otpDrift
+        ? "نسخه دپلوی‌شده بکند قدیمی است و هر ثبت‌نام/ورود را با «درخواست نامعتبر است» رد می‌کند؛ سرویس بکند را با آخرین کد دپلوی کنید."
+        : undefined,
       details: {
         uptimeSeconds: deepBody.uptimeSeconds,
         memory: deepBody.memory,
+        expectedOtpLength: OTP_LENGTH,
+        deployedOtpLength: deployedOtpLength ?? "نامشخص",
+        deployedOtpPattern: deepBody.auth?.otpPattern ?? "نامشخص",
       },
     });
   } else if (deep.status === 401) {
