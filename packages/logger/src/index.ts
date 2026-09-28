@@ -39,6 +39,9 @@ export interface LoggerOptions {
   enableRemote?: boolean;
 }
 
+/** Upper bound on buffered entries so a dead monitor cannot leak memory. */
+const MAX_BUFFERED_ENTRIES = 500;
+
 function generateId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -81,6 +84,8 @@ export class Logger {
   private enableRemote: boolean;
   private buffer: LogEntry[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushInFlight = false;
   private isBrowser: boolean;
   private lastFlushErrorLogTime = 0;
 
@@ -284,6 +289,9 @@ export class Logger {
 
   private enqueue(entry: LogEntry): void {
     this.buffer.push(entry);
+    if (this.buffer.length > MAX_BUFFERED_ENTRIES) {
+      this.buffer.splice(0, this.buffer.length - MAX_BUFFERED_ENTRIES);
+    }
 
     // If an error occurred or buffer is large, flush immediately
     if (entry.level === "error" || this.buffer.length >= 10) {
@@ -300,14 +308,47 @@ export class Logger {
     }
   }
 
+  /** Rate-limited (once a minute) remote-transport warning. */
+  private warnOnce(message: string): void {
+    const now = Date.now();
+    if (now - this.lastFlushErrorLogTime <= 60000) return;
+    this.lastFlushErrorLogTime = now;
+    // eslint-disable-next-line no-console
+    console.warn(`[onito-logger] ${message}`);
+  }
+
+  /**
+   * Put a failed batch back at the head of the buffer and schedule a retry.
+   *
+   * The previous version cleared the buffer before the request and dropped the
+   * batch on any failure, so a monitor that was briefly down — or, far more
+   * commonly, a missing/mismatched MONITOR_AUTH_TOKEN (401) — emptied the
+   * dashboard with no visible cause. Keeping the entries bounded means a
+   * permanently unreachable monitor still cannot leak memory.
+   */
+  private requeue(batch: LogEntry[]): void {
+    if (batch.length === 0) return;
+    this.buffer = [...batch, ...this.buffer].slice(-MAX_BUFFERED_ENTRIES);
+  }
+
+  /** Retry a failed batch later without spinning on an unreachable monitor. */
+  private scheduleRetry(): void {
+    if (this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.flush();
+    }, 30000);
+  }
+
   public async flush(): Promise<void> {
-    if (this.buffer.length === 0) return;
+    if (this.flushInFlight || this.buffer.length === 0) return;
+    this.flushInFlight = true;
     const batch = [...this.buffer];
     this.buffer = [];
 
     const targetUrl = this.monitorUrl;
+    const url = `${targetUrl}/api/logs`;
     try {
-      const url = `${targetUrl}/api/logs`;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       const authToken = this.token;
       if (authToken) {
@@ -321,20 +362,30 @@ export class Logger {
         signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) {
-        const now = Date.now();
-        if (now - this.lastFlushErrorLogTime > 60000) {
-          this.lastFlushErrorLogTime = now;
-          // eslint-disable-next-line no-console
-          console.warn(`[onito-logger] Remote monitor returned status ${res.status} at ${url}`);
+        this.requeue(batch);
+        if (res.status === 401 && !authToken) {
+          this.warnOnce(
+            `Monitor ${url} rejected the logs with 401 and no MONITOR_AUTH_TOKEN is set — ` +
+              `set MONITOR_AUTH_TOKEN (same value as the monitor service) so logs are accepted.`
+          );
+        } else if (res.status === 401) {
+          this.warnOnce(
+            `Monitor ${url} rejected the logs with 401 — MONITOR_AUTH_TOKEN does not match the token of the monitor service.`
+          );
+        } else {
+          this.warnOnce(`Remote monitor returned status ${res.status} at ${url}`);
         }
       }
     } catch (err: unknown) {
-      const now = Date.now();
-      if (now - this.lastFlushErrorLogTime > 60000) {
-        this.lastFlushErrorLogTime = now;
-        // eslint-disable-next-line no-console
-        console.warn(`[onito-logger] Failed to send logs to ${targetUrl}: ${(err as Error)?.message || String(err)}`);
-      }
+      this.requeue(batch);
+      this.warnOnce(
+        `Failed to send logs to ${targetUrl}: ${(err as Error)?.message || String(err)}`
+      );
+    } finally {
+      this.flushInFlight = false;
+      // Anything still buffered is a failed batch (or entries that arrived
+      // while the request was in flight) — make sure another attempt happens.
+      if (this.buffer.length > 0) this.scheduleRetry();
     }
   }
 }

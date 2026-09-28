@@ -23,6 +23,7 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 | Backend | **NestJS 11 (Modular Monolith) on Fastify 5 adapter** + **Prisma** + PostgreSQL |
 | Data layer | `src/data/mockData.ts` fixtures → `src/lib/store.ts` in-memory global store (demo fallback only) |
 | Auth | Backend has password/OTP login, JWT access/refresh, RBAC and publisher isolation; some legacy storefront SSO/mock paths remain |
+| Observability | `@onito/logger` (console + remote batch transport) → `apps/monitor` (port 3003): log stream, live service/database/OTP-gateway status, retention in `data/logs.jsonl` — see `docs/monitoring.md` |
 | Integrations | Gemini (unused) |
 | UI | `src/App.tsx` single client component holding **all** state + business logic |
 
@@ -347,7 +348,8 @@ Shared pagination contract: `?page=1&pageSize=20&sort=-createdAt&filter[...]=...
    routes installment receipts to `/api/installments/:id/pay`, validates coupons
    through `/api/coupons/validate`, and loads shipping methods from the backend.
 5. Add real login (OTP/password) behind the mock SSO route; keep the mock as a
-   dev fallback only.
+   dev fallback only. **Done:** customer login is OTP-only through the central
+   sms-gateway with no local/dev fallback, and staff log in with password.
 6. Run the existing store end-to-end against the backend before deleting any
    in-memory store usage. `src/lib/store.ts` (the legacy in-memory store no route
    imported any more) was deleted on 2026-09-27 together with the temporary

@@ -24,6 +24,10 @@ export const configuration = () => {
   otpGatewayUrl: process.env.OTP_GATEWAY_URL || "",
   otpGatewayApiKey: process.env.OTP_GATEWAY_API_KEY || "",
   otpGatewayApiSecret: process.env.OTP_GATEWAY_API_SECRET || "",
+  // Shared secret with the monitor service: used by @onito/logger to push
+  // logs and by GET /api/health/monitor for the deep health check.
+  monitorUrl: process.env.MONITOR_URL || "",
+  monitorAuthToken: process.env.MONITOR_AUTH_TOKEN || process.env.MONITOR_TOKEN || "",
   };
 };
 

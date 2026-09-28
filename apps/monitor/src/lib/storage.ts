@@ -2,6 +2,66 @@ import fs from "node:fs";
 import path from "node:path";
 import type { LogEntry, LogLevel, AppName } from "@onito/logger";
 
+export interface LogStats {
+  total: number;
+  error: number;
+  warn: number;
+  info: number;
+  http: number;
+  debug: number;
+}
+
+export interface AppStats {
+  app: string;
+  count: number;
+  errors: number;
+  warns: number;
+  lastAt: string | null;
+}
+
+function countLevel(stats: LogStats, level: LogLevel): void {
+  if (level === "error") stats.error++;
+  else if (level === "warn") stats.warn++;
+  else if (level === "info") stats.info++;
+  else if (level === "http") stats.http++;
+  else if (level === "debug") stats.debug++;
+}
+
+const LOG_LEVELS = new Set<LogLevel>(["error", "warn", "info", "http", "debug"]);
+
+function fallbackId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * Keep only well-formed entries: the push endpoint accepts traffic from every
+ * service (and anything else holding the token), and a single entry with a
+ * missing timestamp would poison the newest-first sort with NaN.
+ */
+function normalizeEntry(raw: unknown): LogEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Partial<LogEntry>;
+  if (typeof entry.message !== "string" || !entry.message.trim()) return null;
+
+  const level =
+    typeof entry.level === "string" && LOG_LEVELS.has(entry.level as LogLevel)
+      ? (entry.level as LogLevel)
+      : "info";
+  const timestamp =
+    typeof entry.timestamp === "string" && !Number.isNaN(Date.parse(entry.timestamp))
+      ? entry.timestamp
+      : new Date().toISOString();
+
+  return {
+    ...entry,
+    id: typeof entry.id === "string" && entry.id ? entry.id : fallbackId(),
+    timestamp,
+    app: typeof entry.app === "string" && entry.app ? entry.app : "unknown",
+    level,
+    message: entry.message,
+  };
+}
+
 const MAX_MEMORY_LOGS = 5000;
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
@@ -47,17 +107,23 @@ class LogStorage {
     }
   }
 
-  public add(entries: LogEntry | LogEntry[]): void {
+  /** Returns how many entries were accepted/rejected, for the push response. */
+  public add(entries: LogEntry | LogEntry[] | unknown[]): { accepted: number; rejected: number } {
     this.init();
     const list = Array.isArray(entries) ? entries : [entries];
-    if (list.length === 0) return;
+    if (list.length === 0) return { accepted: 0, rejected: 0 };
 
-    for (const entry of list) {
+    const accepted: LogEntry[] = [];
+    for (const raw of list) {
+      const entry = normalizeEntry(raw);
+      if (!entry) continue;
+      accepted.push(entry);
       this.memoryBuffer.push(entry);
       if (this.memoryBuffer.length > MAX_MEMORY_LOGS) {
         this.memoryBuffer.shift();
       }
     }
+    if (accepted.length === 0) return { accepted: 0, rejected: list.length };
 
     // Persist to file
     try {
@@ -71,11 +137,13 @@ class LogStorage {
         }
       }
 
-      const serialized = list.map((e) => JSON.stringify(e)).join("\n") + "\n";
+      const serialized = accepted.map((e) => JSON.stringify(e)).join("\n") + "\n";
       fs.appendFileSync(LOG_FILE, serialized, "utf-8");
     } catch {
       // Storage write error ignored
     }
+
+    return { accepted: accepted.length, rejected: list.length - accepted.length };
   }
 
   public query(options: {
@@ -84,42 +152,45 @@ class LogStorage {
     search?: string;
     page?: number;
     limit?: number;
+    sinceMinutes?: number;
   }): {
     logs: LogEntry[];
     total: number;
     page: number;
     limit: number;
     totalPages: number;
-    stats: {
-      total: number;
-      error: number;
-      warn: number;
-      info: number;
-      http: number;
-      debug: number;
-    };
+    stats: LogStats;
+    /** Per-app receipt inventory — makes a silent sender obvious. */
+    apps: AppStats[];
+    windowMinutes: number;
   } {
     this.init();
-    const { app, level, search, page = 1, limit = 50 } = options;
+    const { app, level, search, page = 1, limit = 50, sinceMinutes } = options;
+
+    // A "health rate" over all history is meaningless (one error last month
+    // would colour today), so stats are reported for a rolling window.
+    const windowMinutes = sinceMinutes && sinceMinutes > 0 ? sinceMinutes : 0;
+    const windowStart = windowMinutes ? Date.now() - windowMinutes * 60000 : 0;
+    const inWindow = windowStart
+      ? this.memoryBuffer.filter((l) => new Date(l.timestamp).getTime() >= windowStart)
+      : this.memoryBuffer;
 
     const stats = {
-      total: this.memoryBuffer.length,
+      total: inWindow.length,
       error: 0,
       warn: 0,
       info: 0,
       http: 0,
       debug: 0,
     };
+    for (const log of inWindow) countLevel(stats, log.level);
 
-    for (const log of this.memoryBuffer) {
-      if (log.level === "error") stats.error++;
-      else if (log.level === "warn") stats.warn++;
-      else if (log.level === "info") stats.info++;
-      else if (log.level === "http") stats.http++;
-      else if (log.level === "debug") stats.debug++;
-    }
+    const apps = this.appInventory();
 
     let filtered = [...this.memoryBuffer];
+    if (windowStart) {
+      filtered = filtered.filter((l) => new Date(l.timestamp).getTime() >= windowStart);
+    }
 
     if (app && app !== "all") {
       filtered = filtered.filter((l) => l.app === app);
@@ -163,7 +234,30 @@ class LogStorage {
       limit,
       totalPages,
       stats,
+      apps,
+      windowMinutes,
     };
+  }
+
+  /** Count + newest timestamp per app, newest activity first. */
+  public appInventory(): AppStats[] {
+    this.init();
+    const byApp = new Map<string, AppStats>();
+    for (const log of this.memoryBuffer) {
+      const entry = byApp.get(log.app) ?? {
+        app: log.app,
+        count: 0,
+        errors: 0,
+        warns: 0,
+        lastAt: null,
+      };
+      entry.count++;
+      if (log.level === "error") entry.errors++;
+      else if (log.level === "warn") entry.warns++;
+      if (!entry.lastAt || log.timestamp > entry.lastAt) entry.lastAt = log.timestamp;
+      byApp.set(log.app, entry);
+    }
+    return [...byApp.values()].sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
   }
 
   public clear(): void {

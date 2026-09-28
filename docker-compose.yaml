@@ -53,6 +53,9 @@ services:
       BACKEND_URL: 'http://backend:4000'
       NODE_ENV: production
       PORT: 3000
+      # Server-side proxies report failures to the monitor (@onito/logger).
+      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
+      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3000:3000'
     networks:
@@ -145,6 +148,8 @@ services:
       PANEL_URL: '${PANEL_URL:-https://panel.onito.ir}'
       PUBLISHER_URL: '${PUBLISHER_URL:-https://publisher.onito.ir}'
       STOREFRONT_URL: '${STOREFRONT_URL:-https://new.onito.ir}'
+      # Probed by the "service status" tab so OTP/SMS outages are visible.
+      OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-https://sms.dipy.ir}'
     ports:
       - '3003:3003'
     networks:

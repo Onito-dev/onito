@@ -2,9 +2,10 @@
 
 > Written for future agents (AI or human) that pick up this repository.
 > Companion docs: [`docs/architecture.md`](architecture.md) (design + phases),
-> [`docs/schema.sql`](schema.sql) (PostgreSQL DDL), [`README.md`](../README.md),
+> [`docs/schema.sql`](schema.sql) (PostgreSQL DDL),
+> [`docs/monitoring.md`](monitoring.md) (logs + service status), [`README.md`](../README.md),
 > [`../.freebuff/run.md`](../.freebuff/run.md) (machine-specific runbook).
-> Last updated: **2026-08-28**.
+> Last updated: **2026-09-29**.
 
 ---
 
@@ -485,6 +486,72 @@ Verification: `npm run db:seed` (role matrix now matches), backend rebuilt, and
 `scripts/test-content-approvals-settlements.mjs` asserts both write routes answer
 **404**, `GET /settlements` still lists history, and a publisher gets **403** —
 **43/43 green**.
+
+---
+
+## 4f. Real login + monitoring overhaul (2026-09-29)
+
+### OTP login: gateway-only, no dev mode left
+
+- **The customer code is 5 digits.** `OTP_LENGTH = 5` lives in
+  `@onito/shared-types` and drives the storefront input, while the API accepts
+  the gateway's own wider contract (`^\d{4,12}$`, matching sms-gateway's
+  `POST /api/v1/otp/verify`) so a valid code is never rejected as an invalid
+  request just because one side is deployed later.
+- **Phone numbers are normalized before validation** (`normalizeIranianPhone` in
+  `@onito/shared-types`, mirrored in `AuthForm`): Persian/Arabic-Indic digits to
+  ASCII, separators dropped, `+98`/`0098`/`98…` to a leading `0`. Typing
+  “۰۹۱۲ ۳۴۵ ۶۷۸۹” or “+98 912…” used to fail the schema and surface as the
+  generic «درخواست نامعتبر است.»
+- **`ZodValidationPipe` now returns the schema's own Persian message** for the
+  offending field (e.g. «شماره موبایل معتبر نیست (مثال: 09123456789)») and only
+  falls back to the generic text for zod's English defaults.
+- **Dev mode is gone:** no `devCode`, no local `OtpService` (`otp.service.ts`
+  deleted, no longer a provider), no "gateway down → use the local code"
+  fall-through. A missing/unreachable gateway answers **503** with a Persian
+  message, and `assertProductionConfig` refuses to boot a production backend
+  without `OTP_GATEWAY_URL/API_KEY/API_SECRET`. The legacy `otps` table is kept
+  (documented in the schema) instead of running a destructive migration.
+
+### Monitoring: the dashboard was empty on purpose (its own bug)
+
+Reproduced locally: `POST /api/logs` answers **401** whenever the sender's
+`MONITOR_AUTH_TOKEN` differs from the monitor's (or is unset), and the old
+logger **deleted the batch on any failure** after a single `console.warn` in the
+sender's container — so the dashboard stayed empty while “نرخ سلامت” happily
+reported **۱۰۰٪** (it was computed from zero logs).
+
+- `@onito/logger` now **requeues failed batches** (bounded at 500 entries, 30s
+  retry) and warns with the actionable reason (missing vs mismatched token,
+  DNS/URL).
+- The **storefront** now reports proxy/5xx failures through `storeLogger`
+  (server-side, so the monitor token is never shipped to the browser); it needed
+  `@onito/logger` in the root dependencies + `transpilePackages`.
+- `GET /api/logs` gained a rolling `windowMinutes` and a per-app receipt
+  inventory (`apps: [{app, count, errors, warns, lastAt}]`).
+- The dashboard shows the windowed health rate or **«بدون داده»** (never a fake
+  100%) plus an explicit warning naming the apps that have sent no logs at all.
+- New **«وضعیت سرویسها»** tab backed by `GET /api/services`: it probes the
+  backend (liveness **and** deep `GET /api/health/monitor` — DB round-trip,
+  uptime, memory, token-protected), the OTP gateway `/health`
+  (database/Redis/providers), both panels, the storefront and the monitor
+  itself, with latency, per-service recommendations and the log-delivery
+  inventory.
+
+### Environment (this is what breaks log delivery in practice)
+
+`MONITOR_URL` **and** an identical `MONITOR_AUTH_TOKEN` are required on the
+backend, storefront, both panels and the monitor; `http://monitor:3003` only
+resolves inside the compose network (separate Coolify services need the public
+`https://monitor.onito.ir`). `OTP_GATEWAY_URL` on the monitor enables the
+gateway health card. See [`docs/monitoring.md`](monitoring.md).
+
+Verification: `npm run typecheck:all`, `build:backend`, storefront `build` and
+`build:monitor` all pass; the logger → monitor wire, the 401-requeue path, the
+windowed stats and the new services tab were exercised against a locally running
+monitor (which correctly reported the deployed backend as *missing*
+`/api/health/monitor`, the OTP gateway as healthy and `publisher-panel` as a
+silent log sender).
 
 ---
 
