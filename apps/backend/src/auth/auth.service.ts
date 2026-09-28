@@ -276,10 +276,22 @@ export class AuthService {
    */
   private async verifyOtp(phone: string, code: string, purpose: string): Promise<boolean> {
     if (this.otpGateway.enabled) {
-      const pending = await this.prisma.gatewayOtpRequest.findFirst({
-        where: { phone, purpose, verified: false },
-        orderBy: { createdAt: "desc" },
-      });
+      let pending: { id: string; requestId: string } | null = null;
+      try {
+        pending = await this.prisma.gatewayOtpRequest.findFirst({
+          where: { phone, purpose, verified: false },
+          orderBy: { createdAt: "desc" },
+        });
+      } catch (err) {
+        // A deploy that ships this code without running `prisma migrate deploy`
+        // leaves gateway_otp_requests missing. Log an actionable line instead
+        // of failing the whole login with an unhandled Prisma error, then fall
+        // through to the local check below.
+        this.logger.error(
+          `gateway_otp_requests lookup failed — run "prisma migrate deploy" ` +
+            `(missing table?): ${(err as Error).message}`
+        );
+      }
       if (pending) {
         try {
           const ok = await this.otpGateway.verify(phone, code, pending.requestId);

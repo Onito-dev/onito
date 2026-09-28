@@ -5,6 +5,14 @@ import { z } from "zod";
 /** Iranian mobile number (09xx xxx xxxx). */
 const mobileRegex = /^09\d{2}\s?\d{3}\s?\d{4}$/;
 
+/**
+ * OTP codes are 5 digits everywhere: the central SMS gateway issues 5-digit
+ * codes, the local dev generator mirrors that, and both the storefront input
+ * and these request schemas must accept exactly this length. Keep every
+ * consumer wired to this constant so the two halves can never drift again.
+ */
+export const OTP_LENGTH = 5;
+
 /** BIGINT tomans as a non-negative integer. */
 const tomans = () => z.number().int().nonnegative();
 
@@ -214,7 +222,7 @@ export type User = z.infer<typeof userSchema>;
 export const loginBodySchema = z.object({
   phone: z.string().regex(mobileRegex),
   password: z.string().min(8).optional(),
-  otp: z.string().length(6).optional(),
+  otp: z.string().length(OTP_LENGTH).optional(),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
 
@@ -222,7 +230,7 @@ export const registerBodySchema = z
   .object({
     phone: z.string().regex(mobileRegex),
     password: z.string().min(8, "رمز عبور حداقل ۸ کاراکتر باشد").optional(),
-    otp: z.string().length(6).optional(),
+    otp: z.string().length(OTP_LENGTH).optional(),
     displayName: z.string().min(1).optional(),
   })
   .refine((d) => !!d.password || !!d.otp, {

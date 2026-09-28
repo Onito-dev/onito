@@ -37,11 +37,24 @@ docker compose ps          # all four should show "healthy"
 docker compose logs -f backend   # watch the API come up
 ```
 
-## 4. Run database migrations (first time & after schema changes)
+## 4. Database migrations
+
+The backend container applies pending migrations itself: `docker/backend-entrypoint.sh`
+runs `npx prisma migrate deploy` before `node dist/main.js`, retrying while the
+database finishes starting. Every deploy that includes a new migration therefore
+brings its own schema, and an image can no longer query a table the database does
+not have yet.
+
+Migrations are idempotent, so the old manual command is still safe and useful as
+a recovery step when a deploy is stuck:
 
 ```sh
 docker compose exec backend npx prisma migrate deploy
 ```
+
+Set `RUN_MIGRATIONS=false` in `.env` (then rebuild) to opt out — for example when
+a separate release job owns migrations, or when running more than one backend
+replica, where a single replica should migrate and the rest should not race it.
 
 (Demo seed — only if you want demo data: `docker compose exec backend npx prisma db seed`.)
 
@@ -73,8 +86,8 @@ curl -sI https://publisher.onito.ir | head -1  # HTTP/2 200 or 307
 
 ```sh
 git pull
-docker compose up -d --build   # rebuilds changed images, restarts services
-docker compose exec backend npx prisma migrate deploy   # if schema changed
+docker compose up -d --build   # rebuilds changed images, restarts services (and migrates)
+docker compose logs backend    # look for "database schema is up to date"
 ```
 
 ## Notes

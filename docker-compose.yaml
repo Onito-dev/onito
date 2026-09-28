@@ -22,6 +22,10 @@ services:
       OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-}'
       OTP_GATEWAY_API_KEY: '${OTP_GATEWAY_API_KEY:-}'
       OTP_GATEWAY_API_SECRET: '${OTP_GATEWAY_API_SECRET:-}'
+      # The backend runs `prisma migrate deploy` on startup so an image never
+      # boots against a stale schema. Set RUN_MIGRATIONS=false when a separate
+      # release job owns migrations (see docs/deploy-docker.md).
+      RUN_MIGRATIONS: '${RUN_MIGRATIONS:-true}'
       MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
       MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:

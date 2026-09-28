@@ -17,6 +17,13 @@ function normalizePhone(raw: string): string {
   return raw.replace(/[\s-]/g, '');
 }
 
+/**
+ * Sms-gateway (and the backend dev generator) issue 5-digit codes — keep this
+ * in sync with `OTP_LENGTH` in @onito/shared-types, which validates the same
+ * codes on the API side.
+ */
+const OTP_LENGTH = 5;
+
 function isValidPhone(phone: string): boolean {
   return /^09\d{9}$/.test(phone);
 }
@@ -73,8 +80,8 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(otp)) {
-      setError('کد تایید باید ۶ رقم باشد');
+    if (otp.length !== OTP_LENGTH || !/^\d+$/.test(otp)) {
+      setError('کد تایید باید ۵ رقم باشد');
       return;
     }
     setError(null);
@@ -205,7 +212,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
                 <div>
                   <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
-                    کد تایید ۶ رقمی
+                    کد تایید ۵ رقمی
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute right-3.5 top-3.5" />
@@ -213,10 +220,10 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                       type="text"
                       dir="ltr"
                       inputMode="numeric"
-                      maxLength={6}
+                      maxLength={OTP_LENGTH}
                       value={otp}
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                      placeholder="••••••"
+                      placeholder="•••••"
                       className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 font-mono text-center tracking-[0.5em] shadow-xs"
                     />
                   </div>
@@ -234,7 +241,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
                 <button
                   type="submit"
-                  disabled={loading || otp.length !== 6}
+                  disabled={loading || otp.length !== OTP_LENGTH}
                   className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"
                 >
                   {loading ? (

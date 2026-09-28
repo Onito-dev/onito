@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash } from "crypto";
+import { OTP_LENGTH } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 
 function hashOtp(code: string): string {
@@ -17,7 +18,11 @@ export class OtpService {
   ) {}
 
   async issue(phone: string, purpose: string): Promise<string> {
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    // Same length as the central SMS gateway so a code looks identical
+    // whichever path generated it (see OTP_LENGTH in @onito/shared-types).
+    const min = 10 ** (OTP_LENGTH - 1);
+    const max = 10 ** OTP_LENGTH;
+    const code = String(Math.floor(min + Math.random() * (max - min)));
     const ttlSeconds = this.config.get<number>("otpTtlSeconds") ?? 120;
 
     await this.prisma.otp.create({

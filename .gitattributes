@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Shell scripts run inside Linux containers: force LF even when the repo is
+# checked out on Windows, otherwise the kernel rejects the shebang.
+*.sh text eol=lf
