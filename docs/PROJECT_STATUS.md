@@ -46,7 +46,7 @@ boundaries; frontends only reach the DB through the backend API.
 | Module | Routes (all under `/api/v1`) | Notes |
 |---|---|---|
 | `health` | `GET /api/health` | liveness |
-| `auth` | `/auth/login`, `/auth/register`, `/auth/request-otp`, `/auth/refresh`, `/auth/logout` | password OR OTP; JWT access+refresh; dev OTP returned as `devCode` |
+| `auth` | `/auth/login`, `/auth/register`, `/auth/request-otp`, `/auth/refresh`, `/auth/logout` | password OR OTP; JWT access+refresh; customer OTP is issued & verified by the central sms-gateway (no local/dev codes) |
 | `me` | `GET /me` | current user + roles/permissions/publisherId |
 | `users` / `roles` | `GET /users`, `GET /roles` | `users_roles.read` |
 | `products` | CRUD `/products` | publisher isolation on list/update |

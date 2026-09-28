@@ -10,7 +10,6 @@ interface AuthTokens {
 }
 
 export interface OtpRequestResult {
-  devCode?: string;
   needsRegister: boolean;
   message?: string;
 }
@@ -249,7 +248,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(data.message || 'ارسال کد تایید ناموفق بود');
     }
     return {
-      devCode: data.devCode,
       needsRegister: !!data.needsRegister,
       message: data.message,
     };

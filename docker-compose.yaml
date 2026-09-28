@@ -15,10 +15,8 @@ services:
       REFRESH_EXPIRES_IN: '${REFRESH_EXPIRES_IN:-7d}'
       COOKIE_SECRET: '${COOKIE_SECRET:?set in .env}'
       CORS_ORIGINS: '${CORS_ORIGINS:-https://new.onito.ir,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir}'
-      SMS_API_BASE_URL: '${SMS_API_BASE_URL:-}'
-      SMS_API_TOKEN: '${SMS_API_TOKEN:-}'
-      SMS_PATTERN_CODE: '${SMS_PATTERN_CODE:-}'
-      SMS_FROM_NUMBER: '${SMS_FROM_NUMBER:-+983000505}'
+      # Customer OTP login is gateway-only (no local fallback): NODE_ENV is
+      # production here, so the backend refuses to boot without all three.
       OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-}'
       OTP_GATEWAY_API_KEY: '${OTP_GATEWAY_API_KEY:-}'
       OTP_GATEWAY_API_SECRET: '${OTP_GATEWAY_API_SECRET:-}'

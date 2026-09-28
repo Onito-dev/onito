@@ -96,6 +96,9 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+/// Legacy: rows from the removed local OTP flow (used before login became
+/// gateway-only, and by the demo seed cleanup). Keep the table so no deploy
+/// needs a destructive migration — nothing reads it at runtime any more.
 model Otp {
   id         String    @id @default(uuid()) @db.Uuid
   phone      String

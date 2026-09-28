@@ -6,12 +6,59 @@ import { z } from "zod";
 const mobileRegex = /^09\d{2}\s?\d{3}\s?\d{4}$/;
 
 /**
- * OTP codes are 5 digits everywhere: the central SMS gateway issues 5-digit
- * codes, the local dev generator mirrors that, and both the storefront input
- * and these request schemas must accept exactly this length. Keep every
- * consumer wired to this constant so the two halves can never drift again.
+ * OTP codes issued by the central sms-gateway are 5 digits. The gateway owns
+ * generation and verification, so only its own 4–12 digit contract is enforced
+ * on the API (see `otpCode`); this constant is the length the UI expects and
+ * displays.
  */
 export const OTP_LENGTH = 5;
+
+/**
+ * Normalize an Iranian mobile number typed by a human into the canonical
+ * `09xxxxxxxxx` form the rest of the app stores and compares against:
+ * Persian/Arabic-Indic digits become ASCII, separators are dropped, and the
+ * `+98` / `0098` / `98` prefixes collapse to a leading zero.
+ *
+ * Customers type numbers every way imaginable (۰۹۱۲…, "0912 345 6789",
+ * "+98 912 345 6789"). Failing those with a generic "invalid request" was the
+ * storefront's most confusing error, so every auth body runs through this
+ * before it is validated.
+ */
+export function normalizeIranianPhone(raw: string): string {
+  const persian = "۰۱۲۳۴۵۶۷۸۹";
+  const arabic = "٠١٢٣٤٥٦٧٨٩";
+  let phone = raw
+    .replace(/[۰-۹]/g, (d) => String(persian.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(arabic.indexOf(d)))
+    .replace(/[\s\-().+]/g, "");
+
+  if (phone.startsWith("0098")) phone = phone.slice(4);
+  else if (phone.startsWith("98") && phone.length === 12) phone = phone.slice(2);
+  if (phone.length === 10 && phone.startsWith("9")) phone = `0${phone}`;
+
+  return phone;
+}
+
+/**
+ * A customer-typed mobile number: normalized first, then checked against the
+ * Iranian mobile shape. The Persian message is what the customer sees —
+ * ZodValidationPipe prefers messages that already read as Persian.
+ */
+const phoneField = () =>
+  z
+    .string()
+    .transform(normalizeIranianPhone)
+    .refine((value) => mobileRegex.test(value), {
+      message: "شماره موبایل معتبر نیست (مثال: 09123456789)",
+    });
+
+/**
+ * An OTP code the customer typed. The gateway accepts 4–12 digits and is the
+ * only thing that can decide whether a code is correct, so pinning an exact
+ * length here would reject codes the gateway would have accepted.
+ */
+const otpCode = () =>
+  z.string().regex(/^\d{4,12}$/, "کد تایید نامعتبر است.");
 
 /** BIGINT tomans as a non-negative integer. */
 const tomans = () => z.number().int().nonnegative();
@@ -220,17 +267,17 @@ export const userSchema = z.object({
 export type User = z.infer<typeof userSchema>;
 
 export const loginBodySchema = z.object({
-  phone: z.string().regex(mobileRegex),
-  password: z.string().min(8).optional(),
-  otp: z.string().length(OTP_LENGTH).optional(),
+  phone: phoneField(),
+  password: z.string().min(8, "رمز عبور حداقل ۸ کاراکتر باشد").optional(),
+  otp: otpCode().optional(),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
 
 export const registerBodySchema = z
   .object({
-    phone: z.string().regex(mobileRegex),
+    phone: phoneField(),
     password: z.string().min(8, "رمز عبور حداقل ۸ کاراکتر باشد").optional(),
-    otp: z.string().length(OTP_LENGTH).optional(),
+    otp: otpCode().optional(),
     displayName: z.string().min(1).optional(),
   })
   .refine((d) => !!d.password || !!d.otp, {
@@ -240,7 +287,7 @@ export const registerBodySchema = z
 export type RegisterBody = z.infer<typeof registerBodySchema>;
 
 export const requestOtpBodySchema = z.object({
-  phone: z.string().regex(mobileRegex),
+  phone: phoneField(),
   purpose: z.enum(["login", "register"]).default("login"),
 });
 export type RequestOtpBody = z.infer<typeof requestOtpBodySchema>;

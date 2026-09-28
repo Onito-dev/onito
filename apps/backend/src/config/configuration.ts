@@ -17,15 +17,10 @@ export const configuration = () => {
     .map((s) => s.trim().replace(/\/+$/, ""))
     .filter(Boolean),
   otpTtlSeconds: 120,
-  // SMS provider (pattern-based) — see .env.example for the shape.
-  // When unset, the backend logs the OTP and returns it as devCode.
-  smsApiBaseUrl: process.env.SMS_API_BASE_URL || "",
-  smsApiToken: process.env.SMS_API_TOKEN || "",
-  smsPatternCode: process.env.SMS_PATTERN_CODE || "",
-  smsFromNumber: process.env.SMS_FROM_NUMBER || "+983000505",
-  // Central OTP & SMS gateway (external project "sms-gateway") — when all
-  // three are set, OTP request/verify is delegated to it instead of the
-  // built-in local OTP flow. See apps/backend/src/auth/otp-gateway.service.ts.
+  // Central OTP & SMS gateway (external project "sms-gateway"). It owns OTP
+  // generation, delivery and verification — customer login has no local OTP
+  // fallback, so these are required (see auth/otp-gateway.service.ts and the
+  // production guard below).
   otpGatewayUrl: process.env.OTP_GATEWAY_URL || "",
   otpGatewayApiKey: process.env.OTP_GATEWAY_API_KEY || "",
   otpGatewayApiSecret: process.env.OTP_GATEWAY_API_SECRET || "",
@@ -55,6 +50,18 @@ export function assertProductionConfig(config: AppConfig = configuration()): voi
 
   const problems: string[] = [];
   if (!config.databaseUrl) problems.push("DATABASE_URL is not set");
+
+  // Customer login is OTP-only and the OTP lives in the gateway: without it
+  // no customer could log in, so refuse to boot rather than serve a deploy
+  // whose login is silently broken.
+  const gatewayEnv: Array<[string, string]> = [
+    ["OTP_GATEWAY_URL", config.otpGatewayUrl],
+    ["OTP_GATEWAY_API_KEY", config.otpGatewayApiKey],
+    ["OTP_GATEWAY_API_SECRET", config.otpGatewayApiSecret],
+  ];
+  for (const [name, value] of gatewayEnv) {
+    if (!value) problems.push(`${name} is not set (customer OTP login is gateway-only)`);
+  }
 
   const secrets: Array<[string, string]> = [
     ["JWT_SECRET", config.jwtSecret],
