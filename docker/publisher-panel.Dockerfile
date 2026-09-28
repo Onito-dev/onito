@@ -4,15 +4,15 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=development
+# npm workspaces install exactly the workspaces whose package.json is present,
+# so this image installs the publisher panel plus its @onito/* workspace deps
+# only (~118 packages instead of ~438 for the whole monorepo).
 COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/logger/package.json packages/logger/
-COPY apps/backend/package.json apps/backend/
-COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
-COPY apps/monitor/package.json apps/monitor/
-RUN npm ci --include=dev
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -29,7 +29,9 @@ ARG NEXT_PUBLIC_API_URL=""
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT=standalone
-RUN npm run build
+# Cache mount keeps `.next/cache` across builds so unchanged pages are not
+# recompiled on every deploy.
+RUN --mount=type=cache,target=/app/apps/publisher-panel/.next/cache npm run build
 # Bundle the standalone runtime tree (workspace layout is preserved:
 # server.js stays at apps/publisher-panel/server.js, node_modules at /app).
 RUN mkdir -p /out/apps/publisher-panel/.next \
@@ -50,4 +52,6 @@ COPY --from=build --chown=nextjs:nextjs /out ./
 USER nextjs
 EXPOSE 3002
 WORKDIR /app/apps/publisher-panel
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3002)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server.js"]

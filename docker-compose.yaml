@@ -4,6 +4,9 @@ services:
       context: .
       dockerfile: docker/backend.Dockerfile
     image: onito/backend
+    # Tini reaps zombie processes and forwards SIGTERM, so `docker compose stop`
+    # shuts the Node process down gracefully instead of waiting for the timeout.
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -24,6 +27,13 @@ services:
       # boots against a stale schema. Set RUN_MIGRATIONS=false when a separate
       # release job owns migrations (see docs/deploy-docker.md).
       RUN_MIGRATIONS: '${RUN_MIGRATIONS:-true}'
+      # P3009 repairs: the entrypoint baselines or rolls back a failed migration
+      # whose state it can prove from the database, instead of dying on it. See
+      # "A migration is recorded as failed" in docs/deploy-docker.md; off stops
+      # the deploy and prints the resolve commands for a human instead.
+      MIGRATE_RECOVERY: '${MIGRATE_RECOVERY:-auto}'
+      MIGRATE_MAX_ATTEMPTS: '${MIGRATE_MAX_ATTEMPTS:-6}'
+      MIGRATE_MAX_RECOVERY_ROUNDS: '${MIGRATE_MAX_RECOVERY_ROUNDS:-6}'
       MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
       MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
@@ -46,6 +56,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: '${STOREFRONT_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}'
     image: onito/storefront
+    init: true
     restart: unless-stopped
     depends_on:
       - backend
@@ -80,6 +91,7 @@ services:
         # bake an absolute base into the client bundle instead.
         NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-}'
     image: onito/admin-panel
+    init: true
     restart: unless-stopped
     depends_on:
       - backend
@@ -95,20 +107,21 @@ services:
       - '3001:3001'
     networks:
       - coolify
-    # healthcheck:
-    #   test:
-    #     - CMD-SHELL
-    #     - 'node -e "fetch(''http://127.0.0.1:3001/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
-    #   interval: 30s
-    #   timeout: 5s
-    #   retries: 3
-    #   start_period: 15s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:3001/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   publisher:
     build:
       context: .
       dockerfile: docker/publisher-panel.Dockerfile
     image: onito/publisher-panel
+    init: true
     restart: unless-stopped
     depends_on:
       - backend
@@ -138,6 +151,7 @@ services:
       context: .
       dockerfile: docker/monitor.Dockerfile
     image: onito/monitor
+    init: true
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -156,6 +170,14 @@ services:
       - coolify
     volumes:
       - monitor-data:/app/apps/monitor/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:3003/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 networks:
   coolify:

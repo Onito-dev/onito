@@ -7,26 +7,31 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=development
+# Only copy the manifests this image needs: npm workspaces install exactly the
+# workspaces that are present. The win here is small (~434 of the monorepo's
+# ~438 packages — the Nest CLI, tsx and the Prisma engines dominate either way),
+# but it keeps the unrelated app manifests out of this image. Add a workspace
+# back if a new dependency points at it — workspace deps must stay complete.
 COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
-COPY packages/api-client/package.json packages/api-client/
 COPY packages/logger/package.json packages/logger/
 COPY apps/backend/package.json apps/backend/
-COPY apps/admin-panel/package.json apps/admin-panel/
-COPY apps/publisher-panel/package.json apps/publisher-panel/
-COPY apps/monitor/package.json apps/monitor/
-RUN npm ci --include=dev
+# Cache mount: repeat builds reuse npm's download cache instead of fetching
+# every tarball again.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app
 ENV NODE_ENV=production
+# Installed before the big COPYs so a change in the app source does not
+# invalidate the (slow) apk layer.
+RUN apk add --no-cache openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/backend/node_modules ./apps/backend/node_modules
 COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY apps/backend ./apps/backend
 WORKDIR /app/apps/backend
-RUN apk add --no-cache openssl
 # Placeholder database URL: prisma generate only needs the env var present.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
 RUN npx prisma generate && npm run build
@@ -38,8 +43,8 @@ ENV PORT=4000
 # Prisma checks for CLI updates on every invocation; skip it so a deploy on a
 # network-restricted host does not stall on startup.
 ENV CHECKPOINT_DISABLE=1
-RUN apk add --no-cache openssl
-RUN addgroup -S nestjs && adduser -S nestjs -G nestjs
+RUN apk add --no-cache openssl \
+  && addgroup -S nestjs && adduser -S nestjs -G nestjs
 COPY --from=build --chown=nestjs:nestjs /app/node_modules ./node_modules
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/node_modules ./apps/backend/node_modules
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/dist ./apps/backend/dist
@@ -60,6 +65,10 @@ RUN tr -d '\r' < ./apps/backend/docker-entrypoint.sh > ./apps/backend/docker-ent
 WORKDIR /app/apps/backend
 USER nestjs
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+# The server only starts listening after the entrypoint has migrated, so the
+# health window has to cover the migration phase: 60s of start period plus three
+# polls at 15s. Raise the start period together with MIGRATE_MAX_ATTEMPTS and
+# MIGRATE_MAX_RECOVERY_ROUNDS if the database is slow to reach.
+HEALTHCHECK --interval=15s --timeout=10s --start-period=60s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["./docker-entrypoint.sh"]
