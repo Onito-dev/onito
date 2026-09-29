@@ -24,6 +24,35 @@ import { hashPassword, sha256, verifyPassword } from "./crypto.util";
 /** Roles that always authenticate with phone + password (no OTP). */
 const PASSWORD_ONLY_ROLES = ["admin", "super_admin", "publisher"];
 
+/**
+ * Every storage format an Iranian mobile may sit under in `users.phone`.
+ *
+ * Customers type — and the API canonicalises to — `09xxxxxxxxx`, but rows
+ * that came in from the previous site / a SQL export kept whatever shape they
+ * were written in: `98912…`, `+98912…`, `00989…`, `912…`. Looking a number up
+ * as an exact string made every one of those accounts invisible to login.
+ */
+function phoneStorageVariants(phone: string): string[] {
+  const digits = phone.replace(/[\s\-().+]/g, "");
+  const national = /^(?:0098|98|0)?(9\d{9})$/.exec(digits)?.[1];
+  if (!national) return [phone];
+  return [
+    ...new Set([phone, national, `0${national}`, `98${national}`, `+98${national}`, `0098${national}`]),
+  ];
+}
+
+/**
+ * The subscriber number: digit characters only (either alphabet), last ten.
+ * Two phones with the same one are the same human, however the row was written.
+ */
+function subscriberDigits(phone: string): string {
+  return phone
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/\D/g, "")
+    .slice(-10);
+}
+
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
@@ -42,16 +71,130 @@ export class AuthService {
     private readonly rbac: RbacService
   ) {}
 
+  // ── Account lookup ─────────────────────────────────────────────────
+  /**
+   * Every account that may be the customer behind a typed phone number.
+   *
+   * Looking the number up as an exact string was the root of the "it deletes
+   * my account and registers me again" report: a row imported as `+98912…`
+   * (or any other storage format) never matched, so a returning customer was
+   * read as a first-time visitor — the code was issued as a *register* code and
+   * `register` then created a SECOND user + customer for the same human. The
+   * old row was never deleted; it simply stopped being the account the customer
+   * signed into, which hides all of its orders, wallet and addresses.
+   *
+   * The exact string wins (that is what the customer typed); otherwise the
+   * OLDEST account wins, because imported data and its order history hang off
+   * it. Duplicates are shouted about instead of being silently picked from.
+   */
+  private async findAccountsByPhone(phone: string) {
+    const accounts = await this.prisma.user.findMany({
+      where: { phone: { in: phoneStorageVariants(phone) } },
+      include: { roles: { include: { role: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+    if (accounts.length <= 1) return accounts.length ? accounts : this.fallbackByDigits(phone);
+
+    this.logger.error(
+      `duplicate accounts for ${phone}: ${accounts
+        .map((a) => `${a.id}(${a.phone ?? "-"})`)
+        .join(", ")} — signing in to the oldest one; the others need a manual merge`
+    );
+    const exact = accounts.find((a) => a.phone === phone);
+    return exact ? [exact, ...accounts.filter((a) => a.id !== exact.id)] : accounts;
+  }
+
+  /**
+   * Last resort for rows whose phone is stored in a shape no prefix rule can
+   * predict — `0912 345 6789`, `+98 (912) 345-6789`, `٠٩١٢٣٤٥٦٧٨٩`. Compare the
+   * last ten digits (the subscriber number) in SQL, the only place that can
+   * strip separators and non-ASCII digits. Deliberately a fallback, wrapped so
+   * a broken query degrades to "unknown number" instead of failing the login.
+   */
+  private async fallbackByDigits(phone: string) {
+    const national = phone.replace(/\D/g, "").slice(-10);
+    if (!/^9\d{9}$/.test(national)) return [];
+    try {
+      const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM users
+         WHERE right(
+                 regexp_replace(translate(phone, '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'), '[^0-9]', '', 'g'),
+                 10
+               ) = ${national}
+         ORDER BY created_at ASC
+         LIMIT 1`;
+      const id = rows[0]?.id;
+      if (!id) return [];
+      this.logger.warn(`phone ${phone} matched an unconventionally stored row (user ${id})`);
+      const account = await this.prisma.user.findUnique({
+        where: { id },
+        include: { roles: { include: { role: true } } },
+      });
+      return account ? [account] : [];
+    } catch (err) {
+      this.logger.error(`digits phone lookup failed for ${phone}: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
+  /**
+   * Rewrite a non-canonical stored phone once the customer has proved ownership
+   * by signing in, so the same human can never be looked up two ways again.
+   * Skipped when a duplicate already owns the canonical number (that needs a
+   * merge, not an overwrite) and never allowed to fail a login.
+   */
+  private async canonicalizeStoredPhone(
+    account: { id: string; phone: string | null },
+    typedPhone: string
+  ) {
+    if (!account.phone || account.phone === typedPhone) return;
+    // Guard on the subscriber number, not on the prefix: it is the same proof
+    // the lookup itself used, so a row reachable by any lookup is repairable.
+    if (subscriberDigits(account.phone) !== subscriberDigits(typedPhone)) return;
+    if (!/^9\d{9}$/.test(subscriberDigits(account.phone))) return; // not a mobile at all
+    try {
+      const taken = await this.prisma.user.findUnique({ where: { phone: typedPhone } });
+      if (taken) {
+        this.logger.error(
+          `cannot normalise ${account.id}: ${typedPhone} is already taken by ${taken.id}`
+        );
+        return;
+      }
+      await this.prisma.user.update({ where: { id: account.id }, data: { phone: typedPhone } });
+      this.logger.warn(`normalised imported phone of user ${account.id} to ${typedPhone}`);
+    } catch (err) {
+      this.logger.error(`phone normalisation failed for ${account.id}: ${(err as Error).message}`);
+    }
+  }
+
+  /** The shared tail of login and of registering a phone that already exists. */
+  private async signIn(
+    account: { id: string; phone: string | null; displayName: string },
+    typedPhone: string
+  ) {
+    await this.canonicalizeStoredPhone(account, typedPhone);
+    await this.prisma.user.update({
+      where: { id: account.id },
+      data: { lastLoginAt: new Date() },
+    });
+
+    const tokens = await this.issueTokens(account.id);
+    return {
+      success: true,
+      data: {
+        user: { id: account.id, phone: typedPhone, displayName: account.displayName },
+        ...tokens,
+      },
+    };
+  }
+
   // ── OTP ────────────────────────────────────────────────────────────
   /**
    * OTP is for end customers only — staff (admin/super_admin/publisher) must
    * log in with phone + password, so we never send codes to their numbers.
    */
   async requestOtp(dto: RequestOtpBody) {
-    const existing = await this.prisma.user.findUnique({
-      where: { phone: dto.phone },
-      include: { roles: { include: { role: true } } },
-    });
+    const existing = (await this.findAccountsByPhone(dto.phone))[0] ?? null;
 
     // Smart flow: a store login form only asks for the phone once. If the
     // number is not registered yet and the caller asked for a login code, we
@@ -62,7 +205,7 @@ export class AuthService {
       purpose = "register";
       needsRegister = true;
     } else if (dto.purpose === "register" && existing) {
-      throw new ConflictException("این شماره قبلاً ثبت شده است.");
+      throw new ConflictException("این شماره قبلاً ثبت شده است. لطفاً با همین شماره وارد شوید.");
     }
 
     // Staff accounts are password-only: reject OTP requests for them.
@@ -120,8 +263,37 @@ export class AuthService {
 
   // ── Register (password OR OTP) ─────────────────────────────────────
   async register(dto: RegisterBody) {
-    const existing = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
-    if (existing) throw new ConflictException("این شماره قبلاً ثبت شده است.");
+    const existing = (await this.findAccountsByPhone(dto.phone))[0];
+
+    // An OTP proves the customer owns this number, so an existing account is
+    // not a conflict — it is the account they must be signed into. Registering
+    // a second row here is exactly what made returning customers look freshly
+    // registered and hid their history behind an orphaned account.
+    if (existing && dto.otp) {
+      if (existing.roles.some((r) => PASSWORD_ONLY_ROLES.includes(r.role.slug))) {
+        throw new UnauthorizedException("ورود این حساب فقط با رمز عبور امکان‌پذیر است.");
+      }
+      // The code may have been issued as a login code (the storefront asks for a
+      // login code and only learns it needs to register from the answer), so
+      // both purposes are accepted here.
+      if (!(await this.verifyOtpForAnyPurpose(dto.phone, dto.otp, ["register", "login"]))) {
+        throw new UnauthorizedException("کد تایید نامعتبر یا منقضی است.");
+      }
+      // Never rename an account behind the customer's back; only fill a blank one.
+      if (dto.displayName && !existing.displayName) {
+        await this.prisma.user.update({
+          where: { id: existing.id },
+          data: { displayName: dto.displayName },
+        });
+        existing.displayName = dto.displayName;
+      }
+      return this.signIn(existing, dto.phone);
+    }
+
+    // A password alone never proves ownership of an existing account.
+    if (existing) {
+      throw new ConflictException("این شماره قبلاً ثبت شده است. لطفاً با همین شماره وارد شوید.");
+    }
 
     if (dto.otp) {
       const ok = await this.verifyOtp(dto.phone, dto.otp, "register");
@@ -153,10 +325,7 @@ export class AuthService {
 
   // ── Login (password OR OTP) ────────────────────────────────────────
   async login(dto: LoginBody) {
-    const user = await this.prisma.user.findUnique({
-      where: { phone: dto.phone },
-      include: { roles: { include: { role: true } } },
-    });
+    const user = (await this.findAccountsByPhone(dto.phone))[0];
     if (!user) throw new UnauthorizedException("شماره موبایل یا رمز عبور اشتباه است.");
     if (user.status === "suspended") throw new UnauthorizedException("حساب غیرفعال است.");
 
@@ -177,19 +346,7 @@ export class AuthService {
       throw new BadRequestException("رمز عبور یا کد تایید الزامی است.");
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    });
-
-    const tokens = await this.issueTokens(user.id);
-    return {
-      success: true,
-      data: {
-        user: { id: user.id, phone: user.phone, displayName: user.displayName },
-        ...tokens,
-      },
-    };
+    return this.signIn(user, dto.phone);
   }
 
   // ── Refresh (rotates the refresh token) ────────────────────────────
@@ -272,6 +429,24 @@ export class AuthService {
   }
 
   // ── OTP verification (gateway only) ────────────────────────────────
+  /**
+   * The same code may have been issued under either purpose: the storefront
+   * asks for a *login* code and only learns that it has to register from the
+   * answer, so a code stored as `login` must still verify a register call (and
+   * the reverse). A wrong code simply finds no pending request under the other
+   * purpose and is rejected by the gateway's own request id.
+   */
+  private async verifyOtpForAnyPurpose(
+    phone: string,
+    code: string,
+    purposes: string[]
+  ): Promise<boolean> {
+    for (const purpose of purposes) {
+      if (await this.verifyOtp(phone, code, purpose)) return true;
+    }
+    return false;
+  }
+
   /**
    * Verify a customer-submitted code against the central sms-gateway, the only
    * OTP authority: this backend never generates, stores or checks codes itself.

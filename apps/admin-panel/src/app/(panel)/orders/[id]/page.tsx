@@ -110,7 +110,7 @@ interface OrderDetail {
   } | null;
   createdAt: string;
   customer?: {
-    user?: { displayName?: string | null; phone?: string | null } | null;
+    user?: { displayName?: string | null; fullName?: string | null; phone?: string | null } | null;
   } | null;
   items: OrderItem[];
   payments: OrderPayment[];
@@ -642,7 +642,12 @@ export default function OrderDetailPage() {
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-bold text-slate-900">مشتری</h2>
             <div className="space-y-1.5 text-sm">
-              <div className="font-medium text-slate-900">{order.customer?.user?.displayName ?? order.recipientName ?? "—"}</div>
+              {/* Account identity: the real name first, the display name (a
+                  nickname) only as a fallback. The recipient/parcel name stays
+                  in its own row below. */}
+              <div className="font-medium text-slate-900">
+                {order.customer?.user?.fullName || order.customer?.user?.displayName || order.recipientName || "—"}
+              </div>
               <div dir="ltr" className="flex items-center gap-1.5 text-start text-xs text-slate-500">
                 <Phone className="h-3.5 w-3.5 text-slate-400" />
                 <span>{order.customer?.user?.phone ?? order.recipientPhone ?? "بدون شماره"}</span>

@@ -1,0 +1,12 @@
+-- Separate the customer's REAL name from their DISPLAY name.
+--
+-- `display_name` was doing four jobs at once: the greeting in the store, the
+-- "نام نمایشی" typed at registration, the "نام و نام خانوادگی" of the profile
+-- form, and the default recipient of a new shipping address. The name printed
+-- on an invoice or a parcel belongs to the address/order it ships to
+-- (`customer_addresses.recipient_name`, `orders.recipient_name`) and must never
+-- be the account's display name, so the real name gets its own column.
+--
+-- Additive and safe on live data: existing rows keep `full_name = ''`, and
+-- nothing is renamed, moved or deleted.
+ALTER TABLE "users" ADD COLUMN "full_name" TEXT NOT NULL DEFAULT '';

@@ -16,7 +16,13 @@ model User {
   phone         String?       @unique
   email         String?       @unique
   passwordHash  String?       @map("password_hash")
+  /// How the customer is ADDRESSED in the store (greeting, avatar initial) —
+  /// deliberately separate from `fullName` and from the name printed on an
+  /// invoice or a parcel, which belong to the address/order they are attached
+  /// to (`customer_addresses.recipient_name`, `orders.recipient_name`).
   displayName   String        @default("") @map("display_name")
+  /// The customer's real name (نام و نام خانوادگی) — identity, not branding.
+  fullName      String        @default("") @map("full_name")
   username      String?       @unique
   status        String        @default("active") // active | suspended | deleted
   wpUserId      BigInt?       @unique @map("wp_user_id")

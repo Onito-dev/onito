@@ -21,7 +21,8 @@ CREATE TABLE users (
   phone         TEXT UNIQUE,                         -- login (Iranian store)
   email         TEXT UNIQUE,
   password_hash TEXT,                                -- argon2id/bcrypt (backend)
-  display_name  TEXT NOT NULL DEFAULT '',
+  display_name  TEXT NOT NULL DEFAULT '',             -- how the store ADDRESSES the customer
+  full_name     TEXT NOT NULL DEFAULT '',             -- real name (نام و نام خانوادگی); the invoice/parcel name lives on the address/order
   username      TEXT UNIQUE,
   status        TEXT NOT NULL DEFAULT 'active'
                 CHECK (status IN ('active','suspended','deleted')),

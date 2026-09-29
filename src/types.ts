@@ -408,7 +408,10 @@ export interface UserWallet {
 export interface User {
   id: string;
   phone: string;
+  /** How the customer is addressed in the store (never an invoice/parcel name). */
   displayName: string;
+  /** The customer's real name, kept separate from the display name. */
+  fullName?: string;
   username: string;
   email?: string;
   role: 'user' | 'admin' | 'vendor';

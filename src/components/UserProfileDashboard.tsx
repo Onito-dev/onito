@@ -59,7 +59,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'wallet' | 'installments' | 'orders' | 'addresses' | 'settings'>(initialTab);
   const { mode, setMode } = useTheme();
-  const { tokens } = useAuth();
+  const { tokens, updateProfile } = useAuth();
 
   // Dedicated Order Installment Payment Modal state
   const [selectedOrderForInstallments, setSelectedOrderForInstallments] = useState<Order | null>(null);
@@ -68,7 +68,9 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
   // Add Address Modal state
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
-  const [newRecipientName, setNewRecipientName] = useState(user.displayName);
+  // A recipient (invoice/parcel) name defaults to the customer's REAL name when
+  // we know it — never to the display name, which is a nickname.
+  const [newRecipientName, setNewRecipientName] = useState(user.fullName || user.displayName);
   const [newPhone, setNewPhone] = useState(user.phone);
   const [newProvince, setNewProvince] = useState('تهران');
   const [newCity, setNewCity] = useState('تهران');
@@ -78,11 +80,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   // Toast / Copy notification
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
-  // Profile Edit State
+  // Profile Edit State — only the fields the ACCOUNT owns. The phone is shown
+  // read-only (it is the login identity the account, and its imported orders,
+  // are found by), and the invoice/parcel name is not here at all: it belongs to
+  // each address and order (`recipientName`).
   const [displayName, setDisplayName] = useState(user.displayName);
+  const [fullName, setFullName] = useState(user.fullName || '');
   const [email, setEmail] = useState(user.email || '');
-  const [phone, setPhone] = useState(user.phone);
-  const [telegramUsername, setTelegramUsername] = useState(user.telegramUsername || '');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSavedMsg, setProfileSavedMsg] = useState(false);
 
   // The wallet shown here is the BACKEND wallet (balance + ledger). It used to
@@ -201,17 +207,27 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   };
 
   // Save Profile Details
-  const handleSaveProfile = (e: React.FormEvent) => {
+  //
+  // This used to write into local React state only (`onUpdateUser`), so every
+  // edit silently vanished on reload. It now persists through PATCH /api/v1/me
+  // and the answer refreshes the signed-in user.
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateUser({
-      ...user,
-      displayName,
-      email,
-      phone,
-      telegramUsername
-    });
-    setProfileSavedMsg(true);
-    setTimeout(() => setProfileSavedMsg(false), 3000);
+    setProfileError(null);
+    setProfileSaving(true);
+    try {
+      await updateProfile({
+        displayName: displayName.trim(),
+        fullName: fullName.trim(),
+        email: email.trim()
+      });
+      setProfileSavedMsg(true);
+      setTimeout(() => setProfileSavedMsg(false), 3000);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'ذخیره تغییرات ناموفق بود');
+    } finally {
+      setProfileSaving(false);
+    }
   };
 
   return (
@@ -999,8 +1015,17 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 <span>اطلاعات حساب کاربری و تنظیمات ورود</span>
               </h3>
-              <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">مشخصات هویتی و شماره تلفن حساب کاربری</p>
+              <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
+                نام نمایشی جدا از نام واقعی شماست. نام روی فاکتور و بسته، همان نام گیرندهٔ هر آدرس است.
+              </p>
             </div>
+
+            {profileError && (
+              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-500 p-3 rounded-2xl text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{profileError}</span>
+              </div>
+            )}
 
             {profileSavedMsg && (
               <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 p-3 rounded-2xl text-xs flex items-center gap-2 animate-in fade-in">
@@ -1012,7 +1037,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-[var(--cs-text-secondary)] font-bold block">نام و نام خانوادگی:</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">نام نمایشی (در فروشگاه با این نام خطاب می‌شوید):</label>
                   <input
                     type="text"
                     value={displayName}
@@ -1023,13 +1048,13 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[var(--cs-text-secondary)] font-bold block">شماره تلفن همراه (احراز هویت شده):</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">نام و نام خانوادگی (نام واقعی):</label>
                   <input
                     type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 font-mono text-left"
-                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="مثلاً: سارا محمدی"
+                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500"
                   />
                 </div>
               </div>
@@ -1046,23 +1071,29 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[var(--cs-text-secondary)] font-bold block">شناسه تلگرام (جهت اطلاع‌رسانی پیش‌خرید):</label>
+                  <label className="text-[var(--cs-text-secondary)] font-bold block">شماره تلفن همراه (شمارهٔ ورود، غیرقابل تغییر):</label>
+                  {/* The phone is the login identity — this field used to be
+                      editable and the edit was silently thrown away. */}
                   <input
                     type="text"
-                    value={telegramUsername}
-                    onChange={(e) => setTelegramUsername(e.target.value)}
-                    placeholder="@username"
-                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text)] focus:outline-none focus:border-violet-500 font-mono text-left"
+                    value={user.phone}
+                    readOnly
+                    disabled
+                    className="w-full bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-2.5 text-[var(--cs-text-muted)] font-mono text-left cursor-not-allowed"
                   />
+                  <p className="text-[11px] text-[var(--cs-text-muted)]">
+                    برای تغییر شمارهٔ ورود با پشتیبانی تماس بگیرید.
+                  </p>
                 </div>
               </div>
 
               <div className="pt-3">
                 <button
                   type="submit"
-                  className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-6 py-2.5 rounded-2xl transition-colors shadow-md text-xs"
+                  disabled={profileSaving}
+                  className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 disabled:opacity-60 text-white font-bold px-6 py-2.5 rounded-2xl transition-colors shadow-md text-xs"
                 >
-                  ذخیره تغییرات مشخصات
+                  {profileSaving ? 'در حال ذخیره…' : 'ذخیره تغییرات مشخصات'}
                 </button>
               </div>
             </form>

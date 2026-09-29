@@ -869,6 +869,76 @@ failed a different handful on every back-to-back batch run.
 
 ---
 
+## 4j. Account identity: login reuse, name separation, profile editing (2026-09-29, fourth pass)
+
+**Symptom reported from production:** logging in with a phone number that was
+already imported "deleted the data of that number and registered the user again".
+
+**Cause (verified):** nothing ever deleted a user — no `user.delete`/`deleteMany`
+exists anywhere in the codebase, or in any commit. Login looked the typed number
+up as an **exact string** against `users.phone`, so a row imported as `+98912…`
+(or `98912…`, `912…`) never matched: `request-otp` answered `needsRegister: true`,
+the store showed the registration form, and `register` created a **second** user +
+CRM customer for the same person. Orders, wallet and addresses are all scoped to
+the signed-in `customer.userId` (`orders.myOrders`), so the duplicate account was
+empty while the original row sat there holding all the history — indistinguishable
+from deletion for the customer. The importer's `wp-<id>` fallback (no mobile meta
+in WooCommerce) goes further: the phone was never stored, so that account can
+never be found by login at all.
+
+**Fix (`auth.service.ts`):**
+- `findAccountsByPhone` matches every storage format (`09…`, `9…`, `98…`, `+98…`,
+  `0098…`), exact string first, else the **oldest** account (the one the imported
+  history hangs off), and logs every duplicate it sees.
+- `fallbackByDigits` compares the last ten digits in SQL (`translate` +
+  `regexp_replace` + `right`) for shapes no prefix rule can predict —
+  `0912 345 6789`, `+98 (912) 123-4567`, Persian/Arabic digits. It is a wrapped
+  fallback: a broken query degrades to "unknown number", never a failed login.
+- `register` no longer refuses an existing phone outright: with a **valid OTP** it
+  signs the customer into the account they already own (no new rows, and the
+  stored display name is never overwritten behind their back). A password alone is
+  still refused (409) — that path would be an account takeover — and staff
+  accounts stay password-only.
+- `verifyOtpForAnyPurpose` accepts a code issued under either purpose (the store
+  asks for a *login* code and only learns it must register from the answer).
+- `canonicalizeStoredPhone` rewrites a matched non-canonical phone to
+  `09xxxxxxxxx` after the customer proves ownership by signing in, unless the
+  canonical value is already taken by another account (that needs a merge).
+
+**Name separation:** `users.display_name` was doing four jobs at once (store
+greeting, registration «نام نمایشی», the profile form's «نام و نام خانوادگی», and
+the default recipient name of a new address). New column `users.full_name`
+(نام واقعی, migration `20260929190000_add_user_full_name`, additive with an empty
+default so a deploy touches no existing row). Shipping/invoice names stay where
+they belong: `customer_addresses.recipient_name` and the per-order snapshot
+`orders.recipient_name`. The admin order screen now shows the account's real name
+in the customer block (recipient name stays in its own row), and the CRM list /
+search use the real name.
+
+**Profile editing:** the account form only wrote to local React state, so every
+edit vanished on reload — there was no `PATCH /v1/me` endpoint at all. Added
+`PATCH /v1/me` (display name, real name, email; phone deliberately read-only as it
+is the login key; `P2002` → 409 on a taken email), the storefront proxy
+`app/api/me/route.ts`, `AuthContext.updateProfile`, and a form that separates
+«نام نمایشی» from «نام واقعی» and shows the login phone as non-editable (the
+Telegram field was dropped: no such column exists, so it silently discarded input).
+
+**Data side:** `scripts/repair-legacy-accounts.mjs` (dry-run by default) reports
+non-canonical phones, duplicates sharing a subscriber number (with the data each
+holds), `wp-<id>` accounts plus the phone numbers their own addresses/orders carry
+(with the `UPDATE` printed, never run), and accounts with no CRM row. `--apply`
+performs only the provably safe write: normalizing a phone format when the
+canonical value is still free. It never deletes or merges.
+
+**Verification:** the full auth harness (47 assertions, in-memory Prisma stub)
+reproduced the bug before the fix and passes after it; the fallback SQL was run on
+real Postgres (PGlite) for six storage formats; the controller harness checks the
+route/schema/trim/409 behaviour; the repair tool ran against a real Postgres
+seeded by the project's own migrations (all nine apply cleanly);
+`typecheck` is clean for backend, storefront, admin, publisher and shared-types.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:

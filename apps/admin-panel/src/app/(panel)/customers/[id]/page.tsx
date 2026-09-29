@@ -42,7 +42,7 @@ interface CustomerDetail {
   lastOrderAt?: string | null;
   internalNotes?: string | null;
   createdAt: string;
-  user?: { id: string; phone?: string | null; displayName?: string | null; email?: string | null; createdAt: string } | null;
+  user?: { id: string; phone?: string | null; displayName?: string | null; fullName?: string | null; email?: string | null; createdAt: string } | null;
   tagLinks?: Array<{ tag: { slug: string; nameFa: string } }>;
   addresses: CustomerAddress[];
   orders: CustomerOrder[];
@@ -143,7 +143,9 @@ export default function CustomerDetailPage() {
           <ArrowRight className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{customer.user?.displayName ?? "—"}</h1>
+          <h1 className="text-xl font-bold text-slate-900">
+            {customer.user?.fullName || customer.user?.displayName || "—"}
+          </h1>
           <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
             {customer.user?.phone && <span dir="ltr">{customer.user.phone}</span>}
             {customer.user?.email && <span>{customer.user.email}</span>}

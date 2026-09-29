@@ -14,7 +14,7 @@ interface CustomerRow {
   totalSpentToman: number;
   firstOrderAt?: string | null;
   lastOrderAt?: string | null;
-  user?: { id: string; phone?: string | null; displayName?: string | null } | null;
+  user?: { id: string; phone?: string | null; displayName?: string | null; fullName?: string | null } | null;
   tagLinks?: Array<{ tag: { slug: string; nameFa: string } }>;
 }
 
@@ -102,7 +102,10 @@ export default function CustomersPage() {
                 {rows.map((row) => (
                   <tr key={row.id} className="transition-colors hover:bg-slate-50">
                     <td className="max-w-44 px-4 py-3">
-                      <div className="truncate font-medium text-slate-900">{row.user?.displayName ?? "—"}</div>
+                      {/* The CRM list is about identity: real name first. */}
+                      <div className="truncate font-medium text-slate-900">
+                        {row.user?.fullName || row.user?.displayName || "—"}
+                      </div>
                       {row.user?.phone ? <div dir="ltr" className="mt-0.5 truncate text-[11px] text-slate-400">{row.user.phone}</div> : null}
                     </td>
                     <td className="px-4 py-3 tabular-nums text-slate-600">{formatNumberFa(row.totalOrders)}</td>

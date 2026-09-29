@@ -14,6 +14,13 @@ export interface OtpRequestResult {
   message?: string;
 }
 
+/** The fields the account itself owns — never the phone, never a shipping name. */
+export interface ProfilePatch {
+  displayName?: string;
+  fullName?: string;
+  email?: string;
+}
+
 interface AuthContextType {
   user: User | null;
   tokens: AuthTokens | null;
@@ -23,6 +30,7 @@ interface AuthContextType {
   requestOtp: (phone: string) => Promise<OtpRequestResult>;
   loginWithOtp: (phone: string, otp: string) => Promise<void>;
   registerWithOtp: (phone: string, otp: string, displayName?: string) => Promise<void>;
+  updateProfile: (patch: ProfilePatch) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -98,7 +106,7 @@ async function loadCustomerAddresses(token: string): Promise<User['addresses']> 
 }
 
 function mapBackendUser(data: {
-  user: { id: string; phone: string; displayName: string; username?: string; email?: string; status?: string; createdAt?: string; customer?: { id?: string; totalOrders?: number; totalSpentToman?: number } };
+  user: { id: string; phone: string; displayName: string; fullName?: string | null; username?: string; email?: string; status?: string; createdAt?: string; customer?: { id?: string; totalOrders?: number; totalSpentToman?: number } };
   roles: string[];
   permissions?: string[];
   publisherId?: string | null;
@@ -107,6 +115,8 @@ function mapBackendUser(data: {
     id: data.user.id,
     phone: data.user.phone,
     displayName: data.user.displayName,
+    // Real name — kept apart from the display name on purpose.
+    fullName: data.user.fullName || undefined,
     username: data.user.username || `user_${data.user.phone.slice(-4)}`,
     email: data.user.email,
     role: data.roles.includes('admin') ? 'admin' : data.roles.includes('publisher') ? 'vendor' : 'user',
@@ -315,6 +325,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /**
+   * Save profile edits and refresh the signed-in user from the server response.
+   * Called from the account page, which can no longer "save" into local state
+   * only — that is why every edit used to disappear on reload.
+   */
+  const updateProfile = useCallback(
+    async (patch: ProfilePatch) => {
+      if (!tokens?.accessToken) throw new Error('برای ویرایش اطلاعات ابتدا وارد شوید.');
+
+      const res = await fetch('/api/me', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(patch),
+      });
+      const body = await res.json();
+      if (!res.ok || !body?.success) {
+        throw new Error(body?.message || 'ذخیره تغییرات ناموفق بود');
+      }
+
+      if (body.data) {
+        const mapped = mapBackendUser(body.data as BackendProfile);
+        // Addresses are not part of the profile payload — keep what we have.
+        setUser((prev) => ({ ...mapped, addresses: prev?.addresses ?? [] }));
+      }
+    },
+    [tokens]
+  );
+
   const logout = useCallback(() => {
     // Fire-and-forget: revoke the refresh token server-side (no proxy route
     // needed — the backend still rotates it on the next refresh attempt).
@@ -341,6 +382,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestOtp,
         loginWithOtp,
         registerWithOtp,
+        updateProfile,
         logout,
         isAuthenticated: !!user && !!tokens,
       }}

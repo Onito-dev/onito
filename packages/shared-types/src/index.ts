@@ -261,6 +261,8 @@ export const userSchema = z.object({
   phone: z.string().regex(mobileRegex).optional(),
   email: z.string().email().optional(),
   displayName: z.string().min(1),
+  /** Real name (نام و نام خانوادگی) — separate from the display name. */
+  fullName: z.string().optional(),
   username: z.string().optional(),
   status: z.enum(["active", "suspended", "deleted"]),
   wpUserId: z.number().int().positive().optional(),
@@ -308,6 +310,36 @@ export const authTokensSchema = z.object({
   expiresIn: z.number().int().positive(),
 });
 export type AuthTokens = z.infer<typeof authTokensSchema>;
+
+/**
+ * Customer profile edit: display name, real name and email.
+ *
+ * The phone is deliberately absent — it is the login identity and the unique key
+ * an account (and its imported orders) is found by, so changing it is a support
+ * action, not a form field. The name printed on an invoice or a parcel is NOT
+ * here either: it belongs to the address/order being shipped to.
+ *
+ * Every field is optional (the form sends only what changed) and an empty
+ * string clears the optional ones.
+ */
+export const updateProfileBodySchema = z.object({
+  displayName: z.string().min(1, "نام نمایشی نمی‌تواند خالی باشد").max(80).optional(),
+  fullName: z.string().max(150, "نام و نام خانوادگی بیش از حد بلند است").optional(),
+  // An empty string clears the address, anything else must look like an email.
+  // Deliberately a single refined string rather than a union with z.literal(""):
+  // Zod hides a union's field messages inside `unionErrors`, where the
+  // validation pipe cannot find them and the customer would read the generic
+  // «درخواست نامعتبر است» instead of the reason.
+  email: z
+    .string()
+    .max(200, "ایمیل بیش از حد بلند است")
+    .refine(
+      (value) => value.trim() === "" || z.string().email().safeParse(value.trim()).success,
+      "ایمیل معتبر نیست"
+    )
+    .optional(),
+});
+export type UpdateProfileBody = z.infer<typeof updateProfileBodySchema>;
 
 // ─── RBAC ───────────────────────────────────────────────────────────────
 

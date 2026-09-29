@@ -7,7 +7,12 @@ import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 
 const CUSTOMER_INCLUDE = {
-  user: { select: { id: true, phone: true, email: true, displayName: true, createdAt: true } },
+  // `fullName` (نام واقعی) travels next to `displayName` (نام نمایشی) so the
+  // panels can show the customer's real name where identity matters — the name
+  // on an invoice/parcel is read from the order/address, never from here.
+  user: {
+    select: { id: true, phone: true, email: true, displayName: true, fullName: true, createdAt: true },
+  },
   tagLinks: { include: { tag: { select: { slug: true, nameFa: true } } } },
 } satisfies Prisma.CustomerInclude;
 
@@ -26,6 +31,7 @@ export class CustomersService {
       where.user = {
         OR: [
           { displayName: contains(params.search) },
+          { fullName: contains(params.search) },
           { phone: contains(params.search) },
           { email: contains(params.search) },
         ],
