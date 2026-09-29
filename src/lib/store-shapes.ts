@@ -106,7 +106,11 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     originalPriceToman:
       raw.originalPriceToman == null ? undefined : asNumber(raw.originalPriceToman),
     inStock: raw.inStock !== undefined ? asBool(raw.inStock) : asString(raw.productType) !== "out_of_stock",
-    stockCount: asNumber(raw.stockCount),
+    // `null` means the product is untracked — keep that distinct from 0, which
+    // means tracked and sold out.
+    stockCount: raw.stockCount == null ? undefined : asNumber(raw.stockCount),
+    inventoryTracked:
+      raw.inventoryTracked == null ? undefined : asBool(raw.inventoryTracked),
     minPlayers: asNumber(raw.minPlayers, 1),
     maxPlayers: asNumber(raw.maxPlayers, 1),
     bestPlayerCount: asString(raw.bestPlayerCount, "-"),

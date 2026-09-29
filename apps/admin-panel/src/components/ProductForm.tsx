@@ -24,6 +24,7 @@ import {
   ErrorBox,
 } from "@/components/ui";
 import type { Product } from "@onito/shared-types";
+import { ImageUploader } from "@/components/ImageUploader";
 
 type ProductDetail = Product & {
   publisher?: { id: string; nameFa: string; slug: string } | null;
@@ -600,16 +601,22 @@ export default function ProductForm({ productId }: { productId?: string }) {
               </button>
             )}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="تصویر جعبه (کاور) — آدرس تصویر">
-              <input
-                dir="ltr"
-                className={`${inputCls} text-xs`}
-                value={form.coverUrl}
-                onChange={(e) => set({ coverUrl: e.target.value })}
-                placeholder="https://… یا /uploads/…"
-              />
-            </Field>
+          <div className="space-y-4">
+            <ImageUploader
+              label="تصویر جعبه (کاور)"
+              multiple={false}
+              hint="این تصویر در لیست فروشگاه و بالای صفحهٔ محصول نمایش داده می‌شود."
+              value={form.coverUrl.trim() ? [form.coverUrl.trim()] : []}
+              onChange={(urls) => set({ coverUrl: urls[0] ?? "" })}
+            />
+
+            <ImageUploader
+              label="تصاویر گالری"
+              hint="با کلیک روی ستارهٔ هر تصویر می‌توانید آن را به‌عنوان کاور انتخاب کنید."
+              value={galleryUrls}
+              onChange={(urls) => set({ galleryText: urls.join("\n") })}
+            />
+
             <Field label="ویدیو معرفی (اختیاری)">
               <input
                 dir="ltr"
@@ -620,16 +627,6 @@ export default function ProductForm({ productId }: { productId?: string }) {
               />
             </Field>
           </div>
-          <Field label="تصاویر گالری — هر آدرس در یک خط">
-            <textarea
-              dir="ltr"
-              rows={3}
-              className={`${inputCls} font-mono text-xs`}
-              value={form.galleryText}
-              onChange={(e) => set({ galleryText: e.target.value })}
-              placeholder={"https://…/img1.jpg\nhttps://…/img2.jpg"}
-            />
-          </Field>
           {showPreview && previewSrc && (
             <div className="mt-3 flex flex-wrap gap-3">
               <div className="h-28 w-40 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
@@ -681,12 +678,29 @@ export default function ProductForm({ productId }: { productId?: string }) {
             </Field>
             <Field label="توضیح کامل">
               <textarea
-                rows={6}
-                className={inputCls}
+                rows={10}
+                className={`${inputCls} leading-7`}
                 value={form.descriptionFa}
                 onChange={(e) => set({ descriptionFa: e.target.value })}
-                placeholder="معرفی کامل بازی، روند بازیابی و…"
+                placeholder={"# عنوان اصلی\nمتن پاراگراف…\n\n## بخش بعدی\n- نکتهٔ اول\n- نکتهٔ دوم"}
               />
+              {/* The storefront renders this with src/components/RichText.tsx. */}
+              <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-6 text-slate-500">
+                این متن در صفحهٔ محصول با قالب‌بندی نمایش داده می‌شود. با این
+                نشانه‌ها می‌توانید ساختار بسازید:{" "}
+                <code dir="ltr" className="font-mono text-slate-700"># عنوان بزرگ</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">## عنوان متوسط</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">### عنوان کوچک</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">**پررنگ**</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">*مورب*</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">- فهرست</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">1. فهرست شماره‌دار</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">&gt; نقل‌قول</code>،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">---</code> (خط جداکننده)،{" "}
+                <code dir="ltr" className="font-mono text-slate-700">[متن](https://…)</code> (لینک) و{" "}
+                <code dir="ltr" className="font-mono text-slate-700">&lt;big&gt;بزرگ‌تر&lt;/big&gt;</code> برای{" "}
+                بزرگ/کوچک کردن اندازهٔ فونت. یک خط خالی بین پاراگراف‌ها بگذارید.
+              </p>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="ویژگی‌ها — هر مورد در یک خط">

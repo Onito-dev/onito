@@ -36,10 +36,20 @@ services:
       MIGRATE_MAX_RECOVERY_ROUNDS: '${MIGRATE_MAX_RECOVERY_ROUNDS:-6}'
       MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
       MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
+      # Uploaded product images. MUST match the volume below — the directory
+      # lives in the container's writable layer, so without the mount every
+      # redeploy deletes every picture the panels uploaded.
+      UPLOAD_DIR: '${UPLOAD_DIR:-/app/apps/backend/uploads}'
+      # Origin used in the URLs the upload endpoint returns. Leave empty to use
+      # the host the caller reached us on (works behind Traefik); set it when
+      # the panels and the API are reached on different hosts.
+      UPLOAD_PUBLIC_BASE_URL: '${UPLOAD_PUBLIC_BASE_URL:-}'
     ports:
       - '4000:4000'
     networks:
       - coolify
+    volumes:
+      - backend-uploads:/app/apps/backend/uploads
     healthcheck:
       test:
         - CMD-SHELL
@@ -185,4 +195,8 @@ networks:
 
 volumes:
   monitor-data:
+  # Product images uploaded from the admin/publisher panels: a named volume so
+  # `docker compose up --build` keeps them instead of wiping the whole catalog's
+  # media on every deploy.
+  backend-uploads:
 

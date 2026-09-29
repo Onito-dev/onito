@@ -77,6 +77,29 @@ export class NotificationsService {
    * and/or the order's customer. Pass a `tx` to run inside the caller's
    * transaction (e.g. order creation); defaults to the shared PrismaService.
    */
+  /**
+   * Notify ONE user about something outside the order domain (a review decision,
+   * a reply on their review, …). Self-notification is the caller's job to skip —
+   * being told about your own action is noise.
+   */
+  async notifyUser(
+    userId: string,
+    opts: { type: string; titleFa: string; bodyFa?: string; entityKind: string; entityId?: string },
+    tx?: Prisma.TransactionClient
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+    await db.notification.create({
+      data: {
+        userId,
+        type: opts.type,
+        titleFa: opts.titleFa,
+        bodyFa: opts.bodyFa ?? null,
+        entityKind: opts.entityKind,
+        entityId: opts.entityId ?? null,
+      },
+    });
+  }
+
   async notifyForOrder(
     orderId: string,
     opts: NotifyOrderOptions,

@@ -10,5 +10,8 @@ import { InventoryService } from "./inventory.service";
 @Module({
   controllers: [InventoryController],
   providers: [InventoryService],
+  // The order lifecycle drives stock (reserve on placement, sell on payment,
+  // release on cancel/refund), so orders/payments/installments consume it too.
+  exports: [InventoryService],
 })
 export class InventoryModule {}

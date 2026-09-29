@@ -30,10 +30,14 @@ const SUITES = [
   "test-installments.mjs",
   "test-installment-merge.mjs",
   "test-publisher-receipts.mjs",
+  "test-uploads.mjs",
+  "test-reviews.mjs",
+  "test-cashback.mjs",
   "test-coupons.mjs",
   "test-order-edit.mjs",
   "test-shipping.mjs",
   "test-inventory.mjs",
+  "test-inventory-orders.mjs",
   "test-notifications.mjs",
   "test-campaigns-payments.mjs",
   "test-order-mapping.mjs",
@@ -85,10 +89,34 @@ if (!healthy) {
 
 console.log(`\n▶ running ${suites.length} smoke suite(s) against ${BACKEND}\n`);
 
+/**
+ * Release every stock reservation still held by an ORDER THAT WAS NEVER CLOSED,
+ * between suites.
+ *
+ * Orders reserve stock the moment they are placed and give it back when they are
+ * paid or cancelled. A suite that creates an order and only deletes its rows
+ * with raw SQL leaves that reservation behind — which does not just skew a
+ * number any more, it makes the NEXT suite's order fail with «موجودی کافی
+ * نیست». That is why running the suites one by one passed 12/12 while a single
+ * back-to-back batch failed a different handful every time.
+ *
+ * Only `reserved` rows of still-holding orders are touched; `sold` rows are left
+ * alone (deleting one would make a later re-approval deduct stock twice).
+ */
+async function releaseOrderHolds() {
+  const child = spawn(process.execPath, [join(here, "reset-order-holds.mjs")], {
+    cwd: repoRoot,
+    stdio: "ignore",
+    env: process.env,
+  });
+  await new Promise((resolve) => child.on("close", resolve));
+}
+
 const results = [];
 for (const file of suites) {
   console.log(`\n──────────────────────────────────────────────\n▶ ${file}\n`);
   results.push(await runSuite(file));
+  await releaseOrderHolds();
 }
 
 const failed = results.filter((r) => r.code !== 0);

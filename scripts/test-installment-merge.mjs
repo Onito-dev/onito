@@ -69,12 +69,22 @@ check("2 pending remain", pendingBefore.length === 2, `pending=${pendingBefore.l
 
 // 3. Add a second item with the SAME plan → must merge into the 2 pending
 d = await detail();
-const prods2 = prods.find((p) => p.id !== product.id);
+// The admin list also holds archived/draft products, which cannot be added to
+// an order — pick an ACTIVE one.
+const prods2 =
+  prods.find((p) => p.id !== product.id && p.status === "active") ??
+  prods.find((p) => p.id !== product.id);
 const add = await api(`/orders/${order.id}/items`, {
   method: "POST", token: adminToken,
   body: { productId: (prods2 ?? product).id, quantity: 1, installmentPlanId: plan.id },
 });
-check("item added", add.status === 200 || add.status === 201, JSON.stringify(add.json?.message));
+check(
+  "item added",
+  add.status === 200 || add.status === 201,
+  add.status === 200 || add.status === 201
+    ? undefined
+    : JSON.stringify(add.json?.error ?? add.json)
+);
 
 d = await detail();
 check("still 3 installments (merged, no fresh schedule)", d.installments.length === 3, `count=${d.installments.length}`);
@@ -97,6 +107,11 @@ d = await detail();
 const sumRestored = d.installments.reduce((s, i) => s + Number(i.amountToman), 0);
 check("installment amounts restored after removal", Math.abs(sumRestored - unitSum) <= 2, `sumRestored=${sumRestored} sumBefore=${unitSum}`);
 
-// cleanup: delete test order rows via admin? orders have no delete endpoint — leave the order (demo DB).
+// Cleanup: CANCEL the order through the admin endpoint. Leaving it behind would
+// hold its stock reservation for ever (the order engine reserves on placement),
+// so repeated runs slowly made the product look sold out. DELETE /orders/:id
+// releases the hold (and cancels rather than deletes when money/shipment exists).
+const cleanup = await api(`/orders/${order.id}`, { method: "DELETE", token: adminToken });
+console.log(cleanup.status < 400 ? `🧹 test order released (${cleanup.status})` : `⚠️ cleanup failed (${cleanup.status})`);
 console.log(`\nResult: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

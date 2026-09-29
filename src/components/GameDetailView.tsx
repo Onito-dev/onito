@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Clock,
@@ -15,12 +15,20 @@ import {
   PackageCheck,
   ZoomIn,
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  MessageSquare
 } from 'lucide-react';
 import { BoardGame, GameEdition, InstallmentPlanConfig } from '../types';
 import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, mechanismLabelFa, categoryLabelFa, calculateInstallmentBreakdown } from '../lib/utils';
 import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { RichText } from './RichText';
+import { ProductReviews } from './ProductReviews';
+
+type DetailTab = 'story' | 'features' | 'contents' | 'specs' | 'reviews';
+
+/** Tab order — also the order the arrow keys walk (RTL: left = next). */
+const DETAIL_TAB_ORDER: DetailTab[] = ['story', 'features', 'contents', 'specs', 'reviews'];
 
 interface GameDetailViewProps {
   game: BoardGame;
@@ -49,6 +57,11 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const [selectedEdition, setSelectedEdition] = useState<GameEdition>(game.editions[0]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<DetailTab>('story');
+  // Seeded from the product's aggregate, then kept live by the reviews tab so
+  // writing a review updates its own tab label instead of leaving a stale count.
+  const [reviewsCount, setReviewsCount] = useState(game.reviewsCount);
+  useEffect(() => setReviewsCount(game.reviewsCount), [game.id, game.reviewsCount]);
 
   const complexity = getComplexityLabel(game.complexityWeight);
   const currentPrice = game.priceToman + (selectedEdition?.priceModifierToman || 0);
@@ -74,6 +87,93 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
   const activeImage = galleryImages[selectedImageIndex] || game.images.cover;
 
+  // Tab labels carry their own counts, so the reader can see at a glance that
+  // there ARE 12 features without opening the tab.
+  const detailTabs: Array<{
+    key: DetailTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { key: 'story', label: 'نقد و بررسی', icon: Sparkles },
+    { key: 'features', label: `ویژگی‌ها (${formatNumberFa(game.featuresFa.length)})`, icon: Award },
+    {
+      key: 'contents',
+      label: `محتویات جعبه (${formatNumberFa(game.contentsListFa.length)})`,
+      icon: PackageCheck
+    },
+    { key: 'specs', label: 'مشخصات فنی', icon: Box },
+    // The count comes from the product's own aggregate, which the backend keeps
+    // in sync with its APPROVED reviews — so it can never over-promise.
+    { key: 'reviews', label: `نظرات (${formatNumberFa(reviewsCount)})`, icon: MessageSquare }
+  ];
+
+  const specRows = useMemo(() => {
+    const rows: Array<{ label: string; value: string }> = [];
+    const has = (v: number | undefined) => typeof v === 'number' && v > 0;
+
+    if (has(game.minPlayers) || has(game.maxPlayers)) {
+      rows.push({
+        label: 'تعداد بازیکنان',
+        value:
+          game.minPlayers === game.maxPlayers
+            ? `${formatNumberFa(game.maxPlayers)} نفر`
+            : `${formatNumberFa(game.minPlayers)} تا ${formatNumberFa(game.maxPlayers)} نفر`
+      });
+    }
+    if (game.bestPlayerCount && game.bestPlayerCount !== '-') {
+      rows.push({ label: 'بهترین حالت', value: `${game.bestPlayerCount} نفر` });
+    }
+    if (game.recommendedPlayerCount && game.recommendedPlayerCount !== '-') {
+      rows.push({ label: 'تعداد پیشنهادی', value: `${game.recommendedPlayerCount} نفر` });
+    }
+    if (has(game.minPlaytime) || has(game.maxPlaytime)) {
+      rows.push({
+        label: 'زمان بازی',
+        value:
+          game.minPlaytime === game.maxPlaytime
+            ? `${formatNumberFa(game.maxPlaytime)} دقیقه`
+            : `${formatNumberFa(game.minPlaytime)} تا ${formatNumberFa(game.maxPlaytime)} دقیقه`
+      });
+    }
+    if (has(game.minAge)) {
+      rows.push({ label: 'حداقل سن', value: `${formatNumberFa(game.minAge)} سال` });
+    }
+    if (has(game.complexityWeight)) {
+      // `complexity` is a {label,color,desc} object, not a string —
+      // interpolating it directly rendered "[object Object]".
+      rows.push({
+        label: 'میزان پیچیدگی',
+        value: `${formatNumberFa(game.complexityWeight)} از ۵ — ${complexity.label}`
+      });
+    }
+    if (has(game.yearPublished)) {
+      rows.push({ label: 'سال انتشار', value: formatNumberFa(game.yearPublished) });
+    }
+    if (game.bggRank) {
+      rows.push({ label: 'رتبه جهانی BGG', value: `#${formatNumberFa(game.bggRank)}` });
+    }
+    if (game.reviewsCount) {
+      rows.push({
+        label: 'امتیاز کاربران',
+        value: `${game.rating} از ۵ (${formatNumberFa(game.reviewsCount)} نظر)`
+      });
+    }
+    if (game.editions.length > 1) {
+      rows.push({
+        label: 'تعداد نسخه‌ها',
+        value: `${formatNumberFa(game.editions.length)} نسخه`
+      });
+    }
+    if (game.images.gallery?.length) {
+      rows.push({
+        label: 'تصاویر گالری',
+        value: `${formatNumberFa(game.images.gallery.length)} تصویر`
+      });
+    }
+
+    return rows;
+  }, [game, complexity]);
+
   const handleShare = () => {
     navigator.clipboard?.writeText(window.location.href);
     setCopiedLink(true);
@@ -81,8 +181,17 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   };
 
   const handleBuy = () => {
+    if (!game.inStock) return;
     onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
+
+  // Untracked products (no inventory row yet) report no count at all — they are
+  // simply "available", which is not the same as a tracked "0".
+  const stockLabel = !game.inStock
+    ? 'ناموجود'
+    : game.stockCount == null
+      ? 'موجود'
+      : `موجود در انبار (${formatNumberFa(game.stockCount)} عدد)`;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
@@ -379,8 +488,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
               <div className="text-left text-xs">
                 <span className="text-[var(--cs-text-muted)]">وضعیت: </span>
-                <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
-                  {game.inStock ? `موجود در انبار (${formatNumberFa(game.stockCount)} عدد)` : 'پیش‌خرید کیک‌استارتر'}
+                <strong
+                  className={
+                    game.inStock
+                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                      : 'text-rose-600 dark:text-rose-400 font-bold'
+                  }
+                >
+                  {stockLabel}
                 </strong>
               </div>
             </div>
@@ -389,10 +504,15 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               <button
                 id="add-game-to-cart-btn"
                 onClick={handleBuy}
-                className="w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2"
+                disabled={!game.inStock}
+                className={
+                  game.inStock
+                    ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
+                    : "w-full bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] font-black py-3.5 px-6 rounded-2xl border border-[var(--cs-border-subtle)] text-sm flex items-center justify-center gap-2 cursor-not-allowed"
+                }
               >
-                <ShoppingCart className="w-4 h-4 text-white" />
-                <span className="text-white">افزودن به سبد خرید</span>
+                <ShoppingCart className="w-4 h-4" />
+                <span>{game.inStock ? 'افزودن به سبد خرید' : 'ناموجود — فعلاً قابل سفارش نیست'}</span>
               </button>
 
               {game.isKickstarter && game.campaignId && onViewCampaign && (
@@ -428,55 +548,134 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
       </div>
 
-      {/* Description & Contents */}
-      <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6 shadow-xs">
-        <div>
-          <h3 className="text-lg font-bold text-[var(--cs-text)] mb-3">نقد و بررسی و گیم‌پلی بازی</h3>
-          <p className="text-[var(--cs-text-secondary)] text-sm sm:text-base leading-relaxed whitespace-pre-line font-normal">
-            {game.descriptionFa}
-          </p>
+      {/*
+        Description, features, contents and specs.
+
+        These used to be stacked in one very long card, so a story with real
+        depth pushed everything below it out of reach and the page became an
+        endless scroll. They are now TABS: the reader picks what they want and
+        each panel is short. The story itself renders through <RichText>, which
+        gives the headings, lists and emphasis editors actually type a visual
+        hierarchy instead of one flat block of text.
+      */}
+      <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl shadow-xs overflow-hidden">
+        <div
+          role="tablist"
+          aria-label="اطلاعات محصول"
+          onKeyDown={(e) => {
+            // RTL: the right-hand arrow moves toward the preceding tab.
+            const at = DETAIL_TAB_ORDER.indexOf(activeTab);
+            if (e.key === 'ArrowLeft') {
+              setActiveTab(DETAIL_TAB_ORDER[Math.min(at + 1, DETAIL_TAB_ORDER.length - 1)]);
+            } else if (e.key === 'ArrowRight') {
+              setActiveTab(DETAIL_TAB_ORDER[Math.max(at - 1, 0)]);
+            }
+          }}
+          className="flex gap-1 sm:gap-1.5 overflow-x-auto border-b border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)]/50 px-2 sm:px-4 pt-2"
+        >
+          {detailTabs.map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`detail-panel-${tab.key}`}
+                id={`detail-tab-${tab.key}`}
+                onClick={() => setActiveTab(tab.key)}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 transition-colors cursor-pointer ${
+                  isActive
+                    ? 'border-purple-600 text-purple-700 dark:text-purple-300 bg-[var(--cs-surface)]'
+                    : 'border-transparent text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface)]/60'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="whitespace-nowrap">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Features & Contents */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 border-t border-[var(--cs-border-subtle)]">
-          <div className="space-y-3">
-            <h4 className="text-sm font-bold text-purple-700 dark:text-purple-400 flex items-center gap-2">
-              <Award className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>ویژگی‌های کلیدی این نسخه</span>
-            </h4>
-            <div className="space-y-2">
-              {game.featuresFa.map((f, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-[var(--cs-text-secondary)] font-medium">
-                  <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
-                  <span>{f}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+        <div
+          id={`detail-panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`detail-tab-${activeTab}`}
+          className="p-5 sm:p-8"
+        >
+          {activeTab === 'story' &&
+            (game.descriptionFa?.trim() ? (
+              <RichText text={game.descriptionFa} />
+            ) : (
+              <p className="text-sm text-[var(--cs-text-muted)]">
+                توضیحات این بازی هنوز ثبت نشده است.
+              </p>
+            ))}
 
-          <div className="space-y-3">
-            <h4 className="text-sm font-bold text-purple-700 dark:text-purple-400 flex items-center gap-2">
-              <PackageCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              <span>محتویات داخل جعبه</span>
-            </h4>
-            <div className="space-y-2">
-              {game.contentsListFa.map((c, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-[var(--cs-text-secondary)] font-medium">
-                  <Box className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-                  <span>{c}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+          {activeTab === 'features' &&
+            (game.featuresFa.length ? (
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {game.featuresFa.map((f, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-2.5 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] px-3.5 py-3 text-xs sm:text-sm font-medium text-[var(--cs-text-secondary)]"
+                  >
+                    <Check className="w-4 h-4 mt-0.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[var(--cs-text-muted)]">ویژگی‌ای برای این نسخه ثبت نشده است.</p>
+            ))}
 
-        {/* Box Dimensions & Weight */}
-        <div className="p-4 rounded-2xl bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] text-xs text-[var(--cs-text-muted)] flex flex-wrap items-center justify-between gap-4">
-          <span className="font-bold text-[var(--cs-text-secondary)]">ابعاد و مشخصات فیزیکی جعبه:</span>
-          <span>طول: {game.boxDimensions.lengthMm} mm</span>
-          <span>عرض: {game.boxDimensions.widthMm} mm</span>
-          <span>ارتفاع: {game.boxDimensions.heightMm} mm</span>
-          <span>وزن: <strong className="text-purple-700 dark:text-purple-400 font-mono font-bold">{formatNumberFa(game.boxDimensions.weightGrams)} گرم</strong></span>
+          {activeTab === 'contents' &&
+            (game.contentsListFa.length ? (
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {game.contentsListFa.map((c, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-2.5 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] px-3.5 py-3 text-xs sm:text-sm font-medium text-[var(--cs-text-secondary)]"
+                  >
+                    <Box className="w-4 h-4 mt-0.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                    <span>{c}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[var(--cs-text-muted)]">فهرست محتویات این بازی ثبت نشده است.</p>
+            ))}
+
+          {activeTab === 'reviews' && (
+            <ProductReviews productId={game.id} onReviewsCount={setReviewsCount} />
+          )}
+
+          {activeTab === 'specs' && (
+            <div className="space-y-5">
+              {specRows.length ? (
+                <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                  {specRows.map(row => (
+                    <div
+                      key={row.label}
+                      className="rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] px-3.5 py-2.5"
+                    >
+                      <dt className="text-[11px] font-medium text-[var(--cs-text-muted)]">{row.label}</dt>
+                      <dd className="mt-0.5 text-[13px] font-bold leading-6 text-[var(--cs-text)]">{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+
+              {/* Box Dimensions & Weight */}
+              <div className="p-4 rounded-2xl bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] text-xs text-[var(--cs-text-muted)] flex flex-wrap items-center justify-between gap-4">
+                <span className="font-bold text-[var(--cs-text-secondary)]">ابعاد و مشخصات فیزیکی جعبه:</span>
+                <span>طول: {formatNumberFa(game.boxDimensions.lengthMm)} میلی‌متر</span>
+                <span>عرض: {formatNumberFa(game.boxDimensions.widthMm)} میلی‌متر</span>
+                <span>ارتفاع: {formatNumberFa(game.boxDimensions.heightMm)} میلی‌متر</span>
+                <span>وزن: <strong className="text-purple-700 dark:text-purple-400 font-mono font-bold">{formatNumberFa(game.boxDimensions.weightGrams)} گرم</strong></span>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

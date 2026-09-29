@@ -49,4 +49,17 @@ export class ReportsController {
       data: await this.reports.productInstallments(user, query),
     };
   }
+
+  /**
+   * گزارش کش‌بک — cashback granted, taken back and still standing, per order.
+   * Publisher callers are scoped server-side to their own products.
+   */
+  @Get("cashback")
+  @Permissions("reports.read")
+  async cashback(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.reports.cashback(user, query) };
+  }
 }

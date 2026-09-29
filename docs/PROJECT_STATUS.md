@@ -29,11 +29,11 @@ npm-workspace packages.
 | `.` (root) | **Storefront** — Next.js 16, React 19, `app/` routes + `src/` client state (`src/App.tsx`, mock data in `src/data/mockData.ts`, in-memory store `src/lib/store.ts`) | 3000 |
 | `apps/backend` | **NestJS 11 modular monolith on Fastify 5** + Prisma + PostgreSQL. All domains are in-process modules sharing one `PrismaService`. | 4000 |
 | `apps/admin-panel` | Next.js RTL admin app (login, dashboard, products, campaigns, orders, payments, **inventory**, customers, publishers) | 3001 |
-| `apps/publisher-panel` | Next.js RTL publisher app (own dashboard, receipts queue + reviewed-receipts archive, products, orders, «درخواست‌های من» approvals) | 3002 |
+| `apps/publisher-panel` | Next.js RTL publisher app (own dashboard, receipts queue + reviewed-receipts archive, products, **inventory** — its own games' stock (§4h), orders, «درخواست‌های من» approvals) | 3002 |
 | `packages/shared-types` | **zod** schemas + TS types shared across apps (single source of truth for request/response shapes) | — |
 | `packages/api-client` | typed fetch client for the backend (`createClient({ baseUrl, getAccessToken, onUnauthorized })`) | — |
 | `docs/` | `architecture.md` (design, phases, RBAC matrix), `schema.sql`, this file | — |
-| `scripts/` | smoke tests: campaigns/payments, installments, coupons, inventory, shipping, notifications, publisher receipts, pricing security, order mapping, and storefront wiring | — |
+| `scripts/` | smoke tests: campaigns/payments, installments, coupons, inventory, **inventory/orders (§4h)**, **uploads (§4h)**, cashback, shipping, notifications, publisher receipts, pricing security, order mapping, and storefront wiring; plus dev utilities (`reset-order-holds.mjs`) | — |
 
 Rules: apps never import each other's UI; only `shared-*` packages cross app
 boundaries; frontends only reach the DB through the backend API.
@@ -47,6 +47,8 @@ boundaries; frontends only reach the DB through the backend API.
 | Module | Routes (all under `/api/v1`) | Notes |
 |---|---|---|
 | `health` | `GET /api/health` | liveness |
+| `reviews` | `GET /reviews`, `GET /reviews/summary`, `GET /reviews/mine`, `GET /reviews/:id`, `POST /reviews`, `PATCH /reviews/:id`, `DELETE /reviews/:id`, `POST /reviews/:id/helpful`, `PATCH /reviews/:id/moderate`, `POST /reviews/:id/comments`, `DELETE /reviews/comments/:commentId`, `PATCH /reviews/comments/:commentId` | **built 2026-09-29 (§4i)**; rating + pros/cons + verified purchase, one review per customer per product, threaded replies (self-referential, depth-capped), helpful votes, moderation with `reviews.moderate`. Public reads go through **`OptionalAuthGuard`** so a signed-in caller additionally gets `isMine`/`hasVotedHelpful`. Only APPROVED reviews count toward `Product.rating`/`reviewsCount`, which are recomputed on every change |
+| `uploads` | `POST /uploads/images`, `GET /uploads/:file` | **built 2026-09-29 (§4h)**; disk-backed product media. POST is `products.update` and takes the image as the RAW body (`Content-Type: image/*`, optional `X-File-Name`), validated by magic bytes and capped at 5 MB; GET is public with an immutable cache header and only serves generated names (`YYYYMMDD-<12 hex>.ext`). Storage is `UPLOAD_DIR` (a named volume in production) |
 | `auth` | `/auth/login`, `/auth/register`, `/auth/request-otp`, `/auth/refresh`, `/auth/logout` | password OR OTP; JWT access+refresh; customer OTP is issued & verified by the central sms-gateway (no local/dev codes) |
 | `me` | `GET /me` | current user + roles/permissions/publisherId |
 | `users` / `roles` | `GET /users`, `GET /roles` | `users_roles.read` |
@@ -60,14 +62,15 @@ boundaries; frontends only reach the DB through the backend API.
 | `campaigns` | `GET /campaigns`, `GET /campaigns/:id`, `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/publish`, `DELETE /campaigns/:id` | **built 2026-08-27**; nested tiers/stretchGoals/updates/faqs — on update they are **synced in place by id** so a tier keeps its `backersCount` and the order lines pointing at it (a list sent without ids still replaces the whole set; the update is id-aware since 2026-09-29); publisher isolation; DELETE = soft cancel and the campaign then leaves the public catalog |
 | `installments` | `GET /installments`, `GET /installments/overdue`, `GET /installments/:id`, `POST /installments/:id/pay`, `POST /installments/:id/verify` | **built 2026-08-27**; installments auto-generated at order time from per-line `installmentPlanId` (last part absorbs remainder); customer pay via receipt → under_review; verify (`payments.verify`) recomputes order `paymentStatus` (paid only when all paid); lazy overdue detection (pending + dueAt < now → overdue); customer/publisher/staff isolation. **Interest model (2026-08-27):** `interestRatePercent` is a **monthly** rate — simple interest over the whole term (principal × monthlyRate% × installmentCount) — plus an optional `fixedFeeToman` charged on every installment; both may be combined or zero (e.g. 3-plan 0%, 6-plan 4%/month, 12-plan 2%/month + 30 000 toman flat) |
 | `coupons` | `GET /coupons`, `GET /coupons/:id`, `POST /coupons`, `PATCH /coupons/:id`, `DELETE /coupons/:id` | **built 2026-08-27**; percentage/fixed with min-purchase, max-discount, usage limit, date range and product/category/customer/campaign restrictions; `DELETE` = soft deactivate; **applied server-side at order time** (`applyToOrder` increments usageCount atomically inside the order transaction — the client never decides the discount) |
-| `inventory` | `GET /inventory`, `GET /inventory/transactions`, `GET /inventory/:productId`, `POST /inventory/:productId/adjust` | **built 2026-08-27**; product-centric stock list (every non-archived product, current/reserved/available, sorted by availability asc), `lowStock`/`outOfStock` filters, transaction feed (`productId`/`kind` filters), adjust by signed quantity (never negative; creates the inventory row on first add; optional `minimumStock` update in the same call); every adjust writes an `inventory_transaction` + audit log; admin only (`inventory.read`/`inventory.adjust`). Admin panel page at `/inventory` with inline adjust form |
+| `inventory` | `GET /inventory`, `GET /inventory/transactions`, `GET /inventory/:productId`, `POST /inventory/:productId/adjust` | **built 2026-08-27**; product-centric stock list (every non-archived product, current/reserved/available, sorted by availability asc), `lowStock`/`outOfStock` filters, transaction feed (`productId`/`kind` filters), adjust by signed quantity (never negative; creates the inventory row on first add; optional `minimumStock` update in the same call); every adjust writes an `inventory_transaction` + audit log. **Since 2026-09-29 (§4h)** the table is wired into the order lifecycle (`assertOrderable` / `syncOrderStock`: reserve on order, sell on approval, release on cancel/refund, oversell blocked), publishers hold `inventory.read`/`inventory.adjust` and are scoped server-side to their OWN products, and the public catalog overlays real availability. Admin page at `/inventory` (all products) and publisher page at `/inventory` (own games) with inline adjust forms |
 | `shipping` | `GET /shipping/methods`, `GET /shipping/methods/public`, `GET/POST/PATCH/DELETE /shipping/methods/:id`, `GET /shipping/shipments`, `GET /shipping/shipments/:id`, `PATCH /shipping/shipments/:id` | **built 2026-08-27**; method CRUD (soft delete = deactivate; admin only `shipping.*`), unauthenticated public method list for checkout (active only, cheapest first), shipment list/get with publisher isolation (publisher sees only shipments of orders containing their own products), `PATCH` sets tracking number + moves status (pending → shipped → in_transit → delivered / returned), stamps `shippedAt`/`deliveredAt`, syncs the parent order `orderStatus` (shipped/delivered) and writes an order timeline event. Shipping methods support three pricing modes: `free`, `fixed`, and `recipient_pays` (پس‌کرایه; producer/carrier collects on delivery). **Order integration:** `POST /orders` accepts `shippingMethodId` — fixed fees are read server-side from the active method (client-sent `shippingFeeToman` is ignored), while free and recipient-paid methods contribute zero at checkout; the shipment record is created inside the order transaction |
 | `notifications` | `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all` | **built 2026-08-27**; per-user in-app notifications (rows are keyed by `userId`, so customers, publisher members and staff each see only their own — no extra permission slug); list (unread-first, `isRead` filter), unread badge count, mark-one-read (owner only, others get 404), mark-all-read. **Event wiring** via `NotificationsService.notifyForOrder(orderId, { toPublishers | toCustomer, type, titleFa, bodyFa, entityKind })`: new order + receipt upload → the order's publisher members; receipt verify, installment verify, refund, shipment shipped/delivered → the customer (shipping notification includes the tracking number) |
 | `settlements` | `GET /settlements`, `GET /settlements/:id` | **READ-ONLY (write engine removed 2026-09-27)**. Onito has no admin-side payout: the customer pays card-to-card into the *publisher's own card* and the **publisher** confirms the receipt, so money never passes through the platform and there is nothing for finance to compute or pay. `POST /settlements` + `PATCH /settlements/:id/status` and the `settlements.create`/`settlements.approve` permissions were deleted; the table and these two read routes stay so rows written earlier remain queryable by staff (`settlements.read`). Publishers have no settlements surface at all |
 | `audit` | `GET /audit-logs`, `GET /audit-logs/:id` | **built 2026-09-27**; read-only trail (`audit.read`) over everything `AuditService.write` already recorded, enriched with the actor's display name, filters: action/entityKind/entityId/userId/from/to/search. No update/delete route by design |
 | `content` | CRUD `/content/posts`, `/content/pages`, `/content/faqs`, `/content/banners`, `GET/PUT/DELETE /content/settings(/:key)` | **built 2026-09-27**; `content.*` permissions, unique slugs (409), publish stamps `publishedAt` (cleared when a post returns to draft), pagination/search/status filters, every mutation audited. Settings are whole-document JSON replacements |
 | `approvals` | `GET /approvals`, `POST /approvals`, `GET /approvals/:id`, `PATCH /approvals/:id/review`, `PATCH /approvals/:id/withdraw` | **built 2026-09-27**; a publisher proposes a change to an entity it owns; review (approve/reject) needs `approvals.review` and an approval is APPLIED through the owning service (`ProductsService.update` / `CampaignsService.update` / `PublishersService.update`) with the reviewer as audit actor; only `pending` rows can be decided; duplicate pending requests for the same entity → 409; requester-only withdraw; requester notified with the decision |
-| `reports` | `GET /reports/dashboard` | publisher-scoped stats; money metrics («وصول‌شده»/امروز/این ماه) read the payment LEDGER via `receivedTotals`, not order totals |
+| `reports` | `GET /reports/dashboard`, `GET /reports/product-sales`, `GET /reports/product-installments`, `GET /reports/cashback` | publisher-scoped stats; money metrics («وصول‌شده»/امروز/این ماه) read the payment LEDGER via `receivedTotals`, not order totals. `GET /reports/cashback` (**built 2026-09-29**) rolls the cashback ledger up per order — ever granted / taken back / net — and cross-checks Σ `wallets.cashback_toman` against the ledger (a gap usually means pre-ledger or demo cashback); publisher callers are scoped to orders containing their own products |
+| `cashback` | *(no routes)* | **built 2026-09-29**; service-only module (`CashbackService.grant`/`reverse`) exported to orders/payments/installments. Credits a percentage of the GOODS (after coupon — never shipping, plan interest or per-installment fees) to the customer's wallet per approved payment/installment, keyed by a UNIQUE `wallet_transactions.source_key` for idempotency and capped per order. Policy in content setting `cashback` (`{ratePercent,isActive}`, absent ⇒ off), exposed in `GET /v1/wallet/me`. **Cashback can never pay an installment** — see §4g |
 
 **All backend modules are now implemented.** No placeholders remain — every
 `@Module({})` in `app.module.ts` has a controller + service, and the module list
@@ -557,12 +560,321 @@ silent log sender).
 
 ---
 
+## 4g. Cashback engine (2026-09-29)
+
+The storefront advertised «۳٪ تا ۵٪ کش‌بک نقدی آنی» with no backend behind it.
+There is now a real engine, module `cashback` (`apps/backend/src/cashback/`) —
+service-only, no controller, exported to `orders`, `payments` and `installments`.
+
+**The policy lives in content settings** under the key `cashback`
+(`{ ratePercent, isActive }`), read through `GET/PUT /v1/content/settings/cashback`
+and surfaced in `GET /v1/wallet/me` as `cashbackPolicy` so the storefront never
+hard-codes a rate. **An absent setting means OFF** (seeded inactive at 3% by
+`seed.ts`, active at 3% by `seed.demo.ts`), so a deploy can never start paying
+customers by accident.
+
+**What is credited, and what is not.** The base is deliberately narrow:
+
+```
+eligible base = Σ line totals − order discount        (goods, AFTER coupon)
+payable total = finalPayableToman + (Σ installments − eligible)
+                                                      (goods + shipping + interest + fees)
+grant(event)  = round(received × eligible / payable × rate%)
+```
+
+so the shipping fee, an installment plan's interest and its per-installment fees
+are never part of the cashback, a coupon lowers it exactly as it lowers the
+invoice, and a partially-paid or installment order earns in proportion to what
+has actually been APPROVED. `Σ installments − eligible` is exactly the plan's
+interest + fees: installments are generated from the goods total and the coupon is
+applied to the schedule, so `Σ installments == eligible + interest + fees`.
+(Getting this wrong is easy — a naive `finalPayable + Σ installments` counts the
+goods twice and credits ~55% of what it should.) A per-order cap of
+`round(eligible × rate%)` absorbs rounding and mid-order edits.
+
+**When it is credited / reversed.** Money is credited per approved money event,
+as the customer's payments clear: an approved order receipt
+(`OrdersService.verifyReceipt`), a wallet settlement, an approved installment
+(`InstallmentsService.verify`), or finance marking an installment paid
+(`InstallmentsService.update`). Each grant writes a `wallet_transactions` row of
+type `cashback` keyed by the event in the UNIQUE `source_key`
+(`cashback:payment:<id>` / `cashback:installment:<id>`), so a retried request or a
+double verification hits the index instead of crediting twice — the ledger row is
+the audit trail. A refunded payment (`PaymentsService.refund`) or an un-settled
+installment flips that row to `rejected`, pulls the money back out of the balance
+(clamped at what is still there — already-spent cashback cannot be recovered) and
+writes a `withdraw` row (`<sourceKey>#reversal`).
+
+**Cashback can never pay an installment** — the hard rule this was built around.
+Two doors, both shut and both covered by the smoke suite:
+
+- `OrdersService.create` refuses `paymentMethod: "wallet"` for any order that
+  carries an `installmentPlanId` (400), so an installment order can never be
+  settled in full from the wallet.
+- `InstallmentsService.pay` refuses `paymentMethod: "wallet"` (400). This guard
+  existed but was **dead code**: `payInstallmentBodySchema` did not declare
+  `paymentMethod`, so the validator stripped it and the handler never saw it,
+  silently turning a wallet attempt into a card-to-card one. The schema now
+  declares the field explicitly so the attempt fails loudly.
+
+**Admin + storefront.** The admin panel's `/settings` page renders
+`CashbackSettingsCard` (loads the setting, treats 404 as off, validates 0–100,
+shows the base and the installment rule). The storefront's profile wallet hides
+the cashback bullet when the policy is inactive and states that the balance
+cannot pay installments.
+
+**Reporting.** `GET /v1/reports/cashback` (`reports.read`) rolls the ledger up per
+order: ever granted, taken back and net, plus a cross-check of
+Σ `wallets.cashback_toman` against the ledger. A reversal FLIPS a row to
+`rejected`, so "ever granted" is succeeded + rejected — summing only the
+succeeded rows would report a fully-refunded order as a NEGATIVE net, which is
+the bug the rollup is written to avoid. The admin panel renders this at
+«گزارش کشبک» (`/reports/cashback`), reachable from the sidebar.
+
+**Verification.** `Migration 20260929120000_add_wallet_cashback_source_key`
+(`wallet_transactions.source_key` + UNIQUE index) is applied; `npm run typecheck:all`
+passes; `scripts/test-cashback.mjs` (31 checks: policy → wallet summary, shipping
+exclusion from a real fixed-fee method, interest/fee exclusion with a 6-plan, both
+wallet refusals, no double credit on re-verify, per-installment ledger rows, cap,
+and refund reversal) passes through `npm run test:smoke -- --only=cashback`, and
+the installment suites still pass. The suite also asserts the report: a refunded
+order shows granted = reversed with net 0 and `fully_reversed`, a fully-paid
+installment order shows an `active` grant, the totals are exactly the sum of the
+rows, and the wallet totals match the ledger up to the pre-seeded baseline.
+
+---
+
+## 4h. Stock, uploads and the product page (2026-09-29, second pass)
+
+Five reported problems, four of them the same root cause: modules that existed
+but were never connected to the flow they were supposed to serve.
+
+### The inventory table was an island
+
+`Inventory` (`currentStock` / `reservedStock`) existed since the first phase but
+**no sale ever moved it** — the catalog served `inStock`/`stockCount` from the
+legacy `payload` JSON, whose numbers were frozen at import time. A game at
+`current_stock = 0` therefore kept selling forever, and the reported symptom was
+exactly that.
+
+`InventoryService` now owns the order lifecycle through two primitives:
+`assertOrderable(db, lines, excludeOrderId?)` throws when a TRACKED product lacks
+available stock, and `syncOrderStock(db, orderId, target)` reconciles one order to
+`held` (reserved) / `sold` (paid) / `none` (cancelled, refunded, deleted).
+Callers: `OrdersService.create`/`update`/`addItem`/`cancel`, and
+`PaymentsService` + `InstallmentsService` on approval.
+
+Three rules make it safe to retry anything:
+
+- **State is read back, never guessed.** Each movement is written to
+  `inventory_transactions` with `orderId` + `kind`; `syncOrderStock` reads the
+  order's LAST such row and undoes it before applying the new target, so a
+  repeated approval or cancel is a no-op.
+- **No inventory row means UNTRACKED, not zero.** Five of the thirteen seeded
+  products have no row; treating that as zero stock would make most of the store
+  unbuyable. Untracked products skip the check and move nothing.
+- **The public catalog overlays real availability** (`inStock` / `stockCount` /
+  `inventoryTracked`) last, so the payload can never win.
+
+### A publisher can set its own stock
+
+The publisher role gained `inventory.read` / `inventory.adjust`, and both the
+stock list and the adjust call are **scoped server-side** to the caller's
+`publisherId` (a publisher that is not the owner gets 404 on reads and 400 on
+writes, so isolation cannot be lost by a UI mistake). The publisher panel has a
+new «موجودی» page (`/inventory`); the admin page is unchanged and still sees
+everything. Products with no inventory row show 0 and the first positive
+adjustment creates the row.
+
+### Image uploads are real now
+
+There was **no upload mechanism anywhere** — the product form only accepted an
+image URL. New module `uploads` (`apps/backend/src/uploads/`):
+
+- `POST /v1/uploads/images` takes the image as the **raw request body**
+  (`Content-Type: image/*`) plus an optional `X-File-Name`. That choice keeps the
+  endpoint dependency-free (no multer, no `@fastify/multipart`). Fastify rejects
+  unknown content types with 415 out of the box, so `main.ts` registers an
+  `image/*` parser that collects the body as a Buffer with an 8 MB limit.
+- The format is decided by **sniffing magic bytes** (PNG/JPEG/GIF/WEBP/AVIF), not
+  by the filename or the `Content-Type` header — both are caller-controlled, and
+  trusting them would let an `.html` be stored under an image name and served
+  from our own origin. Files over 5 MB are refused.
+- `GET /v1/uploads/:file` serves them publicly (an `<img>` cannot send an
+  Authorization header) with an immutable cache header. Only generated names
+  (`20260929-<12 hex>.png`) are accepted, so traversal is structurally impossible.
+- Storage is `UPLOAD_DIR` (default `uploads`, i.e. `apps/backend/uploads`).
+  **In production this MUST be the `backend-uploads` named volume** — the default
+  path is inside the container's writable layer, so without the mount every
+  redeploy silently deletes every uploaded picture. `docker-compose.yaml` now
+  declares both the env var and the volume; `UPLOAD_PUBLIC_BASE_URL` overrides
+  the origin used in returned URLs (empty = the host the caller reached us on).
+- `X-File-Name` was added to the CORS `allowedHeaders`: a direct cross-origin
+  upload (`admin.onito.ir` → `api.onito.ir`) sends a preflight, and a header that
+  is missing from that list fails the preflight no matter what the route accepts.
+
+`packages/api-client` gained `api.uploads.image(file)` (raw body, with the same
+single-flight 401 retry as every other method; its error-envelope parsing is now
+shared through one `apiError()` helper). The admin `ProductForm` uses the new
+`ImageUploader` component for the cover and the gallery: drag-and-drop or file
+picker, client-side size/type checks, thumbnails with remove, "make this the
+cover", and a paste-a-URL escape hatch for images hosted elsewhere.
+
+### The product page was one endless scroll
+
+The description, features, contents and box dimensions were stacked in a single
+card, so a long story pushed everything below it out of reach. They are now
+**tabs** (نقد و بررسی / ویژگیها / محتویات جعبه / مشخصات فنی) with counts in the
+labels, arrow-key navigation and empty-state copy per panel. The specs tab is a
+new grid built from the real fields (players, best/recommended count, playtime,
+age, complexity, release year, BGG rank, rating, editions, gallery size) plus the
+box measurements.
+
+Descriptions render through the new `src/components/RichText.tsx`, a
+zero-dependency renderer for a small Markdown subset — `#`/`##`/`###`/`####`
+headings (largest → smallest), `**bold**`, `*italic*`, `` `code` ``,
+`-`/`1.` lists, `> quote`, `---`, `[label](url)` and `<big>`/`<small>` for an
+explicit font size. It builds **React elements rather than HTML**, so a
+description cannot inject markup, and the admin form documents the syntax under
+the field.
+
+### A sold-out game is no longer offered
+
+The storefront already filtered `!inStock` out of the store listing, but nothing
+ever set that flag. The detail page now shows a red «ناموجود» badge, disables
+«افزودن به سبد خرید» («ناموجود — فعلاً قابل سفارش نیست»), and `handleBuy` returns
+early. Untracked products report «موجود» without a count — `stockCount` is now
+`number | undefined` end to end instead of collapsing `null` to `0`, which is what
+used to make an untracked game look sold out.
+
+### Verification
+
+Two new suites, both registered in `scripts/run-smoke-tests.mjs`:
+
+| Suite | Checks | Covers |
+|---|---|---|
+| `test-inventory-orders.mjs` | 16 | can't order with no stock; ordering reserves; approval converts reservation → sale; refund returns the unit; cancel releases; untracked stays buyable; catalog reflects real availability |
+| `test-uploads.mjs` | 18 | 401 without a session; 403 without `products.update`; text labelled `image/png` rejected; PNG/JPEG stored under generated names; served bytes match with an immutable cache header; >5 MB refused; traversal and unknown names 404 |
+
+`test-inventory.mjs` was rewritten for the new policy (a publisher CAN adjust its
+own product and gets 400 on another's) and now passes 26/26.
+
+**A trap the smoke suites had to be taught:** because orders now hold stock,
+`scripts/reset-order-holds.mjs` releases the holds of orders that were never
+closed (the suites delete their orders with raw SQL). It deliberately touches
+ONLY `reserved` rows of orders that are still holding — deleting a `sold` row
+would make a later re-approval deduct the same units twice, and deleting a
+`released` row would make a repeated cancel give back stock that is already back.
+Several suites were also fixed to stop leaking orders/stock across runs, and
+`test-installment-merge.mjs` now cancels its order (it used to hold stock forever
+because it believed no delete endpoint existed).
+
+---
+
+## 4i. Product reviews (2026-09-29, third pass)
+
+`Product.rating` / `reviewsCount` existed from the start but were **imported
+constants** — the demo catalog carried numbers like «۴٫۵ از ۳۰۱ نظر» with no
+review to back them. There was no review table, no way for a customer to write
+one, and no way to reply. New module `reviews` + three tables
+(`product_reviews`, `review_comments`, `review_helpful_votes`, migration
+`20260929144755_add_product_reviews`).
+
+### What a review carries
+
+Rating (1–5), optional title, body, and **structured pros/cons** (`pros`/`cons`
+JSON arrays) which the storefront renders as «نقاط قوت» / «نقاط ضعف» chips.
+A review is one per customer per product (`@@unique([productId, userId])`, 409 on
+a second attempt) and **the product's own publisher cannot review it** — a
+self-review is the cheapest way to fake a rating, so `assertNotOwnProduct`
+rejects it (403).
+
+**Verified purchase is computed, never claimed:** `isVerifiedPurchase` is set
+from a PAID order containing the product. The `reviews` content setting
+(`{autoApprove, requireVerifiedPurchase, maxReplyDepth}`) can require such a
+purchase before reviewing at all; **the defaults are the friendly ones**
+(publish immediately, anyone signed in may review) because a store that silently
+swallows every review into a queue looks broken to the person who just wrote it.
+
+### Threaded discussion
+
+`review_comments` is self-referential (`parentId`), so a customer can answer the
+review *or another customer's reply*. Depth is capped by the policy (default 3)
+and enforced server-side. Hiding a reply **takes its subtree with it**: the tree
+is built from every row and hidden nodes are pruned afterwards, because filtering
+them out of the query would orphan a visible reply whose parent was hidden and
+silently promote it to the top of the thread where it reads as an answer to the
+review itself.
+
+### Rating integrity
+
+`recomputeProductRating` runs on every create/edit/moderate/delete and recounts
+from scratch over the APPROVED reviews only, so the public score can never drift
+from what is actually published — a rejected review stops counting the moment it
+is rejected, and a refunded fake score cannot survive. The demo seed now creates
+**5 real reviews with real vote rows and a 3-message thread** (including a staff
+reply, which wears the «تیم اونیتو» badge) and then recomputes **every** product's
+aggregate, so a product with no reviews honestly reads 0 instead of a leftover
+imported number.
+
+### Surface
+
+- **Storefront:** a fifth product tab «نظرات (N)» — rating summary with a 5→1 star
+  breakdown, per-star and verified-only filters, the review list with author /
+  verified / «نظر شما» badges, helpful votes, and the nested thread with inline
+  reply forms. The write form has a star picker plus repeatable pros/cons rows;
+  blank rows are **allowed** (the schema deliberately does not reject them) and
+  dropped by the server, because failing a whole review because one input row is
+  still empty is a terrible trade.
+- **Admin panel:** `/reviews` moderation — status/rating/search filters,
+  approve/reject with a reason (shown to the author), delete, and hide/restore any
+  reply. Only approved reviews move the score, and the page says so.
+- **Reads are public through a new `OptionalAuthGuard`:** a product's reviews are
+  world-readable, but they answer differently to a signed-in caller (`isMine`,
+  `hasVotedHelpful`, `summary.myReview`). A missing or invalid token is treated as
+  anonymous instead of a 401, so a stale browser token cannot break a public page.
+- New permission `reviews.moderate` (super_admin, admin, content_manager).
+
+### Two bugs found while testing this
+
+1. **Browsers caught what the suite could not:** ordinary customers were badged
+   «تیم اونیتو». The set of "who is staff" was being populated with every review
+   and comment author and then never resolved against the permission. Fixed by
+   `markStaff`, which resolves candidate ids against `reviews.moderate` and
+   stores ONLY the real moderators; `test-reviews.mjs` now asserts an ordinary
+   customer is not badged.
+2. **`src/lib/backend-proxy.ts` broke every body-less DELETE.** It set
+   `Content-Type: application/json` unconditionally, and Fastify rejects an empty
+   body sent with that header — so deleting a review reply failed with «Body
+   cannot be empty when content-type is set to 'application/json'». The header is
+   now only sent when a body exists, which also fixes the storefront's address
+   deletion, which had been broken by the same line.
+
+### Verification
+
+| Suite | Checks | Covers |
+|---|---|---|
+| `test-reviews.mjs` | 55 | public reads; 401/403 on writes; one-per-product 409; publisher self-review refused; validation; pros/cons cleaning; verified-purchase true AND false; helpful toggle; nested replies + depth cap; author-or-moderator delete/hide; moderation with author notification; the whole policy matrix; delete recomputes the score |
+
+`npm run test:smoke` → **17/17 suites** (including the storefront wiring suite).
+Every score assertion in the suite is a DELTA against a baseline, because the
+demo data legitimately contains reviews already.
+
+**The runner now releases leftover stock holds between suites**
+(`reset-order-holds.mjs`). With inventory wired into the order lifecycle (§4h), a
+suite that creates an order and deletes only its rows used to leave a reservation
+behind — which no longer just skewed a number, it made the NEXT suite's order fail
+with «موجودی کافی نیست». That is why the same 17 suites passed one by one and
+failed a different handful on every back-to-back batch run.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:
 - **Closed 2026-09-27 (§4c):** approvals (`approval_requests`), content (blog/pages/faqs/banners/settings) and the audit-log read endpoint. The ONLY API in `docs/architecture.md` §6 that still has no module is `import/export` (CSV/Excel).
 - **Removed 2026-09-27 (§4e):** the settlement payout engine. There is no admin-side settlement in Onito — the customer pays card-to-card straight to the publisher's own card and the publisher confirms the receipt — so `POST /v1/settlements`, `PATCH /v1/settlements/:id/status` and the `settlements.create/approve` permissions were deleted along with the admin and publisher settlement screens. Do not rebuild them without a product decision that changes the money flow.
-- Wallet policy: credits come from super-admin adjustments, cashback or refunds (a refunded wallet payment is credited back automatically); customers cannot manually top up. Existing balance can be used as a server-side order credit with an atomic wallet debit and ledger entry; installment wallet debit remains intentionally unsupported. Manual deposits and online gateway payments are out of scope.
+- Wallet policy: credits come from super-admin adjustments, **system cashback (§4g)** or refunds (a refunded wallet payment is credited back automatically); customers cannot manually top up. Existing balance can be used as a server-side order credit with an atomic wallet debit and ledger entry; **installment wallet debit remains intentionally unsupported** — the wallet/cashback balance can never settle an installment (§4g). Manual deposits and online gateway payments are out of scope.
 - New permission slugs `approvals.read` / `approvals.review` live in `prisma/seed.ts`; an existing database needs `npm run db:seed:demo` once to pick them up.
 - Notifications stay **in-app only** — email delivery is explicitly out of
   scope; SMS remains limited to the OTP login flow, not notifications.
@@ -583,8 +895,25 @@ Frontend:
   available for `Product`/`Campaign`/`Publisher` proposals) **and cancelled**
   from both the list and the detail page. There is still no UI to read
   notifications. (Change requests landed 2026-09-27 as the «درخواست‌های من» page.)
+- Product page (§4h): tabs + rich descriptions + real availability are done, and
+  **since 2026-09-29 (§4i) the «نظرات» tab is real** — customers write a review
+  (star rating + pros/cons + body), reply to each other in a threaded (depth-capped)
+  thread, mark reviews helpful, and admins moderate them from an admin-panel queue.
+  Still open: a **live preview** of the description markup in the admin form (the
+  syntax is only documented in a help line today), and using the same uploader for
+  **campaign hero/cover images** in the publisher panel (only the admin product
+  form has it so far).
+- Reviews (§4i) deliberately out of scope for now: **no review images/photo
+  attachments**, no per-reviewer history page, no CSV/Excel export of reviews, and
+  no publisher-facing «my product's reviews» view — the publisher cannot yet reply
+  as the brand (replies are customer + staff only). The two settings knobs that
+  exist (`reviews.autoApprove`, `reviews.requireVerifiedPurchase`, `reviews.maxReplyDepth`)
+  are stored in the `reviews` content setting; there is no admin UI for them yet,
+  so changing them means editing the setting row directly.
 - Admin panel: installments/coupons/shipping/notifications/payments pages exist,
-  and approvals + audit-log screens landed 2026-09-27. Still missing: management
+  and approvals + audit-log screens landed 2026-09-27, plus the **reviews moderation
+  queue (`/reviews`)** on 2026-09-29. There is still no UI to edit the `reviews`
+  policy setting (see above). Still missing: management
   screens for **content** (posts/pages/faqs/banners/settings) — the endpoints,
   shared types and `packages/api-client` methods are ready, so that page is wiring
   only. There is deliberately no settlements screen (see §4e).
@@ -595,7 +924,7 @@ Frontend:
   `/api/coupons/validate`, removal of the fake wallet checkout option, and public
   shipping methods via `/api/shipping/methods/public` with `shippingMethodId` in
   order creation.
-- The profile wallet area displays balance/transaction information only. Customer manual wallet deposits are explicitly unsupported. Existing wallet credit may be used as an order payment credit through the server-side atomic debit flow; installment payments remain card-to-card receipt uploads only. Wallet credits may originate only from a super-admin adjustment or cashback.
+- The profile wallet area displays balance/transaction information only. Customer manual wallet deposits are explicitly unsupported. Existing wallet credit may be used as an order payment credit through the server-side atomic debit flow; installment payments remain card-to-card receipt uploads only. Wallet credits may originate only from a super-admin adjustment or **system cashback** (the engine is documented in §4g: the rate comes from the `cashback` content setting, the base excludes shipping/interest/fees and the balance can never pay an installment).
   Installment payments are card-to-card receipt uploads only, reviewed by the
   relevant publisher. Online gateway payment is not part of this project.
 - Current verification note (2026-09-27, second pass): `npm run typecheck:all`

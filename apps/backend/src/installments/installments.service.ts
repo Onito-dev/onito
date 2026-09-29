@@ -9,6 +9,11 @@ import type { VerifyReceiptBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import {
+  CashbackService,
+  cashbackInstallmentSourceKey,
+} from "../cashback/cashback.service";
+import { InventoryService } from "../inventory/inventory.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 
@@ -69,7 +74,9 @@ export class InstallmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly cashback: CashbackService,
+    private readonly inventory: InventoryService
   ) {}
 
   /**
@@ -331,6 +338,28 @@ export class InstallmentsService {
         },
       });
 
+      // A manually settled installment is money in (finance marked it paid), so
+      // it earns cashback exactly like an approved receipt; undoing that
+      // settlement takes the cashback back.
+      if (wantsMarkPaid) {
+        await this.cashback.grant(
+          {
+            sourceKey: cashbackInstallmentSourceKey(id),
+            orderId: installment.orderId,
+            receivedToman: updated.amountToman,
+          },
+          tx
+        );
+      } else if (wantsUnmarkPaid) {
+        await this.cashback.reverse(
+          {
+            sourceKey: cashbackInstallmentSourceKey(id),
+            reasonFa: "لغو تسویهٔ دستی قسط",
+          },
+          tx
+        );
+      }
+
       // Recompute the parent order's payment status (same rule as verify()).
       const all = await tx.paymentInstallment.findMany({
         where: { orderId: installment.orderId },
@@ -351,6 +380,15 @@ export class InstallmentsService {
         },
         select: { paymentStatus: true },
       });
+
+      // The schedule decides the order's stock state: every stage settled means
+      // the units are sold, anything less means they stay held.
+      await this.inventory.syncOrderStock(
+        tx,
+        installment.orderId,
+        allPaid ? "sold" : "held",
+        user.id
+      );
 
       const notes: string[] = [];
       if (wantsAmount) notes.push(`مبلغ قسط به ${Number(updated.amountToman).toLocaleString("fa-IR")} تومان تغییر کرد`);
@@ -670,6 +708,19 @@ export class InstallmentsService {
         },
       });
 
+      // An approved installment is money in, so it earns that payment's share of
+      // the order's cashback — keyed by the installment id, hence idempotent.
+      if (approve) {
+        await this.cashback.grant(
+          {
+            sourceKey: cashbackInstallmentSourceKey(id),
+            orderId,
+            receivedToman: updated.amountToman,
+          },
+          tx
+        );
+      }
+
       // Recompute the order's payment status from all of its installments.
       const all = await tx.paymentInstallment.findMany({
         where: { orderId },
@@ -704,6 +755,14 @@ export class InstallmentsService {
         },
         select: { paymentStatus: true, orderStatus: true },
       });
+
+      // Stock follows the schedule: only a FULLY settled order sells its units.
+      await this.inventory.syncOrderStock(
+        tx,
+        orderId,
+        order.paymentStatus === "paid" ? "sold" : "held",
+        user.id
+      );
 
       await tx.orderEvent.create({
         data: {

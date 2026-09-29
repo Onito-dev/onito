@@ -23,6 +23,32 @@ export interface StockRow {
   updatedAt?: Date | null;
 }
 
+/** A product + quantity pair taken from an order line. */
+export type OrderStockLine = { productId: string; quantity: number };
+
+/**
+ * What an order's lines should be doing to stock right now.
+ *  - `held` — reserved: the order exists but its money is not settled yet
+ *  - `sold` — paid: the units have left the shelf
+ *  - `none` — cancelled / refunded / deleted: nothing held, nothing sold
+ */
+export type StockTarget = "held" | "sold" | "none";
+
+/** The ledger `kind` written for each target — and read back to know the state. */
+const KIND_FOR_TARGET: Record<StockTarget, string> = {
+  held: "reserved",
+  sold: "sold",
+  none: "released",
+};
+/** Kinds written by the ORDER engine. Manual `added`/`removed` adjustments are
+ *  deliberately absent: they must never be mistaken for an order's state. */
+const ORDER_STATE_KINDS = ["reserved", "sold", "released"];
+const TARGET_REASON: Record<StockTarget, string> = {
+  held: "رزرو برای سفارش",
+  sold: "فروش (پرداخت تأییدشده)",
+  none: "آزادسازی موجودی سفارش",
+};
+
 function toRow(p: Prisma.ProductGetPayload<{ include: { inventory: true } }>): StockRow {
   const inv = p.inventory;
   return {
@@ -51,10 +77,17 @@ export class InventoryService {
    * outOfStock (available ≤ 0). The catalog is small, so filtering happens in
    * memory before pagination.
    */
-  async list(query: Record<string, unknown>) {
+  async list(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
 
-    const where: Prisma.ProductWhereInput = { status: { not: "archived" } };
+    // A publisher only ever sees its OWN games' stock; staff see everything.
+    const publisherId =
+      user.publisherId && user.roles.includes("publisher") ? user.publisherId : null;
+
+    const where: Prisma.ProductWhereInput = {
+      status: { not: "archived" },
+      ...(publisherId ? { publisherId } : {}),
+    };
     if (params.search) {
       where.OR = [
         { titleFa: contains(params.search) },
@@ -83,7 +116,7 @@ export class InventoryService {
     return buildPaginated(data, total, params);
   }
 
-  async get(productId: string) {
+  async get(productId: string, user: AuthUser) {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
       include: {
@@ -93,6 +126,14 @@ export class InventoryService {
       },
     });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
+    // Isolation: a publisher must not read another publisher's stock.
+    if (
+      user.publisherId &&
+      user.roles.includes("publisher") &&
+      product.publisherId !== user.publisherId
+    ) {
+      throw new NotFoundException("محصول یافت نشد.");
+    }
 
     return {
       product: { id: product.id, titleFa: product.titleFa, titleEn: product.titleEn, slug: product.slug },
@@ -101,10 +142,16 @@ export class InventoryService {
     };
   }
 
-  async transactions(query: Record<string, unknown>) {
+  async transactions(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
 
-    const where: Prisma.InventoryTransactionWhereInput = {};
+    // Same isolation as the stock list: a publisher sees only its own games
+    // (`product` here walks InventoryTransaction → Inventory → Product).
+    const publisherId =
+      user.publisherId && user.roles.includes("publisher") ? user.publisherId : null;
+    const where: Prisma.InventoryTransactionWhereInput = publisherId
+      ? { product: { product: { publisherId } } }
+      : {};
     if (typeof query.productId === "string" && query.productId) where.productId = query.productId;
     if (typeof query.kind === "string" && query.kind) where.kind = query.kind;
 
@@ -139,6 +186,15 @@ export class InventoryService {
   ) {
     const product = await this.prisma.product.findUnique({ where: { id: productId } });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
+
+    // Isolation: a publisher may only adjust its OWN games' stock.
+    if (
+      actor.publisherId &&
+      actor.roles.includes("publisher") &&
+      product.publisherId !== actor.publisherId
+    ) {
+      throw new BadRequestException("این محصول به شما تعلق ندارد.");
+    }
 
     const qty = body.quantity;
     const kind = body.kind ?? (qty > 0 ? "added" : "removed");
@@ -192,5 +248,148 @@ export class InventoryService {
     });
 
     return { productId, ...result, availableStock: result.currentStock - result.reservedStock };
+  }
+
+  // ── Order-driven stock ────────────────────────────────────────────────
+  //
+  // The inventory table used to be an island: nothing reserved or deducted
+  // stock when a game sold, so a product at 0 kept selling forever. These two
+  // methods connect it to the order lifecycle, and they are IDEMPOTENT — every
+  // movement is recorded in `inventory_transactions` keyed by the order, so the
+  // current state is read back from the ledger instead of being guessed. A
+  // retried approval or a double-fired cancel therefore cannot move stock twice.
+
+  /** Repeated lines of one product are summed — an order can list it twice. */
+  private static foldLines(lines: OrderStockLine[]): Map<string, number> {
+    const folded = new Map<string, number>();
+    for (const line of lines) {
+      folded.set(line.productId, (folded.get(line.productId) ?? 0) + line.quantity);
+    }
+    return folded;
+  }
+
+  /**
+   * The state an order currently holds for one product, read from the ledger.
+   * `quantity` is how many units the last movement involved.
+   */
+  private async orderState(
+    db: Prisma.TransactionClient,
+    orderId: string,
+    productId: string
+  ): Promise<{ target: StockTarget; quantity: number }> {
+    const last = await db.inventoryTransaction.findFirst({
+      where: { orderId, productId, kind: { in: ORDER_STATE_KINDS } },
+      orderBy: { createdAt: "desc" },
+      select: { kind: true, quantity: true },
+    });
+    if (!last) return { target: "none", quantity: 0 };
+    const target: StockTarget =
+      last.kind === "reserved" ? "held" : last.kind === "sold" ? "sold" : "none";
+    return { target, quantity: Math.abs(last.quantity) };
+  }
+
+  /**
+   * Throw unless every TRACKED product in `lines` has enough AVAILABLE stock.
+   *
+   * A product with NO inventory row is NOT tracked: it never blocks a sale and
+   * nothing is moved for it. This rule is essential — most catalog products
+   * predate the inventory module, so treating "no row" as zero stock would make
+   * the entire store unbuyable. Only a row that exists can run out.
+   *
+   * `excludeOrderId` adds back what THAT order already holds, so editing an
+   * order does not count its own reservation against it.
+   */
+  async assertOrderable(
+    db: Prisma.TransactionClient,
+    lines: OrderStockLine[],
+    excludeOrderId?: string
+  ): Promise<void> {
+    for (const [productId, quantity] of InventoryService.foldLines(lines)) {
+      const inventory = await db.inventory.findUnique({ where: { productId } });
+      if (!inventory) continue; // untracked → always orderable
+
+      let reserved = inventory.reservedStock;
+      if (excludeOrderId) {
+        const own = await this.orderState(db, excludeOrderId, productId);
+        if (own.target === "held") reserved -= own.quantity;
+      }
+
+      const available = inventory.currentStock - reserved;
+      if (available < quantity) {
+        const product = await db.product.findUnique({
+          where: { id: productId },
+          select: { titleFa: true },
+        });
+        throw new BadRequestException(
+          available <= 0
+            ? `«${product?.titleFa ?? "کالا"}» موجود نیست.`
+            : `موجودی «${product?.titleFa ?? "کالا"}» کافی نیست؛ فقط ${available} عدد قابل فروش است.`
+        );
+      }
+    }
+  }
+
+  /**
+   * Reconcile ONE order's stock to `target` (see `StockTarget`). Safe to call
+   * repeatedly: it first undoes whatever the previous state applied, then
+   * applies the new one, and records both in the ledger, so a retry is a no-op.
+   */
+  async syncOrderStock(
+    db: Prisma.TransactionClient,
+    orderId: string,
+    target: StockTarget,
+    actorId?: string
+  ): Promise<void> {
+    const items = await db.orderItem.findMany({
+      where: { orderId },
+      select: { productId: true, quantity: true },
+    });
+
+    for (const [productId, quantity] of InventoryService.foldLines(items)) {
+      const applied = await this.orderState(db, orderId, productId);
+      // Nothing to do when the state already matches — including the common
+      // "already released" case, which is what makes cancels idempotent.
+      if (
+        applied.target === target &&
+        (target === "none" || applied.quantity === quantity)
+      ) {
+        continue;
+      }
+
+      const inventory = await db.inventory.findUnique({ where: { productId } });
+      if (!inventory) continue; // untracked: nothing moves
+
+      let currentStock = inventory.currentStock;
+      let reservedStock = inventory.reservedStock;
+
+      // 1) Undo the previous state.
+      if (applied.target === "held") reservedStock -= applied.quantity;
+      else if (applied.target === "sold") currentStock += applied.quantity;
+
+      // 2) Apply the new one.
+      if (target === "held") reservedStock += quantity;
+      else if (target === "sold") currentStock -= quantity;
+
+      if (currentStock < 0 || reservedStock < 0) {
+        throw new BadRequestException(
+          "موجودی انبار برای این تغییر کافی نیست."
+        );
+      }
+
+      await db.inventory.update({
+        where: { productId },
+        data: { currentStock, reservedStock },
+      });
+      await db.inventoryTransaction.create({
+        data: {
+          productId,
+          actorId: actorId ?? null,
+          kind: KIND_FOR_TARGET[target],
+          quantity,
+          orderId,
+          reason: TARGET_REASON[target],
+        },
+      });
+    }
   }
 }

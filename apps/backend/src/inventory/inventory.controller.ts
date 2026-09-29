@@ -31,21 +31,30 @@ export class InventoryController {
 
   @Get()
   @Permissions("inventory.read")
-  async list(@Query() query: Record<string, unknown>) {
-    return { success: true, data: await this.inventory.list(query) };
+  async list(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.inventory.list(query, user) };
   }
 
   /** Transactions feed — declared before :productId so the route resolves statically. */
   @Get("transactions")
   @Permissions("inventory.read")
-  async transactions(@Query() query: Record<string, unknown>) {
-    return { success: true, data: await this.inventory.transactions(query) };
+  async transactions(
+    @Query() query: Record<string, unknown>,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.inventory.transactions(query, user) };
   }
 
   @Get(":productId")
   @Permissions("inventory.read")
-  async get(@Param("productId") productId: string) {
-    return { success: true, data: await this.inventory.get(productId) };
+  async get(
+    @Param("productId") productId: string,
+    @CurrentUser() user: AuthUser
+  ) {
+    return { success: true, data: await this.inventory.get(productId, user) };
   }
 
   @Post(":productId/adjust")

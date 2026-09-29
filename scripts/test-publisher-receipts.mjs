@@ -4,7 +4,7 @@
  * Isolation is enforced server-side (not in the UI).
  *
  * Scenario:
- *   1. Customer orders an iran-games product (rummikub) → uploads receipt.
+ *   1. Customer orders an iran-games product (dixit) → uploads receipt.
  *   2. Publisher (ایران گیمز) sees it in /orders/receipts/pending and approves.
  *   3. Customer orders a board-game-hub product (kingdomino) → uploads receipt.
  *   4. Publisher (ایران گیمز) must NOT see it, and verify → 403.
@@ -82,12 +82,12 @@ async function main() {
   publisherToken = pub.json?.data?.accessToken;
   ok("publisher login (ایران گیمز)", (pub.status === 200 || pub.status === 201) && !!publisherToken, `status=${pub.status}`);
 
-  // Products: rummikub → iran-games (publisher's own), kingdomino → board-game-hub.
+  // Products: dixit → iran-games (publisher's own), kingdomino → board-game-hub.
   const prods = await api("/products?pageSize=100", { token: adminToken });
   const list = prods.json?.data?.data ?? [];
-  const rummikub = list.find((p) => p.slug === "rummikub");
+  const dixit = list.find((p) => p.slug === "dixit");
   const kingdomino = list.find((p) => p.slug === "kingdomino");
-  ok("rummikub (iran-games) found", !!rummikub);
+  ok("dixit (iran-games) found", !!dixit);
   ok("kingdomino (board-game-hub) found", !!kingdomino);
 
   // POST /orders REQUIRES a shipping method (the fee is priced server-side).
@@ -116,8 +116,8 @@ async function main() {
     return { status: res.status, id };
   }
 
-  // ── Own product (rummikub): full verify flow ────────────────────────────
-  const own = await makeOrder(rummikub, "رسید محصول خود ناشر");
+  // ── Own product (dixit): full verify flow ────────────────────────────
+  const own = await makeOrder(dixit, "رسید محصول خود ناشر");
   ok("own-product order created", own.status === 201 && !!own.id, `status=${own.status}`);
 
   const up = await api(`/orders/${own.id}/receipt`, { method: "POST", token: customerToken, body: { receiptImageUrl: RECEIPT_URL } });
@@ -147,7 +147,7 @@ async function main() {
   ok("publisher cannot verify other's receipt (403)", verifyOther.status === 403, `status=${verifyOther.status}`);
 
   // ── Reject path on a fresh own order ────────────────────────────────────
-  const rej = await makeOrder(rummikub, "رسید ردشونده");
+  const rej = await makeOrder(dixit, "رسید ردشونده");
   ok("reject-test order created", rej.status === 201 && !!rej.id, `status=${rej.status}`);
   await api(`/orders/${rej.id}/receipt`, { method: "POST", token: customerToken, body: { receiptImageUrl: RECEIPT_URL } });
   const rejectRes = await api(`/orders/${rej.id}/receipt/verify`, { method: "POST", token: publisherToken, body: { action: "reject", reason: "رسید نامشخص است" } });

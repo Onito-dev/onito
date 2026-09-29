@@ -34,6 +34,10 @@ model User {
   reviewedApprovals ApprovalRequest[] @relation("Reviewer")
   submittedApprovals ApprovalRequest[] @relation("Requester")
   customerActivities CustomerActivity[]
+  productReviews    ProductReview[]    @relation("ReviewAuthor")
+  moderatedReviews  ProductReview[]    @relation("ReviewModerator")
+  reviewComments    ReviewComment[]    @relation("ReviewCommentAuthor")
+  reviewVotes       ReviewHelpfulVote[]
 
   @@map("users")
 }
@@ -346,6 +350,7 @@ model Product {
   campaigns Campaign[]
   orderItems OrderItem[]
   inventory Inventory?
+  reviews   ProductReview[]
 
   @@index([publisherId])
   @@index([status])
@@ -734,6 +739,12 @@ model WalletTransaction {
   type            String
   amountToman     BigInt   @map("amount_toman")
   status          String   @default("pending")
+  // Idempotency key for system-generated rows (cashback): the money event this
+  // row pays for — `cashback:payment:<id>` or `cashback:installment:<id>` — so a
+  // retried or double-fired grant hits the unique index instead of crediting
+  // twice. A reversal flips the row to `rejected` (the grant stops counting
+  // toward the order's cap) and is itself keyed `<sourceKey>#reversal`.
+  sourceKey       String?  @unique @map("source_key")
   titleFa         String?  @map("title_fa")
   receiptImageUrl String?  @map("receipt_image_url")
   trackingCode    String?  @map("tracking_code")
@@ -1044,4 +1055,85 @@ model Setting {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
   @@map("settings")
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// 18. PRODUCT REVIEWS
+// ═════════════════════════════════════════════════════════════════════════
+
+/// A customer's verdict on ONE product: a 1–5 star rating, an optional title,
+/// the review text, and the structured good/bad points the storefront renders
+/// as chips. One review per customer per product (enforced by the unique below)
+/// — editing re-opens it for moderation instead of stacking duplicates.
+model ProductReview {
+  id                 String    @id @default(uuid()) @db.Uuid
+  productId          String    @map("product_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  rating             Int
+  titleFa            String?   @map("title_fa")
+  body               String
+  /// Free-form Persian bullets, e.g. ["قطعات باکیفیت", "قیمت مناسب"].
+  pros               Json      @default("[]")
+  cons               Json      @default("[]")
+  /// pending | approved | rejected — only `approved` counts toward the product
+  /// rating, so a held review can never move the public score.
+  status             String    @default("approved")
+  /// The author has a paid order containing this product (computed, not claimed).
+  isVerifiedPurchase Boolean   @default(false) @map("is_verified_purchase")
+  helpfulCount       Int       @default(0) @map("helpful_count")
+  rejectionReason    String?   @map("rejection_reason")
+  moderatedById      String?   @map("moderated_by_id") @db.Uuid
+  moderatedAt        DateTime? @map("moderated_at") @db.Timestamptz()
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  product     Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user        User                @relation("ReviewAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  moderatedBy User?               @relation("ReviewModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  comments    ReviewComment[]
+  votes       ReviewHelpfulVote[]
+
+  @@unique([productId, userId])
+  @@index([productId, status])
+  @@index([status, createdAt])
+  @@map("product_reviews")
+}
+
+/// A reply inside a review's discussion. `parentId` makes the thread
+/// self-referential, so a customer can answer ANOTHER customer's reply as well
+/// as the review itself. Depth is capped in the service (see MAX_REPLY_DEPTH).
+model ReviewComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  reviewId  String   @map("review_id") @db.Uuid
+  parentId  String?  @map("parent_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  body      String
+  /// visible | hidden — staff can hide a reply without deleting the thread.
+  status    String   @default("visible")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  review  ProductReview  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  parent  ReviewComment? @relation("ReviewThread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies ReviewComment[] @relation("ReviewThread")
+  user    User           @relation("ReviewCommentAuthor", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+  @@index([parentId])
+  @@map("review_comments")
+}
+
+/// "Was this review helpful?" — the unique key is what makes the toggle safe:
+/// a second request from the same user removes their vote instead of adding one.
+model ReviewHelpfulVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  reviewId  String   @map("review_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  review ProductReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@map("review_helpful_votes")
 }

@@ -57,6 +57,15 @@ async function wipeDemoScope() {
   await prisma.campaign.deleteMany();
 
   // Catalog (inventory + relations cascade from product).
+  // Reviews and their comment threads hang off products AND users, so they go
+  // first: a review written by the admin account would otherwise survive its
+  // product's deletion (its author is not a demo user).
+  await prisma.reviewComment.deleteMany({
+    where: { review: { OR: [{ user: { phone: { in: DEMO_PHONES } } }, { user: { phone: "09120000000" } }] } },
+  });
+  await prisma.productReview.deleteMany({
+    where: { OR: [{ user: { phone: { in: DEMO_PHONES } } }, { user: { phone: "09120000000" } }] },
+  });
   await prisma.product.deleteMany();
   await prisma.publisherMember.deleteMany();
   await prisma.publisher.deleteMany();
@@ -720,6 +729,212 @@ async function main() {
     },
   });
 
+  // ── Cashback policy (system setting) ──────────────────────────────────
+  // The demo runs with cashback ENABLED so the storefront offer, the wallet
+  // ledger and the panels all show the real thing: 3% of an order's goods —
+  // after the coupon, excluding the shipping fee and any installment interest
+  // or per-installment fees — credited as each payment is approved. Cashback is
+  // spendable only on a NEW order settled in full from the wallet; it can never
+  // pay an installment.
+  await prisma.setting.upsert({
+    where: { key: "cashback" },
+    update: { value: { ratePercent: 3, isActive: true } },
+    create: { key: "cashback", value: { ratePercent: 3, isActive: true } },
+  });
+
+  // ── Product reviews (نظرات محصول) ──────────────────────────────────────
+  //
+  // Real rows, not decoration. The per-product `rating`/`reviews` in the spec
+  // list above are only what a product carries BEFORE it has any review; right
+  // after this block the aggregates are RECOMPUTED from exactly these approved
+  // reviews, so the score on a product card can never disagree with the reviews
+  // tab. "Helpful" counts come from real vote rows too, because the API
+  // recounts them from the rows (a hand-written counter would be reset by the
+  // first real vote).
+  const demoUsers = await prisma.user.findMany({
+    where: { phone: { in: DEMO_PHONES } },
+    select: { id: true, phone: true },
+  });
+  const userIdByPhone = new Map(demoUsers.map((u) => [u.phone ?? "", u.id]));
+  const adminUser = await prisma.user.findFirst({
+    where: { phone: "09120000000" },
+    select: { id: true },
+  });
+
+  const reviewSpecs: Array<{
+    phone: string;
+    slug: string;
+    rating: number;
+    titleFa: string;
+    body: string;
+    pros: string[];
+    cons: string[];
+    daysAgo: number;
+    /** Phones of the demo customers who found it helpful. */
+    votedBy: string[];
+  }> = [
+    {
+      phone: "09121111111",
+      slug: "catan",
+      rating: 5,
+      titleFa: "بهترین شروع برای بردگیم",
+      body: "قوانین ساده‌ای دارد ولی هر بار که بازی می‌کنیم معامله‌های تازه‌ای شکل می‌گیرد. برای شروع بردگیم‌بازی حتماً پیشنهاد می‌کنم؛ قطعات هم کیفیت خیلی خوبی دارند.",
+      pros: ["قوانین ساده و قابل یادگیری", "تعامل بالا بین بازیکنان", "کیفیت قطعات"],
+      cons: ["تعداد بازیکن کمتر از ۳ نفر بازی را خراب می‌کند"],
+      daysAgo: 21,
+      votedBy: ["09122222222", "09124444444", "09125555555"],
+    },
+    {
+      phone: "09122222222",
+      slug: "catan",
+      rating: 4,
+      titleFa: "خوب اما گران",
+      body: "گیم‌پلی واقعاً جذاب است و بچه‌ها هم دوستش دارند. فقط قیمت نسخهٔ فارسی نسبت به نسخهٔ خارجی بالاست و جعبه هم بزرگ است.",
+      pros: ["گیم‌پلی جذاب", "مناسب دورهمی خانوادگی"],
+      cons: ["قیمت بالا", "حجم بزرگ جعبه"],
+      daysAgo: 15,
+      votedBy: ["09123333333"],
+    },
+    {
+      phone: "09123333333",
+      slug: "kingdomino",
+      rating: 5,
+      titleFa: "۱۵ دقیقه سرگرمی واقعی",
+      body: "برای وقتی که وقت کم است عالی است؛ سریع یاد می‌گیرید و بدون حس خستگی چند دست پشت سر هم می‌زنید. تعادل بین ساده بودن و تصمیم‌گیری خوب، نقطهٔ قوتش است.",
+      pros: ["کوتاه و سریع", "قابل بازی با کودکان", "قیمت مناسب"],
+      cons: ["عمق استراتژیک کم است"],
+      daysAgo: 9,
+      votedBy: ["09121111111", "09125555555"],
+    },
+    {
+      phone: "09124444444",
+      slug: "dixit",
+      rating: 5,
+      titleFa: "بازی مهمانی بی‌نظیر",
+      body: "کارت‌های تصویری فوق‌العاده‌اند و هر مهمانی‌ای که برده‌ایم همه درگیر شده‌اند. کسانی که اهل بازی‌های سنگین نیستند هم از آن لذت می‌برند.",
+      pros: ["طراحی هنری کارت‌ها", "مناسب مهمانی", "زبان‌محور و خلاقانه"],
+      cons: ["بعد از چند بازی تکراری می‌شود"],
+      daysAgo: 6,
+      votedBy: ["09122222222", "09123333333"],
+    },
+    {
+      phone: "09125555555",
+      slug: "carcassonne",
+      rating: 4,
+      titleFa: "کلاسیک و آرام",
+      body: "یک بازی کلاسیک که هرچه بیشتر بازی کنی بهتر می‌شود. ماژول‌های اضافی ارزش بازی را بالاتر می‌برند.",
+      pros: ["عمق در بلندمدت", "مناسب ۲ نفر"],
+      cons: ["راهنمای فارسی مختصر است"],
+      daysAgo: 3,
+      votedBy: ["09121111111"],
+    },
+  ];
+
+  const reviewedProducts = new Set<string>();
+  const createdReviews: Array<{ id: string; productId: string; phone: string }> = [];
+
+  for (const spec of reviewSpecs) {
+    const userId = userIdByPhone.get(spec.phone);
+    const productId = productIds[spec.slug];
+    const customerId = customers[spec.phone];
+    if (!userId || !productId) continue;
+
+    // Verified purchase is COMPUTED (a paid order containing the product), the
+    // same way the API decides it — never claimed by the seed.
+    const paidItem = customerId
+      ? await prisma.orderItem.findFirst({
+          where: { productId, order: { customerId, paymentStatus: "paid" } },
+          select: { id: true },
+        })
+      : null;
+
+    const review = await prisma.productReview.create({
+      data: {
+        productId,
+        userId,
+        rating: spec.rating,
+        titleFa: spec.titleFa,
+        body: spec.body,
+        pros: spec.pros,
+        cons: spec.cons,
+        status: "approved",
+        isVerifiedPurchase: Boolean(paidItem),
+        helpfulCount: 0,
+        createdAt: daysAgo(spec.daysAgo),
+      },
+    });
+
+    const voters = spec.votedBy
+      .map((phone) => userIdByPhone.get(phone))
+      .filter((id): id is string => Boolean(id) && id !== userId);
+    if (voters.length) {
+      await prisma.reviewHelpfulVote.createMany({
+        data: voters.map((voterId) => ({ reviewId: review.id, userId: voterId })),
+        skipDuplicates: true,
+      });
+      const count = await prisma.reviewHelpfulVote.count({ where: { reviewId: review.id } });
+      await prisma.productReview.update({ where: { id: review.id }, data: { helpfulCount: count } });
+    }
+
+    createdReviews.push({ id: review.id, productId, phone: spec.phone });
+    reviewedProducts.add(productId);
+  }
+
+  // ── A couple of replies, so the discussion thread is real in the demo ──
+  const catanReview = createdReviews.find(
+    (r) => r.productId === productIds["catan"] && r.phone === "09121111111"
+  );
+  if (catanReview) {
+    const customerReply = await prisma.reviewComment.create({
+      data: {
+        reviewId: catanReview.id,
+        userId: userIdByPhone.get("09122222222") ?? catanReview.id,
+        body: "دقیقاً همین تجربه را داشتیم؛ ما هم با ۴ نفر بازی می‌کنیم و خیلی خوب جواب می‌دهد.",
+        createdAt: daysAgo(18),
+      },
+    });
+    await prisma.reviewComment.create({
+      data: {
+        reviewId: catanReview.id,
+        parentId: customerReply.id,
+        userId: userIdByPhone.get("09121111111") ?? catanReview.id,
+        body: "ممنون از بازخوردت! اگر ماژول دریانوردی را هم امتحان کردی بگو چطور بود.",
+        createdAt: daysAgo(17),
+      },
+    });
+    // A staff reply demonstrates the «تیم اونیتو» badge in the thread.
+    if (adminUser) {
+      await prisma.reviewComment.create({
+        data: {
+          reviewId: catanReview.id,
+          userId: adminUser.id,
+          body: "ممنون از وقتی که برای نوشتن نظر گذاشتید. نسخهٔ جدید با راهنمای فارسی کامل‌تر به‌زودی موجود می‌شود.",
+          createdAt: daysAgo(16),
+        },
+      });
+    }
+  }
+
+  // Recompute the public aggregates for EVERY product, not just the reviewed
+  // ones. The per-product `rating`/`reviews` in the spec list are placeholders
+  // inherited from the imported catalog; leaving them on a product with no
+  // reviews would print «۴٫۵ از ۳۰۱ نظر» on its card while its reviews tab says
+  // there are none. A product with no approved review honestly has 0.
+  const allProducts = await prisma.product.findMany({ select: { id: true } });
+  for (const { id: productId } of allProducts) {
+    const ratings = await prisma.productReview.findMany({
+      where: { productId, status: "approved" },
+      select: { rating: true },
+    });
+    const average = ratings.length
+      ? Math.round((ratings.reduce((sum, r) => sum + r.rating, 0) / ratings.length) * 100) / 100
+      : 0;
+    await prisma.product.update({
+      where: { id: productId },
+      data: { rating: average, reviewsCount: ratings.length },
+    });
+  }
+
   // ── Kickstarter campaign (پرشین پرایمر) ──────────────────────────────
   const ksProduct = await prisma.product.findUniqueOrThrow({ where: { id: productIds["persian-premier"] } });
   await prisma.campaign.create({
@@ -805,6 +1020,9 @@ async function main() {
   console.log("✅ Demo seed complete.");
   console.log(`   Addons: ${addonDefs.length} افزونه روی محصولات دمو`);
   console.log(`   Publishers: 3 · Products: ${productSpecs.length} · Customers: ${customerSpecs.length} · Orders: ${orderSpecs.length}`);
+  console.log(
+    `   Reviews: ${createdReviews.length} (approved, with real votes) · product ratings recomputed from them`
+  );
   console.log(`   Sample customer login: phone=09121111111 password=Demo-1234`);
   console.log(`   Sample publisher login: phone=09130000000 password=Demo-1234 (ایران گیمز)`);
 }

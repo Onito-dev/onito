@@ -26,6 +26,10 @@ const ALL_PERMISSIONS = [
   // Publisher change approvals: `read` the queue, `review` decisions (an
   // approved request is APPLIED to the entity by the owning service).
   "approvals.read", "approvals.review",
+  // Product reviews: anyone signed in may WRITE one (that is not a permission),
+  // so only the moderation powers live here — approving/rejecting a review,
+  // deleting someone else's, and hiding a reply in a thread.
+  "reviews.moderate",
 ] as const;
 
 /** Role → permissions per the RBAC matrix in docs/architecture.md. */
@@ -38,6 +42,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "campaigns.read", "campaigns.create", "campaigns.update", "campaigns.publish",
     "content.read", "content.create", "content.update", "content.delete",
     "approvals.read", "approvals.review",
+    // Review moderation is a content job — same team, same page as the rest of
+    // the published storefront copy.
+    "reviews.moderate",
   ],
   support_agent: [
     "dashboard.read",
@@ -90,6 +97,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     // No settlements.*: the publisher is PAID directly (card-to-card) and
     // confirms the receipt themselves — there is no statement to show them.
     "reports.read",
+    // Stock of the publisher's OWN games (service-scoped by publisherId), so a
+    // publisher can say how many copies they have instead of asking an admin.
+    "inventory.read", "inventory.adjust",
     "approvals.read", // own requests only — the service scopes by publisherId
   ],
   customer: [],
@@ -161,6 +171,17 @@ async function main() {
     where: { userId_roleId: { userId: admin.id, roleId: superAdminRole.id } },
     update: {},
     create: { userId: admin.id, roleId: superAdminRole.id },
+  });
+
+  // ── Cashback policy ───────────────────────────────────────────────────
+  // Seeded INACTIVE: a fresh deployment never starts paying customers until an
+  // admin turns it on (پنل ادمین → تنظیمات → کشبک, or
+  // PUT /v1/content/settings/cashback { value: { ratePercent, isActive } }).
+  // The key is still created so its shape is discoverable.
+  await prisma.setting.upsert({
+    where: { key: "cashback" },
+    update: {},
+    create: { key: "cashback", value: { ratePercent: 3, isActive: false } },
   });
 
   console.log("✅ Seed complete.");

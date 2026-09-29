@@ -475,10 +475,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>استفاده از موجودی اعتبار برای تسویه کامل سفارش‌های جدید، در صورت کافی بودن موجودی</span>
                   </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    <span>دریافت ۳٪ تا ۵٪ کش‌بک نقدی آنی به موجودی کیف پول</span>
-                  </li>
+                  {liveWallet.cashbackPolicy.isActive && liveWallet.cashbackPolicy.ratePercent > 0 ? (
+                    <li className="flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span>
+                        {formatNumberFa(liveWallet.cashbackPolicy.ratePercent)}٪ کش‌بک نقدی به موجودی کیف پول،
+                        به‌ازای هر پرداخت تأییدشده — بدون احتساب هزینهٔ ارسال و سود/کارمزد اقساط
+                      </span>
+                    </li>
+                  ) : null}
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود</span>
@@ -503,9 +508,10 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   <span>تاریخچه و گردش تراکنش‌های کیف پول</span>
                 </h3>
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
-              </div>
-
-              <span className="text-[11px] text-[var(--cs-text-muted)]">افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ استفاده از موجودی برای سفارش‌های جدید مجاز است.</span>
+              </div>                <span className="text-[11px] text-[var(--cs-text-muted)]">
+                  افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ موجودی فقط برای تسویهٔ کامل سفارش‌های
+                  جدید است و برای پرداخت اقساط (از جمله اقساط همان سفارش) قابل استفاده نیست.
+                </span>
             </div>
 
             {(!wallet.transactions || wallet.transactions.length === 0) ? (

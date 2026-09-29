@@ -28,6 +28,14 @@ export const configuration = () => {
   // logs and by GET /api/health/monitor for the deep health check.
   monitorUrl: process.env.MONITOR_URL || "",
   monitorAuthToken: process.env.MONITOR_AUTH_TOKEN || process.env.MONITOR_TOKEN || "",
+  // Uploaded product media. `uploadDir` MUST be a mounted volume in production:
+  // it lives in the container's writable layer, so without one every redeploy
+  // silently deletes every picture the panels uploaded.
+  uploadDir: process.env.UPLOAD_DIR || "uploads",
+  // Origin used in the URLs the upload endpoint returns. Empty = use the host
+  // the caller reached us on, which is all a local dev setup ever needs; set it
+  // when panels and the storefront must share one public origin.
+  uploadPublicBaseUrl: (process.env.UPLOAD_PUBLIC_BASE_URL || "").replace(/\/+$/, ""),
   };
 };
 

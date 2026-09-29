@@ -146,7 +146,13 @@ export interface BoardGame {
   priceToman: number;
   originalPriceToman?: number;
   inStock: boolean;
-  stockCount: number;
+  /**
+   * Sellable units, or `undefined` when the product is UNTRACKED (it has no
+   * inventory row yet). The difference matters: untracked is not the same as
+   * zero, and only a tracked product can be sold out.
+   */
+  stockCount?: number;
+  inventoryTracked?: boolean;
 
   // Game specs
   minPlayers: number;

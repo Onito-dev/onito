@@ -11,7 +11,12 @@ import { AuditService } from "../audit/audit.service";
 import { InstallmentsService } from "../installments/installments.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { ShippingService } from "../shipping/shipping.service";
+import { InventoryService } from "../inventory/inventory.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import {
+  CashbackService,
+  cashbackPaymentSourceKey,
+} from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 
@@ -38,7 +43,9 @@ export class OrdersService {
     private readonly installments: InstallmentsService,
     private readonly coupons: CouponsService,
     private readonly shipping: ShippingService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly cashback: CashbackService,
+    private readonly inventory: InventoryService
   ) {}
 
   // ── Addon resolution (server-side pricing) ─────────────────────────
@@ -399,6 +406,19 @@ export class OrdersService {
             reviewedAt: new Date(),
           },
         });
+
+        // Approved money earns cashback, keyed by THIS payment so re-verifying
+        // the same receipt can never credit it twice. Rejections earn nothing.
+        if (approve) {
+          await this.cashback.grant(
+            {
+              sourceKey: cashbackPaymentSourceKey(p.id),
+              orderId: id,
+              receivedToman: p.amountToman,
+            },
+            tx
+          );
+        }
       }
 
       // The status must describe the WHOLE order. When a schedule exists,
@@ -433,6 +453,17 @@ export class OrdersService {
           orderStatus: nextOrderStatus,
         },
       });
+
+      // Stock follows the money: a fully settled order turns its held units into
+      // SALES, while a partial installment payment merely keeps them held.
+      const fullySettled =
+        nextPaymentStatus === "paid" || nextPaymentStatus === "verified_paid";
+      await this.inventory.syncOrderStock(
+        tx,
+        id,
+        fullySettled ? "sold" : "held",
+        user.id
+      );
 
       await tx.orderEvent.create({
         data: {
@@ -810,6 +841,13 @@ export class OrdersService {
         }
       }
 
+      // Refuse the sale when a TRACKED product lacks the stock. A product with
+      // no inventory row is untracked and never blocks (see InventoryService).
+      await this.inventory.assertOrderable(
+        tx,
+        resolvedItems.map((i) => ({ productId: i.productId, quantity: i.quantity }))
+      );
+
       const o = await tx.order.create({
         data: {
           orderNumber,
@@ -850,6 +888,16 @@ export class OrdersService {
         },
       });
 
+      // The order and its lines now exist, so its stock can be held. A wallet
+      // order is settled in full the instant it is created, so its units are
+      // SOLD at once; anything else is only RESERVED until money lands.
+      await this.inventory.syncOrderStock(
+        tx,
+        o.id,
+        paymentMethod === "wallet" ? "sold" : "held",
+        user.id
+      );
+
       if (paymentMethod === "wallet") {
         await tx.wallet.update({
           where: { customerId: customer.id },
@@ -870,7 +918,7 @@ export class OrdersService {
         // inference (order-mapper) never saw money that a wallet actually paid —
         // the order showed up as card-to-card with an empty card. Already
         // succeeded, so the receipt queues and verifyReceipt never touch it.
-        await tx.payment.create({
+        const settlement = await tx.payment.create({
           data: {
             orderId: o.id,
             customerId: customer.id,
@@ -879,6 +927,20 @@ export class OrdersService {
             status: "succeeded",
           },
         });
+
+        // A wallet settlement is money in the moment it is created, so it earns
+        // cashback here. An order carrying an installment plan can never reach
+        // this branch (the combination is refused above), which is one of the
+        // two guards keeping cashback from ever paying an installment — the
+        // other is InstallmentsService.pay, which refuses the wallet method.
+        await this.cashback.grant(
+          {
+            sourceKey: cashbackPaymentSourceKey(settlement.id),
+            orderId: o.id,
+            receivedToman: finalPayable,
+          },
+          tx
+        );
       }
 
       // Generate per-line payment installments from the chosen plans.
@@ -1877,6 +1939,11 @@ export class OrdersService {
         },
       });
 
+      // A cancelled order holds (or had sold) stock; give it back.
+      await this.prisma.$transaction((tx) =>
+        this.inventory.syncOrderStock(tx, id, "none", actor.id)
+      );
+
       await this.audit.write({
         actor,
         ip,
@@ -1891,6 +1958,10 @@ export class OrdersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      // Release the held stock BEFORE the lines are deleted — syncOrderStock
+      // reads them to know what to give back.
+      await this.inventory.syncOrderStock(tx, id, "none", actor.id);
+
       await tx.orderedItemAddon.deleteMany({
         where: { orderItem: { orderId: id } },
       });

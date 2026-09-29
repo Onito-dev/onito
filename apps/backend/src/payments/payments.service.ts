@@ -8,6 +8,11 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import {
+  CashbackService,
+  cashbackPaymentSourceKey,
+} from "../cashback/cashback.service";
+import { InventoryService } from "../inventory/inventory.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 
@@ -64,7 +69,9 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly notifications: NotificationsService
+    private readonly notifications: NotificationsService,
+    private readonly cashback: CashbackService,
+    private readonly inventory: InventoryService
   ) {}
 
   async list(query: Record<string, unknown>, user: AuthUser) {
@@ -168,6 +175,17 @@ export class PaymentsService {
         });
       }
 
+      // Money travelled back to the customer, so the cashback this payment
+      // earned goes with it. A no-op when cashback is off, when this payment
+      // never granted any, or when it was already reversed.
+      await this.cashback.reverse(
+        {
+          sourceKey: cashbackPaymentSourceKey(payment.id),
+          reasonFa: "استرداد پرداخت سفارش",
+        },
+        tx
+      );
+
       const remaining = await tx.payment.count({
         where: { orderId: payment.orderId, status: { notIn: ["refunded", "rejected", "failed"] } },
       });
@@ -180,6 +198,8 @@ export class PaymentsService {
           select: { paymentStatus: true },
         });
         orderStatus = order.paymentStatus;
+        // Money went back, so the units go back on the shelf.
+        await this.inventory.syncOrderStock(tx, payment.orderId, "none", actor.id);
       }
 
       await tx.orderEvent.create({

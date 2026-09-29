@@ -14,6 +14,7 @@
  */
 import pg from "pg";
 import { readFileSync } from "node:fs";
+import { releaseOrderStock } from "./lib/inventory-cleanup.mjs";
 
 const BASE = "http://localhost:4000/api";
 // Read the backend's DATABASE_URL (Aiven cloud DB) — no local Postgres.
@@ -295,6 +296,8 @@ try {
     const client = new pg.Client(PG);
     await client.connect();
     for (const oid of allOrderIds) {
+      // Give back any stock these orders held, or the numbers drift.
+      await releaseOrderStock(client, oid);
       await client.query("DELETE FROM payment_installments WHERE order_id = $1", [oid]);
       await client.query("DELETE FROM payments WHERE order_id = $1", [oid]);
       await client.query("DELETE FROM order_events WHERE order_id = $1", [oid]);

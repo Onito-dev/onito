@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Package,
+  Warehouse,
   ShoppingCart,
   ReceiptText,
   Megaphone,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/campaigns", label: "کمپین‌ها", icon: Megaphone },
   { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText },
   { href: "/products", label: "محصولات", icon: Package },
+  { href: "/inventory", label: "موجودی", icon: Warehouse },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
   { href: "/approvals", label: "درخواست‌های من", icon: ClipboardList },

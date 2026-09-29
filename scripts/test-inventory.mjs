@@ -160,16 +160,51 @@ async function main() {
     console.log(`     (transactions in detail: ${after.json?.data?.transactions.length})`);
   }
 
-  // ── Permission isolation: publisher cannot adjust ──────────────────────────
-  const pubAdj = await api(`/inventory/${productId}/adjust`, {
+  // ── Permission policy: a publisher manages ONLY its own stock ─────────────
+  // Explicit slugs keep this deterministic: iran-games (09130000000) owns
+  // dixit; board-game-hub owns kingdomino.
+  const ownProduct = list.find((p) => p.slug === "dixit");
+  const otherProduct = list.find((p) => p.slug === "kingdomino");
+
+  const pubList = await api("/inventory?pageSize=100", { token: pubToken });
+  const pubRows = pubList.json?.data?.data ?? [];
+  ok(
+    "publisher CAN list its own stock (scoped, 200)",
+    pubList.status === 200 && pubRows.length > 0,
+    `status=${pubList.status} rows=${pubRows.length}`
+  );
+  ok(
+    "publisher list is scoped to its own games",
+    otherProduct ? !pubRows.some((r) => r.productId === otherProduct.id) : true
+  );
+
+  const otherAdj = await api(`/inventory/${otherProduct.id}/adjust`, {
     method: "POST",
     token: pubToken,
     body: { quantity: 5, reason: "nope" },
   });
-  ok("publisher cannot adjust (403)", pubAdj.status === 403, `status=${pubAdj.status}`);
+  ok(
+    "publisher CANNOT adjust another publisher's product (400)",
+    otherAdj.status === 400,
+    `status=${otherAdj.status}`
+  );
 
-  const pubList = await api("/inventory", { token: pubToken });
-  ok("publisher cannot list (403)", pubList.status === 403, `status=${pubList.status}`);
+  const ownAdj = await api(`/inventory/${ownProduct.id}/adjust`, {
+    method: "POST",
+    token: pubToken,
+    body: { quantity: 2, reason: "test" },
+  });
+  ok(
+    "publisher CAN adjust its OWN product",
+    ownAdj.status === 201,
+    `status=${ownAdj.status}`
+  );
+  // Undo the change so the fixture is left as it was found.
+  await api(`/inventory/${ownProduct.id}/adjust`, {
+    method: "POST",
+    token: pubToken,
+    body: { quantity: -2, reason: "undo test" },
+  });
 
   // ── Restore stock to original value & reset threshold ─────────────────────
   const restore = await api(`/inventory/${productId}/adjust`, {

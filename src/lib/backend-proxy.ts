@@ -45,7 +45,12 @@ async function fetchUncached<T>(path: string, init?: RequestInit): Promise<T> {
     res = await fetch(url, {
       ...init,
       headers: {
-        "Content-Type": "application/json",
+        // Only advertise a JSON body when one EXISTS. Fastify rejects an empty
+        // body sent with `Content-Type: application/json`
+        // ("Body cannot be empty when content-type is set to 'application/json'")
+        // which is precisely what every body-less DELETE through this proxy is —
+        // deleting an address or a review reply used to fail with that error.
+        ...(init?.body != null ? { "Content-Type": "application/json" } : {}),
         ...init?.headers,
       },
     });

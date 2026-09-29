@@ -19,6 +19,13 @@ export interface WalletSummary {
   balanceToman: number;
   blockedToman: number;
   cashbackToman: number;
+  /**
+   * The system cashback policy. `ratePercent` is applied to an order's GOODS
+   * (after coupon, excluding shipping and any installment interest/fees) and is
+   * credited as each payment is approved. `isActive: false` — or a rate of 0 —
+   * means the profile must NOT advertise cashback at all.
+   */
+  cashbackPolicy: { ratePercent: number; isActive: boolean };
   transactions: WalletTransaction[];
 }
 
@@ -26,6 +33,8 @@ const EMPTY_WALLET: WalletSummary = {
   balanceToman: 0,
   blockedToman: 0,
   cashbackToman: 0,
+  // Off unless the backend says otherwise: a failed read must never promise money.
+  cashbackPolicy: { ratePercent: 0, isActive: false },
   transactions: [],
 };
 
@@ -69,14 +78,20 @@ function mapWallet(raw: unknown): WalletSummary {
     balanceToman?: unknown;
     blockedToman?: unknown;
     cashbackToman?: unknown;
+    cashbackPolicy?: { ratePercent?: unknown; isActive?: unknown };
     transactions?: unknown[];
   };
   const transactions = Array.isArray(wallet.transactions) ? wallet.transactions : [];
+  const rate = toNumber(wallet.cashbackPolicy?.ratePercent);
 
   return {
     balanceToman: toNumber(wallet.balanceToman),
     blockedToman: toNumber(wallet.blockedToman),
     cashbackToman: toNumber(wallet.cashbackToman),
+    cashbackPolicy: {
+      ratePercent: rate > 0 && rate <= 100 ? rate : 0,
+      isActive: wallet.cashbackPolicy?.isActive === true,
+    },
     transactions: transactions.map((entry) => {
       const tx = (entry ?? {}) as Record<string, unknown>;
       const type = String(tx.type ?? 'deposit');

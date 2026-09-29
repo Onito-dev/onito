@@ -24,6 +24,9 @@ import { NotificationsModule } from "./notifications/notifications.module";
 import { ReportsModule } from "./reports/reports.module";
 import { ApprovalsModule } from "./approvals/approvals.module";
 import { ContentModule } from "./content/content.module";
+import { CashbackModule } from "./cashback/cashback.module";
+import { UploadsModule } from "./uploads/uploads.module";
+import { ReviewsModule } from "./reviews/reviews.module";
 
 /**
  * Modular Monolith — one deployable NestJS app; each domain owns its own
@@ -43,6 +46,8 @@ import { ContentModule } from "./content/content.module";
     RolesModule,
     // Catalog & CRM
     ProductsModule,
+    UploadsModule,
+    ReviewsModule,
     CatalogModule,
     PublishersModule,
     CustomersModule,
@@ -63,6 +68,8 @@ import { ContentModule } from "./content/content.module";
     // Content & governance (CMS ✓ / publisher change approvals ✓)
     ContentModule,
     ApprovalsModule,
+    // System cashback — a ledger writer the money-in paths call (no controller)
+    CashbackModule,
   ],
 })
 export class AppModule {}

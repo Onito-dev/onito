@@ -25,6 +25,15 @@ async function bootstrap() {
   // Generous limit: the three panels + storefront + test suites all share
   // one dev machine/IP; 100 req/min is too tight for concurrent dev usage.
   await raw.register(rateLimit as never, { max: 600, timeWindow: "1 minute" });
+  // Image uploads arrive as RAW bytes (`Content-Type: image/*`), which Fastify
+  // rejects with 415 out of the box. Collecting them as a Buffer here is what
+  // lets the upload route stay dependency-free — no multipart plugin. The
+  // per-parser limit is the real ceiling; the service re-checks it anyway.
+  raw.addContentTypeParser(
+    /^image\//,
+    { parseAs: "buffer", bodyLimit: 8 * 1024 * 1024 },
+    (_request, body, done) => done(null, body as Buffer)
+  );
 
   // High-performance HTTP request logging via Fastify lifecycle hook
   raw.addHook("onResponse", (request, reply, done) => {
@@ -84,7 +93,11 @@ async function bootstrap() {
     },
     credentials: true,
     methods: ["GET", "HEAD", "PUT", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
+    // X-File-Name carries the upload's original name. The panels mostly talk to
+    // the API through a same-origin proxy, but a direct cross-origin upload
+    // (admin.onito.ir → api.onito.ir) sends a preflight, and a header missing
+    // from this list fails that preflight no matter what the route accepts.
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept", "X-File-Name"],
   });
 
   // Refuse to serve production traffic with the placeholder secrets from

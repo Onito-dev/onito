@@ -838,6 +838,11 @@ export type PaymentInstallment = z.infer<typeof paymentInstallmentSchema>;
 export const payInstallmentBodySchema = z.object({
   // Card-to-card requires ONLY a receipt image from the customer.
   receiptImageUrl: z.string().url().min(1, "تصویر رسید الزامی است"),
+  // Declared ONLY so the service can REFUSE the wallet: an undeclared key is
+  // stripped by the validator before the handler runs, which silently turned a
+  // wallet attempt into a card-to-card one. Cashback lives in the wallet and
+  // must never settle an installment, so the attempt has to fail loudly.
+  paymentMethod: z.enum(["card_to_card", "wallet"]).optional(),
 });
 export type PayInstallmentBody = z.infer<typeof payInstallmentBodySchema>;
 
@@ -861,15 +866,38 @@ export const walletTransactionSchema = z.object({
   receiptImageUrl: z.string().url().optional(),
   trackingCode: z.string().optional(),
   relatedOrderId: uuid().optional(),
+  // System rows (cashback) carry the idempotency key of the money event they
+  // pay for; admin credits and customer-facing rows leave it empty.
+  sourceKey: z.string().optional(),
   createdAt: timestamptz(),
 });
 export type WalletTransaction = z.infer<typeof walletTransactionSchema>;
+
+/**
+ * System cashback policy (the `cashback` key in content settings).
+ *
+ * `ratePercent` is applied to the order's GOODS — after any coupon, and
+ * deliberately NOT counting the shipping fee or an installment plan's interest
+ * and per-installment fees. It is credited to the wallet as the customer's
+ * money is approved (per receipt, per installment, or at wallet settlement),
+ * so a partially-paid or installment order earns proportionally.
+ *
+ * Cashback lands in the wallet, and a wallet balance can only settle a NEW
+ * order in full: it can never pay an installment — not one of the order the
+ * cashback came from, and not one of any other order.
+ */
+export const cashbackPolicySchema = z.object({
+  ratePercent: z.number().min(0).max(100),
+  isActive: z.boolean(),
+});
+export type CashbackPolicy = z.infer<typeof cashbackPolicySchema>;
 
 /** Wallet balance + recent ledger, as returned by the wallet endpoints. */
 export const walletSummarySchema = z.object({
   balanceToman: tomans(),
   blockedToman: tomans(),
   cashbackToman: tomans(),
+  cashbackPolicy: cashbackPolicySchema,
   transactions: z.array(walletTransactionSchema),
 });
 export type WalletSummary = z.infer<typeof walletSummarySchema>;
@@ -1276,6 +1304,221 @@ export const productSalesReportSchema = z.object({
   }),
 });
 export type ProductSalesReport = z.infer<typeof productSalesReportSchema>;
+
+// ─── Cashback report (گزارش کشبک) ─────────────────────────────────────
+
+/**
+ * One order's cashback: what was credited as its payments were approved and
+ * what was taken back when a payment was refunded or an installment un-settled.
+ * `netToman` (granted − reversed) is what the order actually paid out.
+ */
+export const cashbackOrderRowSchema = z.object({
+  orderId: uuid(),
+  orderNumber: z.string(),
+  customerName: z.string(),
+  customerPhone: z.string().optional(),
+  /** Σ cashback EVER credited to this order, including grants later taken back. */
+  grantedToman: tomans(),
+  /** Of the above, the part taken back (the rows now flipped to `rejected`). */
+  reversedToman: tomans(),
+  /** granted − reversed — what this order's cashback actually cost. */
+  netToman: tomans(),
+  /** Distinct money events (approved payments / installments) that granted
+   *  cashback here, including any that were later revoked. */
+  grantsCount: z.number().int().nonnegative(),
+  /** The most recent ledger write (grant or reversal) on this order. */
+  lastAt: timestamptz(),
+  /** active = nothing taken back; partially/fully reversed otherwise. */
+  status: z.enum(["active", "partially_reversed", "fully_reversed"]),
+});
+export type CashbackOrderRow = z.infer<typeof cashbackOrderRowSchema>;
+
+export const cashbackReportSchema = z.object({
+  policy: cashbackPolicySchema,
+  totals: z.object({
+    grantedToman: tomans(),
+    /** Every cashback grant ever written (revoked ones included). */
+    grantedCount: z.number().int().nonnegative(),
+    reversedToman: tomans(),
+    /** How many of those grants were taken back. */
+    reversedCount: z.number().int().nonnegative(),
+    /** granted − reversed: the net cashback the system has handed out. */
+    netToman: tomans(),
+    /** Distinct orders that ever granted (or reversed) cashback. */
+    ordersCount: z.number().int().nonnegative(),
+    /**
+     * Σ wallets.cashback_toman — the lifetime cashback recorded against
+     * customers; must equal `netToman` (a mismatch means the wallet totals and
+     * the ledger have drifted apart). Wallets are per-customer, not
+     * per-publisher, so this is present only on an unscoped (admin) report.
+     */
+    creditedToman: tomans().optional(),
+    /** Σ wallets.balance_toman — spendable credit, which also holds admin
+     *  top-ups, so it is CONTEXT for cashback, not a cashback figure. Also
+     *  unscoped-only, for the same reason. */
+    walletBalanceToman: tomans().optional(),
+  }),
+  rows: z.array(cashbackOrderRowSchema),
+});
+export type CashbackReport = z.infer<typeof cashbackReportSchema>;
+
+// ─── Product reviews (نظرات محصول) ─────────────────────────────────────
+
+/** Moderation state of a review. Only `approved` moves the product rating. */
+export const reviewStatusEnum = z.enum(["pending", "approved", "rejected"]);
+export type ReviewStatus = z.infer<typeof reviewStatusEnum>;
+
+/** A reply inside a review's thread can be hidden without deleting the thread. */
+export const reviewCommentStatusEnum = z.enum(["visible", "hidden"]);
+export type ReviewCommentStatus = z.infer<typeof reviewCommentStatusEnum>;
+
+/**
+ * Who wrote a review or a reply. `name` is ALWAYS a display name (or a masked
+ * phone) — reviews are public, so a raw phone number must never be rendered.
+ */
+export const reviewAuthorSchema = z.object({
+  id: uuid(),
+  name: z.string(),
+  /** True when the author is staff/moderation (their replies carry a badge). */
+  isStaff: z.boolean(),
+});
+export type ReviewAuthor = z.infer<typeof reviewAuthorSchema>;
+
+/**
+ * A reply in a review's discussion. `replies` is nested, so a customer can
+ * answer another customer's reply and the storefront can render the whole
+ * thread from one payload (the backend caps the depth).
+ */
+export interface ReviewComment {
+  id: string;
+  reviewId: string;
+  parentId?: string;
+  body: string;
+  status: ReviewCommentStatus;
+  /** The caller wrote it — drives the edit/delete affordances. */
+  isMine: boolean;
+  author: ReviewAuthor;
+  createdAt: string;
+  replies: ReviewComment[];
+}
+
+export const reviewCommentSchema: z.ZodType<ReviewComment> = z.lazy(() =>
+  z.object({
+    id: uuid(),
+    reviewId: uuid(),
+    parentId: uuid().optional(),
+    body: z.string(),
+    status: reviewCommentStatusEnum,
+    isMine: z.boolean(),
+    author: reviewAuthorSchema,
+    createdAt: timestamptz(),
+    replies: z.array(reviewCommentSchema),
+  })
+);
+
+export const productReviewSchema = z.object({
+  id: uuid(),
+  productId: uuid(),
+  productTitleFa: z.string().optional(),
+  productSlug: z.string().optional(),
+  rating: z.number().int().min(1).max(5),
+  titleFa: z.string().optional(),
+  body: z.string(),
+  /** What the author liked — rendered as «نقاط قوت» chips. */
+  pros: z.array(z.string()),
+  /** What the author disliked — rendered as «نقاط ضعف» chips. */
+  cons: z.array(z.string()),
+  status: reviewStatusEnum,
+  rejectionReason: z.string().optional(),
+  /** Has a PAID order containing this product (computed by the backend). */
+  isVerifiedPurchase: z.boolean(),
+  helpfulCount: z.number().int().nonnegative(),
+  /** The CALLER already marked it helpful — drives the toggle's state. */
+  hasVotedHelpful: z.boolean(),
+  isMine: z.boolean(),
+  canModerate: z.boolean(),
+  author: reviewAuthorSchema,
+  comments: z.array(reviewCommentSchema),
+  /** Every reply in the thread, nested or not. */
+  commentsCount: z.number().int().nonnegative(),
+  createdAt: timestamptz(),
+  updatedAt: timestamptz(),
+});
+export type ProductReview = z.infer<typeof productReviewSchema>;
+
+/** The headline numbers above the review list. */
+export const reviewSummarySchema = z.object({
+  productId: uuid(),
+  averageRating: z.number(),
+  reviewsCount: z.number().int().nonnegative(),
+  /** How many of those are verified purchases (drives the trust line). */
+  verifiedCount: z.number().int().nonnegative(),
+  /** count[0] = 1 star … count[4] = 5 stars. */
+  breakdown: z.array(z.number().int().nonnegative()).length(5),
+  /** The caller's own review, if they have one — pre-fills the form. */
+  myReview: productReviewSchema.optional(),
+});
+export type ReviewSummary = z.infer<typeof reviewSummarySchema>;
+
+/** How new reviews are treated; stored in content settings under `reviews`. */
+export const reviewPolicySchema = z.object({
+  /** false = every new review waits for moderation before it is visible. */
+  autoApprove: z.boolean(),
+  /** true = only customers with a paid order for the product may review it. */
+  requireVerifiedPurchase: z.boolean(),
+  /** Max reply levels below a review (1 = replies only, no reply-to-reply). */
+  maxReplyDepth: z.number().int().min(1).max(5),
+});
+export type ReviewPolicy = z.infer<typeof reviewPolicySchema>;
+
+// ─── Review body schemas ────────────────────────────────────────────────
+
+/**
+ * A pros/cons chip. Blank entries are ALLOWED on purpose: the review form keeps
+ * an empty input row while the user types, so rejecting the whole review because
+ * one row is still empty is a terrible trade. The service trims, drops blanks
+ * and de-duplicates — see `cleanList` in the reviews service.
+ */
+const reviewPoint = () => z.string().trim().max(120);
+
+export const createReviewBodySchema = z.object({
+  productId: uuid(),
+  rating: z.number().int().min(1).max(5),
+  titleFa: z.string().trim().max(120).optional(),
+  body: z.string().trim().min(10).max(4000),
+  pros: z.array(reviewPoint()).max(10).optional(),
+  cons: z.array(reviewPoint()).max(10).optional(),
+});
+export type CreateReviewBody = z.infer<typeof createReviewBodySchema>;
+
+export const updateReviewBodySchema = z.object({
+  rating: z.number().int().min(1).max(5).optional(),
+  titleFa: z.string().trim().max(120).optional(),
+  body: z.string().trim().min(10).max(4000).optional(),
+  pros: z.array(reviewPoint()).max(10).optional(),
+  cons: z.array(reviewPoint()).max(10).optional(),
+});
+export type UpdateReviewBody = z.infer<typeof updateReviewBodySchema>;
+
+export const createReviewCommentBodySchema = z.object({
+  body: z.string().trim().min(2).max(2000),
+  /** Set to reply to another REPLY; omit to reply to the review itself. */
+  parentId: uuid().optional(),
+});
+export type CreateReviewCommentBody = z.infer<typeof createReviewCommentBodySchema>;
+
+export const moderateReviewBodySchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+  reason: z.string().trim().max(300).optional(),
+});
+export type ModerateReviewBody = z.infer<typeof moderateReviewBodySchema>;
+
+export const updateReviewCommentStatusBodySchema = z.object({
+  status: reviewCommentStatusEnum,
+});
+export type UpdateReviewCommentStatusBody = z.infer<
+  typeof updateReviewCommentStatusBodySchema
+>;
 
 // ─── Product installments report (گزارش اقساط یک محصول) ────────────────
 

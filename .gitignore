@@ -23,3 +23,8 @@ metadata.json
 
 # Monitor runtime data (log store, mounted as a volume in docker-compose)
 apps/monitor/data/
+
+# Uploaded product images (UPLOAD_DIR). Runtime data, not source: in production
+# this directory is a named volume (see docker-compose.yaml).
+uploads/
+apps/backend/uploads/

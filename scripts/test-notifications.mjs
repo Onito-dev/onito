@@ -99,8 +99,8 @@ async function main() {
 
   // ── 1. New order → publishers of the order's products (ایران گیمز) ──────
   const products = await api("/products?pageSize=100", { token: adminToken });
-  const product = (products.json?.data?.data ?? []).find((p) => p.slug === "rummikub");
-  ok("rummikub found (iran-games product)", !!product);
+  const product = (products.json?.data?.data ?? []).find((p) => p.slug === "dixit");
+  ok("dixit found (iran-games product)", !!product);
 
   const methods = await api("/shipping/methods?pageSize=100", { token: adminToken });
   // Match the pricing MODE: the seed calls it "پست پیشتاز — مبلغ ثابت".

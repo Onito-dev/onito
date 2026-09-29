@@ -23,10 +23,19 @@ import type {
   PaymentInstallment,
   Product,
   ProductAddon,
+  CashbackReport,
   ProductInstallmentReport,
   ProductSalesReport,
   Publisher,
   PublisherCredentials,
+  ProductReview,
+  ReviewComment,
+  ReviewSummary,
+  CreateReviewBody,
+  UpdateReviewBody,
+  ModerateReviewBody,
+  CreateReviewCommentBody,
+  ReviewCommentStatus,
   UpdatePublisherCredentialsBody,
   PaymentPlan,
   SavePaymentPlanBody,
@@ -119,6 +128,14 @@ export interface Paginated<T> {
   totalPages: number;
 }
 
+/** Result of `uploads.image()` — `url` is what goes into the product record. */
+export interface UploadedImage {
+  url: string;
+  path: string;
+  mime: string;
+  bytes: number;
+}
+
 export function createClient(options: ClientOptions) {
   const {
     baseUrl,
@@ -185,7 +202,11 @@ export function createClient(options: ClientOptions) {
     const headers: Record<string, string> = {
       ...(init.headers as Record<string, string>),
     };
-    if (init.body) headers["Content-Type"] = "application/json";
+    // JSON unless the caller brought its own type — raw uploads set
+    // `Content-Type: image/png` and must not be relabelled as JSON.
+    if (init.body && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
     const token = getAccessToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -214,36 +235,94 @@ export function createClient(options: ClientOptions) {
 
     const body = await res.json().catch(() => null);
 
-    if (!res.ok) {
-      let code = "UNKNOWN";
-      let message = "خطای سرور. لطفاً دوباره تلاش کنید.";
-      let details: unknown = undefined;
-
-      if (body && typeof body === "object") {
-        if (typeof body.error === "object" && body.error !== null) {
-          code = body.error.code || code;
-          message = body.error.message || message;
-          details = body.error.details;
-        } else if (typeof body.message === "string" && body.message.trim()) {
-          message = body.message;
-          code = typeof body.error === "string" ? body.error : String(body.statusCode || code);
-        } else if (Array.isArray(body.message)) {
-          message = body.message.join(" - ");
-          code = typeof body.error === "string" ? body.error : "VALIDATION_ERROR";
-        } else if (typeof body.error === "string" && body.error.trim()) {
-          message = body.error;
-          code = String(body.statusCode || code);
-        }
-      }
-
-      throw new OnitoApiError(res.status, { code, message, details });
-    }
+    if (!res.ok) throw apiError(res, body);
 
     return (body?.data ?? body) as T;
   }
 
+  /** One place for the backend's error envelope, shared by every method. */
+  function apiError(res: Response, body: unknown): OnitoApiError {
+    let code = "UNKNOWN";
+    let message = "خطای سرور. لطفاً دوباره تلاش کنید.";
+    let details: unknown = undefined;
+
+    if (body && typeof body === "object") {
+      const envelope = body as Record<string, unknown>;
+      const nested = envelope.error;
+      if (typeof nested === "object" && nested !== null) {
+        const err = nested as Record<string, unknown>;
+        code = (err.code as string) || code;
+        message = (err.message as string) || message;
+        details = err.details;
+      } else if (typeof envelope.message === "string" && envelope.message.trim()) {
+        message = envelope.message;
+        code =
+          typeof nested === "string" ? nested : String(envelope.statusCode || code);
+      } else if (Array.isArray(envelope.message)) {
+        message = envelope.message.join(" - ");
+        code = typeof nested === "string" ? nested : "VALIDATION_ERROR";
+      } else if (typeof nested === "string" && nested.trim()) {
+        message = nested;
+        code = String(envelope.statusCode || code);
+      }
+    }
+
+    return new OnitoApiError(res.status, { code, message, details });
+  }
+
+  /**
+   * Send one image as the RAW request body. The backend sniffs the bytes and
+   * stores them under a generated name, so the response `url` is the only thing
+   * callers need. A 401 is retried once after a token refresh, exactly like
+   * `request`, because an upload is the most annoying thing to lose mid-form.
+   */
+  async function uploadImage(file: Blob, fileName?: string): Promise<UploadedImage> {
+    const url = `${normalizedBase}/v1/uploads/images`;
+
+    const send = async (): Promise<Response> => {
+      const headers: Record<string, string> = {
+        "Content-Type": file.type || "application/octet-stream",
+      };
+      // Header values must be ASCII, and Persian file names are the norm here.
+      const name = fileName ?? (file as File).name;
+      if (name) headers["X-File-Name"] = encodeURIComponent(name);
+      const token = getAccessToken?.();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      try {
+        return await fetch(url, { method: "POST", body: file, headers });
+      } catch (fetchErr) {
+        throw new OnitoApiError(0, {
+          code: "NETWORK_ERROR",
+          message: `آپلود تصویر ناموفق بود: ${(fetchErr as Error)?.message || "خطای شبکه"}.`,
+          details: { url, originalError: String(fetchErr) },
+        });
+      }
+    };
+
+    let res = await send();
+    if (res.status === 401 && refreshSession) {
+      const fresh = await refreshOnce();
+      if (fresh) {
+        onSessionRefreshed?.(fresh);
+        res = await send();
+      } else {
+        onUnauthorized?.();
+      }
+    }
+
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw apiError(res, body);
+    return ((body as { data?: unknown })?.data ?? body) as UploadedImage;
+  }
+
   return {
     request,
+
+    /** Image uploads — `uploads.image(file)` returns the stored public URL. */
+    uploads: {
+      image: (file: Blob, fileName?: string) => uploadImage(file, fileName),
+    },
 
     auth: {
       login: (payload: { phone: string; password?: string; otp?: string }) =>
@@ -512,6 +591,9 @@ export function createClient(options: ClientOptions) {
         request<ProductSalesReport>("/v1/reports/product-sales", {}, params),
       productInstallments: (params: { productId: string; publisherId?: string }) =>
         request<ProductInstallmentReport>("/v1/reports/product-installments", {}, params),
+      /** Platform-wide cashback ledger rollup (grants, reversals, per order). */
+      cashback: (params: { publisherId?: string } = {}) =>
+        request<CashbackReport>("/v1/reports/cashback", {}, params),
     },
 
     health: {
@@ -623,6 +705,65 @@ export function createClient(options: ClientOptions) {
         }),
       withdraw: (id: string) =>
         request<ApprovalRequest>(`/v1/approvals/${id}/withdraw`, { method: "PATCH" }),
+    },
+
+    /**
+     * Product reviews (نظرات محصول).
+     *
+     * Reads are public on the backend — `OptionalAuthGuard` — so passing a token
+     * additionally fills `isMine` / `hasVotedHelpful` and `summary.myReview`.
+     * Everything that writes needs a session; `moderate` needs `reviews.moderate`.
+     */
+    reviews: {
+      list: (params: PaginationParams = {}) =>
+        request<Paginated<ProductReview>>("/v1/reviews", {}, params),
+      summary: (productId: string) =>
+        request<ReviewSummary>("/v1/reviews/summary", {}, { productId }),
+      /** The caller's own reviews, held ones included. */
+      mine: (params: PaginationParams = {}) =>
+        request<Paginated<ProductReview>>("/v1/reviews/mine", {}, params),
+      get: (id: string) => request<ProductReview>(`/v1/reviews/${id}`),
+      create: (body: CreateReviewBody) =>
+        request<ProductReview>("/v1/reviews", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id: string, body: UpdateReviewBody) =>
+        request<ProductReview>(`/v1/reviews/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      remove: (id: string) =>
+        request<{ id: string }>(`/v1/reviews/${id}`, { method: "DELETE" }),
+      /** Toggle the caller's "was this helpful?" vote. */
+      helpful: (id: string) =>
+        request<{ reviewId: string; hasVotedHelpful: boolean; helpfulCount: number }>(
+          `/v1/reviews/${id}/helpful`,
+          { method: "POST" }
+        ),
+      moderate: (id: string, body: ModerateReviewBody) =>
+        request<ProductReview>(`/v1/reviews/${id}/moderate`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      comments: {
+        /** Reply to a review, or to another reply via `parentId`. */
+        add: (reviewId: string, body: CreateReviewCommentBody) =>
+          request<ReviewComment>(`/v1/reviews/${reviewId}/comments`, {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        remove: (commentId: string) =>
+          request<{ id: string }>(`/v1/reviews/comments/${commentId}`, {
+            method: "DELETE",
+          }),
+        /** Hide/show a reply (moderators) without destroying the thread. */
+        setStatus: (commentId: string, status: ReviewCommentStatus) =>
+          request<ReviewComment>(`/v1/reviews/comments/${commentId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          }),
+      },
     },
 
     /** Read-only audit trail (`audit.read`). */

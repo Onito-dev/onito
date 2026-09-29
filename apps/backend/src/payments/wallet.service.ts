@@ -7,16 +7,22 @@ import {
 import type { WalletCreditBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
+import { CashbackService } from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 
 /**
  * Customer wallets (کیف پول).
  *
  * Money enters a wallet in exactly two ways: an admin/finance credit
- * (`credit()`), or system cashback. A customer can NEVER top up their own
- * wallet — there is deliberately no deposit-request endpoint — and a balance
- * is only ever spent on NEW orders (OrdersService.create with
- * `paymentMethod: "wallet"` settles the order in full inside its transaction).
+ * (`credit()`, type `deposit`), or system cashback (CashbackService, type
+ * `cashback`, keyed per approved payment/installment so it can never be paid
+ * twice). A customer can NEVER top up their own wallet — there is deliberately
+ * no deposit-request endpoint — and a balance is only ever spent on NEW orders
+ * (OrdersService.create with `paymentMethod: "wallet"` settles the order in
+ * full inside its transaction). Because that settlement path refuses any order
+ * carrying an installment plan, and InstallmentsService.pay refuses the wallet
+ * method, wallet money — cashback included — can never be used to pay an
+ * installment.
  */
 /** Publishers hold `payments.*` scoped to their own orders — never wallets. */
 function isPublisherAccount(user: AuthUser): boolean {
@@ -27,7 +33,8 @@ function isPublisherAccount(user: AuthUser): boolean {
 export class WalletService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    private readonly cashback: CashbackService
   ) {}
 
   /** The caller's own wallet. Reads never create a wallet row. */
@@ -132,8 +139,18 @@ export class WalletService {
 
   /** Wallet + recent ledger for one customer (never creates a row). */
   private async readWallet(customerId: string | null) {
+    // The policy travels with the wallet: the profile then states the real rate
+    // (and hides the offer when cashback is off) instead of a hard-coded number.
+    const cashbackPolicy = await this.cashback.policy();
+
     if (!customerId) {
-      return { balanceToman: 0n, blockedToman: 0n, cashbackToman: 0n, transactions: [] };
+      return {
+        balanceToman: 0n,
+        blockedToman: 0n,
+        cashbackToman: 0n,
+        cashbackPolicy,
+        transactions: [],
+      };
     }
 
     const [wallet, transactions] = await Promise.all([
@@ -149,6 +166,7 @@ export class WalletService {
       balanceToman: wallet?.balanceToman ?? 0n,
       blockedToman: wallet?.blockedToman ?? 0n,
       cashbackToman: wallet?.cashbackToman ?? 0n,
+      cashbackPolicy,
       transactions,
     };
   }

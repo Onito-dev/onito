@@ -5,6 +5,8 @@ import { InstallmentsModule } from "../installments/installments.module";
 import { CouponsModule } from "../coupons/coupons.module";
 import { ShippingModule } from "../shipping/shipping.module";
 import { NotificationsModule } from "../notifications/notifications.module";
+import { CashbackModule } from "../cashback/cashback.module";
+import { InventoryModule } from "../inventory/inventory.module";
 
 /**
  * Orders domain — read paths live here now (admin/publisher lists with
@@ -12,10 +14,18 @@ import { NotificationsModule } from "../notifications/notifications.module";
  * refunds, timeline) lands in Phase 4. InstallmentsModule and CouponsModule
  * are imported so order creation can generate per-line installments and
  * validate/apply a coupon server-side; ShippingModule provides the
- * order-time shipment creation + server-side shipping fee.
+ * order-time shipment creation + server-side shipping fee. CashbackModule is
+ * imported so an approved receipt (and a wallet settlement) pays cashback.
  */
 @Module({
-  imports: [InstallmentsModule, CouponsModule, ShippingModule, NotificationsModule],
+  imports: [
+    InstallmentsModule,
+    CouponsModule,
+    ShippingModule,
+    NotificationsModule,
+    CashbackModule,
+    InventoryModule,
+  ],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],

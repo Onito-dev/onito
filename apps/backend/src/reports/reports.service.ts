@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { CashbackService } from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 
 /** Orders that are FULLY settled. */
@@ -24,7 +25,10 @@ const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cashbackService: CashbackService
+  ) {}
 
   /**
    * Dashboard stats. A publisher-role caller gets stats scoped to their own
@@ -1130,6 +1134,191 @@ export class ReportsService {
       },
       rows,
       totals,
+    };
+  }
+
+  /**
+   * گزارش کش‌بک — the cashback ledger rolled up per order.
+   *
+   * Cashback is granted per approved money event and can be taken back when a
+   * payment is refunded or an installment is un-settled. Both sides live in
+   * `wallet_transactions` as type `cashback`: a `succeeded` row is money handed
+   * out, a `rejected` row is a grant that was revoked (the matching `#reversal`
+   * withdraw row carries the actual movement, clamped at the balance). Summing
+   * both per order shows what cashback has cost and how much of it stuck.
+   *
+   * The wallet totals are cross-checked against the ledger on purpose:
+   * `creditedToman` (Σ wallets.cashback_toman) must equal `netToman`; a gap means
+   * the wallet totals and the ledger have drifted apart. Wallets are per
+   * customer rather than per publisher, so those two figures are reported only
+   * on an unscoped (admin) report.
+   *
+   * Publisher callers are scoped server-side to orders containing their own
+   * products; admins see everything and may narrow with ?publisherId=.
+   */
+  async cashback(user: AuthUser, query: Record<string, unknown>) {
+    const publisherId =
+      user.publisherId && user.roles.includes("publisher")
+        ? user.publisherId
+        : typeof query.publisherId === "string" && query.publisherId
+          ? query.publisherId
+          : null;
+
+    const where: Prisma.WalletTransactionWhereInput = {
+      type: "cashback",
+      ...(publisherId
+        ? { relatedOrder: { items: { some: { product: { publisherId } } } } }
+        : {}),
+    };
+
+    const [grantedGroups, reversedGroups, policy] = await Promise.all([
+      this.prisma.walletTransaction.groupBy({
+        by: ["relatedOrderId"],
+        where: { ...where, status: "succeeded" },
+        _sum: { amountToman: true },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
+      this.prisma.walletTransaction.groupBy({
+        by: ["relatedOrderId"],
+        where: { ...where, status: "rejected" },
+        _sum: { amountToman: true },
+        _count: { _all: true },
+        _max: { createdAt: true },
+      }),
+      this.cashbackService.policy(),
+    ]);
+
+    // Roll both sides up per order. A `relatedOrderId` is always set on a
+    // cashback row (the grant is written against the order that earned it).
+    // A reversed grant is the SAME row flipped to `rejected`, not a new row.
+    // Summing only the `succeeded` rows would therefore make a fully-refunded
+    // order look like it never earned anything (and a negative net). Keeping
+    // both sums lets every figure be derived from one place:
+    //   ever granted = succeeded + rejected
+    //   reversed     = rejected
+    //   net          = succeeded
+    type Rollup = {
+      succeeded: bigint;
+      rejected: bigint;
+      grantsCount: number;
+      rejectedCount: number;
+      lastAt: Date;
+    };
+    const byOrder = new Map<string, Rollup>();
+    const entryFor = (orderId: string): Rollup => {
+      const existing = byOrder.get(orderId);
+      if (existing) return existing;
+      const fresh: Rollup = {
+        succeeded: 0n,
+        rejected: 0n,
+        grantsCount: 0,
+        rejectedCount: 0,
+        lastAt: new Date(0),
+      };
+      byOrder.set(orderId, fresh);
+      return fresh;
+    };
+    for (const g of grantedGroups) {
+      if (!g.relatedOrderId) continue;
+      const entry = entryFor(g.relatedOrderId);
+      entry.succeeded += g._sum.amountToman ?? 0n;
+      entry.grantsCount += g._count._all;
+      const at = g._max.createdAt;
+      if (at && at > entry.lastAt) entry.lastAt = at;
+    }
+    for (const g of reversedGroups) {
+      if (!g.relatedOrderId) continue;
+      const entry = entryFor(g.relatedOrderId);
+      entry.rejected += g._sum.amountToman ?? 0n;
+      entry.grantsCount += g._count._all;
+      entry.rejectedCount += g._count._all;
+      const at = g._max.createdAt;
+      // A reversal flips an existing row rather than inserting one, so this is
+      // the original grant time — it can never move `lastAt` backwards, but it
+      // does not advance it to the moment of the reversal either.
+      if (at && at > entry.lastAt) entry.lastAt = at;
+    }
+
+    const orderIds = [...byOrder.keys()];
+    const orders = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { id: { in: orderIds } },
+          select: {
+            id: true,
+            orderNumber: true,
+            recipientName: true,
+            recipientPhone: true,
+            customer: {
+              select: { user: { select: { displayName: true, phone: true } } },
+            },
+          },
+        })
+      : [];
+    const orderById = new Map(orders.map((o) => [o.id, o]));
+
+    const rows = orderIds
+      .map((orderId) => {
+        const entry = byOrder.get(orderId)!;
+        const order = orderById.get(orderId);
+        const grantedToman = Number(entry.succeeded + entry.rejected);
+        const reversedToman = Number(entry.rejected);
+        const netToman = Number(entry.succeeded);
+        return {
+          orderId,
+          orderNumber: order?.orderNumber ?? "—",
+          customerName:
+            order?.customer?.user?.displayName || order?.recipientName || "مشتری",
+          customerPhone:
+            order?.customer?.user?.phone || order?.recipientPhone || undefined,
+          grantedToman,
+          reversedToman,
+          netToman,
+          grantsCount: entry.grantsCount,
+          lastAt: entry.lastAt,
+          status:
+            entry.rejected === 0n
+              ? ("active" as const)
+              : entry.succeeded === 0n
+                ? ("fully_reversed" as const)
+                : ("partially_reversed" as const),
+        };
+      })
+      .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
+
+    const grantedToman = rows.reduce((s, r) => s + r.grantedToman, 0);
+    const reversedToman = rows.reduce((s, r) => s + r.reversedToman, 0);
+    const grantedCount = rows.reduce((s, r) => s + r.grantsCount, 0);
+    const reversedCount = [...byOrder.values()].reduce(
+      (s, e) => s + e.rejectedCount,
+      0
+    );
+
+    // Only an unscoped report may read the platform-wide wallet totals.
+    let creditedToman: number | undefined;
+    let walletBalanceToman: number | undefined;
+    if (!publisherId) {
+      const [cashbackSum, balanceSum] = await Promise.all([
+        this.prisma.wallet.aggregate({ _sum: { cashbackToman: true } }),
+        this.prisma.wallet.aggregate({ _sum: { balanceToman: true } }),
+      ]);
+      creditedToman = Number(cashbackSum._sum.cashbackToman ?? 0n);
+      walletBalanceToman = Number(balanceSum._sum.balanceToman ?? 0n);
+    }
+
+    return {
+      policy,
+      totals: {
+        grantedToman,
+        grantedCount,
+        reversedToman,
+        reversedCount,
+        netToman: grantedToman - reversedToman,
+        ordersCount: rows.length,
+        creditedToman,
+        walletBalanceToman,
+      },
+      rows,
     };
   }
 }

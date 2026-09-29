@@ -29,6 +29,29 @@ export class CatalogService {
     "panelPassword",
   ];
 
+  /**
+   * Overlay the REAL stock on a public record, last so it always wins over the
+   * legacy payload (whose `stockCount`/`inStock` were never updated by sales).
+   *
+   * A product with no inventory row is UNTRACKED: `stockCount` is null and it
+   * stays purchasable, because most catalog products predate the inventory
+   * module. Only a tracked row can report zero and turn `inStock` off.
+   */
+  private withAvailability(
+    record: Record<string, unknown>,
+    inventory: { currentStock: number; reservedStock: number } | null
+  ): Record<string, unknown> {
+    const available = inventory
+      ? inventory.currentStock - inventory.reservedStock
+      : null;
+    return {
+      ...record,
+      inventoryTracked: Boolean(inventory),
+      stockCount: available,
+      inStock: available === null ? true : available > 0,
+    };
+  }
+
   /** Payload copy safe for public exposure — strips credentials/secrets. */
   private publicPayload(payload: unknown): Record<string, unknown> {
     if (!payload || typeof payload !== "object") return {};
@@ -50,10 +73,14 @@ export class CatalogService {
       // Newest first — the storefront's homepage picks the top N games, so
       // latest additions must lead the list.
       orderBy: { createdAt: "desc" },
+      include: { inventory: { select: { currentStock: true, reservedStock: true } } },
     });
     return rows.map((r) => {
-      const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...this.publicPayload(payload) };
+      const { payload, inventory, ...rest } = this.safe(r);
+      return this.withAvailability(
+        { ...rest, ...this.publicPayload(payload) },
+        (inventory as { currentStock: number; reservedStock: number } | null) ?? null
+      );
     });
   }
 
@@ -61,13 +88,22 @@ export class CatalogService {
     // Separate lookups — the id column is UUID, so an OR with the slug would
     // make Prisma try (and fail) to cast the slug to a UUID.
     const row =
-      (await this.prisma.product.findUnique({ where: { slug: slugOrId } })) ??
-      (await this.prisma.product.findUnique({ where: { id: slugOrId } }));
+      (await this.prisma.product.findUnique({
+        where: { slug: slugOrId },
+        include: { inventory: { select: { currentStock: true, reservedStock: true } } },
+      })) ??
+      (await this.prisma.product.findUnique({
+        where: { id: slugOrId },
+        include: { inventory: { select: { currentStock: true, reservedStock: true } } },
+      }));
     if (!row || row.status !== "active") {
       throw new NotFoundException("بازی مورد نظر یافت نشد.");
     }
-    const { payload, ...rest } = this.safe(row);
-    return { ...rest, ...this.publicPayload(payload) };
+    const { payload, inventory, ...rest } = this.safe(row);
+    return this.withAvailability(
+      { ...rest, ...this.publicPayload(payload) },
+      (inventory as { currentStock: number; reservedStock: number } | null) ?? null
+    );
   }
 
   async listPublishers() {

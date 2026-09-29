@@ -14,6 +14,7 @@ import type { SystemHealth } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { formatNumberFa } from "@/lib/format";
 import { Badge, ErrorBox, Spinner } from "@/components/ui";
+import CashbackSettingsCard from "@/components/CashbackSettingsCard";
 
 /** Poll interval for the live status (20 s). */
 const REFRESH_MS = 20_000;
@@ -240,7 +241,11 @@ export default function SettingsPage() {
                 )
               }
             />
-          </div>          <div className="mt-4 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500 shadow-sm">
+          </div>          {/* Cashback: a content setting, so it lives here next to the health
+              of the stack rather than in a page of its own. */}
+          <CashbackSettingsCard />
+
+          <div className="mt-4 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500 shadow-sm">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5" />
               آخرین بررسی: {" "}
