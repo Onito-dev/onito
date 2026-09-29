@@ -11,6 +11,8 @@
  * cached.
  */
 
+import { storeLogger } from "@onito/logger";
+
 const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:4200";
 
 /** Public catalog endpoints that are safe to cache server-side. */
@@ -38,15 +40,32 @@ const catalogCache = new Map<string, CacheEntry>();
 
 async function fetchUncached<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${BACKEND_URL}${path}`;
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...init?.headers,
+      },
+    });
+  } catch (err) {
+    // Only transport/5xx failures are reported to the monitor — a 4xx is a
+    // normal business answer here and would flood the log stream.
+    storeLogger.error(`[Proxy Fail] ${init?.method ?? "GET"} ${path} - ${(err as Error).message}`, {
+      url,
+    });
+    throw err;
+  }
 
   const body = await res.json().catch(() => null);
+
+  if (res.status >= 500) {
+    storeLogger.error(`[Backend ${res.status}] ${init?.method ?? "GET"} ${path}`, {
+      url,
+      status: res.status,
+    });
+  }
 
   if (!res.ok) {
     // The NestJS error envelope is { success:false, statusCode, error:{ code,

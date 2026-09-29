@@ -13,8 +13,9 @@ import { ConfigService } from "@nestjs/config";
  *   OTP_GATEWAY_API_KEY   application api key issued by the gateway
  *   OTP_GATEWAY_API_SECRET application api secret issued by the gateway
  *
- * When not configured the backend falls back to its built-in local OTP flow
- * (OtpService) so development keeps working without the gateway.
+ * All three are required for customer OTP login: there is no local fallback
+ * any more, so `enabled === false` means OTP login is unavailable (and in
+ * production the backend refuses to start at all — see assertProductionConfig).
  */
 @Injectable()
 export class OtpGatewayService {

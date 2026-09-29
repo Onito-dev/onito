@@ -8,14 +8,38 @@ import {
   Check,
   ArrowRight,
   KeyRound,
-  Sparkles,
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
+/**
+ * Mirrors `normalizeIranianPhone` in @onito/shared-types (the storefront does
+ * not depend on that package, so the few lines are duplicated rather than
+ * pulling zod into the browser bundle): Persian/Arabic-Indic digits become
+ * ASCII, separators are dropped, `+98`/`98` prefixes collapse to a leading 0.
+ */
 function normalizePhone(raw: string): string {
-  return raw.replace(/[\s-]/g, '');
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  let phone = raw
+    .trim()
+    .replace(/[۰-۹]/g, (d) => String(persian.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(arabic.indexOf(d)))
+    .replace(/[\s\-().+]/g, '');
+
+  if (phone.startsWith('0098')) phone = phone.slice(4);
+  else if (phone.startsWith('98') && phone.length === 12) phone = phone.slice(2);
+  if (phone.length === 10 && phone.startsWith('9')) phone = `0${phone}`;
+
+  return phone;
 }
+
+/**
+ * The sms-gateway issues 5-digit codes — keep this in sync with `OTP_LENGTH`
+ * in @onito/shared-types. The API itself accepts the gateway's wider 4–12
+ * digit contract; this is the length the UI expects and displays.
+ */
+const OTP_LENGTH = 5;
 
 function isValidPhone(phone: string): boolean {
   return /^09\d{9}$/.test(phone);
@@ -29,7 +53,6 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
   const [displayName, setDisplayName] = useState('');
   const [otp, setOtp] = useState('');
   const [needsRegister, setNeedsRegister] = useState(false);
-  const [devCode, setDevCode] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
@@ -59,9 +82,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
     try {
       const result = await requestOtp(normalized);
       setNeedsRegister(result.needsRegister);
-      setDevCode(result.devCode);
-      // In dev (no SMS provider) the code is returned by the API — prefill it.
-      if (result.devCode) setOtp(result.devCode);
+      setOtp('');
       setStep('code');
       startCountdown();
     } catch (err) {
@@ -73,8 +94,8 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(otp)) {
-      setError('کد تایید باید ۶ رقم باشد');
+    if (otp.length !== OTP_LENGTH || !/^\d+$/.test(otp)) {
+      setError('کد تایید باید ۵ رقم باشد');
       return;
     }
     setError(null);
@@ -205,7 +226,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
 
                 <div>
                   <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
-                    کد تایید ۶ رقمی
+                    کد تایید ۵ رقمی
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute right-3.5 top-3.5" />
@@ -213,28 +234,18 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                       type="text"
                       dir="ltr"
                       inputMode="numeric"
-                      maxLength={6}
+                      maxLength={OTP_LENGTH}
                       value={otp}
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                      placeholder="••••••"
+                      placeholder="•••••"
                       className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl pr-10 pl-4 py-3 text-sm text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 font-mono text-center tracking-[0.5em] shadow-xs"
                     />
                   </div>
                 </div>
 
-                {devCode && (
-                  <div className="bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-[11px] font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
-                    <span>
-                      حالت توسعه: کد به پیامک ارسال نشد — کد نمونه{' '}
-                      <span className="font-mono" dir="ltr">{devCode}</span>
-                    </span>
-                  </div>
-                )}
-
                 <button
                   type="submit"
-                  disabled={loading || otp.length !== 6}
+                  disabled={loading || otp.length !== OTP_LENGTH}
                   className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"
                 >
                   {loading ? (

@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import type { LogEntry } from "@onito/logger";
 import type { DiagnosticItem } from "@/app/api/diagnostics/route";
+import type { ServiceStatus } from "@/app/api/services/route";
+import type { AppStats } from "@/lib/storage";
 
 export default function MonitorPage() {
   // Auth state
@@ -41,7 +43,7 @@ export default function MonitorPage() {
   const [isConfigured, setIsConfigured] = useState(true);
 
   // Dashboard state
-  const [activeTab, setActiveTab] = useState<"logs" | "diagnostics" | "guide">("logs");
+  const [activeTab, setActiveTab] = useState<"logs" | "services" | "diagnostics" | "guide">("logs");
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState({
@@ -54,6 +56,10 @@ export default function MonitorPage() {
   });
 
   const [loading, setLoading] = useState(false);
+  // Stats window: an all-time "health rate" is meaningless (one old error
+  // colours today) and, worse, 0 logs used to render as 100% healthy.
+  const [logWindow, setLogWindow] = useState<number>(1440);
+  const [appInventory, setAppInventory] = useState<AppStats[]>([]);
   const [selectedApp, setSelectedApp] = useState<string>("all");
   const [selectedLevel, setSelectedLevel] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -65,6 +71,15 @@ export default function MonitorPage() {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticResults, setDiagnosticResults] = useState<DiagnosticItem[]>([]);
   const [diagnosticTime, setDiagnosticTime] = useState<string | null>(null);
+
+  // Live service status state
+  const [services, setServices] = useState<ServiceStatus[]>([]);
+  const [servicesLoading, setServicesLoading] = useState(false);
+  const [servicesTime, setServicesTime] = useState<string | null>(null);
+  const [bufferInfo, setBufferInfo] = useState<{ totalBuffered: number; lastLogAt: string | null }>({
+    totalBuffered: 0,
+    lastLogAt: null,
+  });
 
   const prevErrorCountRef = useRef(0);
 
@@ -102,6 +117,7 @@ export default function MonitorPage() {
       if (selectedLevel !== "all") params.set("level", selectedLevel);
       if (searchQuery.trim()) params.set("search", searchQuery.trim());
       params.set("limit", "100");
+      params.set("windowMinutes", String(logWindow));
 
       const res = await fetch(`/api/logs?${params.toString()}`);
       if (res.status === 401) {
@@ -112,6 +128,7 @@ export default function MonitorPage() {
         const data = await res.json();
         setLogs(data.logs || []);
         setTotal(data.total || 0);
+        setAppInventory(data.apps || []);
         if (data.stats) {
           setStats(data.stats);
           prevErrorCountRef.current = data.stats.error;
@@ -122,14 +139,44 @@ export default function MonitorPage() {
     } finally {
       setLoading(false);
     }
-  }, [authState, selectedApp, selectedLevel, searchQuery]);
+  }, [authState, selectedApp, selectedLevel, searchQuery, logWindow]);
+
+  // 3. Fetch live service status (real probes, not a log-derived guess)
+  const fetchServices = useCallback(async () => {
+    if (authState !== "authenticated") return;
+    setServicesLoading(true);
+    try {
+      const res = await fetch("/api/services");
+      if (res.status === 401) {
+        setAuthState("unauthenticated");
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        setServices(data.services || []);
+        setServicesTime(data.timestamp || null);
+        if (data.logs) {
+          setBufferInfo({
+            totalBuffered: data.logs.totalBuffered ?? 0,
+            lastLogAt: data.logs.lastLogAt ?? null,
+          });
+          setAppInventory(data.logs.apps || []);
+        }
+      }
+    } catch {
+      // Ignore poll error
+    } finally {
+      setServicesLoading(false);
+    }
+  }, [authState]);
 
   // Polling when authenticated
   useEffect(() => {
     if (authState === "authenticated") {
       void fetchLogs();
+      void fetchServices();
     }
-  }, [authState, fetchLogs]);
+  }, [authState, fetchLogs, fetchServices]);
 
   useEffect(() => {
     if (authState !== "authenticated" || refreshInterval <= 0) return;
@@ -138,6 +185,16 @@ export default function MonitorPage() {
     }, refreshInterval);
     return () => clearInterval(interval);
   }, [authState, fetchLogs, refreshInterval]);
+
+  useEffect(() => {
+    if (authState !== "authenticated" || refreshInterval <= 0) return;
+    // Service probes hit real domains, so they run on a slower cadence than
+    // the log stream.
+    const interval = setInterval(() => {
+      void fetchServices();
+    }, Math.max(refreshInterval, 15000));
+    return () => clearInterval(interval);
+  }, [authState, fetchServices, refreshInterval]);
 
   // Handle Login
   async function handleLogin(e: React.FormEvent) {
@@ -174,6 +231,9 @@ export default function MonitorPage() {
     setAuthState("unauthenticated");
     setLogs([]);
     setDiagnosticResults([]);
+    setServices([]);
+    setAppInventory([]);
+    setBufferInfo({ totalBuffered: 0, lastLogAt: null });
   }
 
   // Handle Clear Logs
@@ -185,7 +245,9 @@ export default function MonitorPage() {
         setAuthState("unauthenticated");
         return;
       }
+      setAppInventory([]);
       void fetchLogs();
+      void fetchServices();
     } catch {
       // Ignore
     }
@@ -237,6 +299,44 @@ export default function MonitorPage() {
       return iso;
     }
   }
+
+  /** "۳ دقیقه پیش" style staleness, so a silent service is obvious at a glance. */
+  function timeAgo(iso: string | null): string {
+    if (!iso) return "هیچوقت";
+    const diffMs = Date.now() - new Date(iso).getTime();
+    if (Number.isNaN(diffMs)) return "—";
+    const minutes = Math.floor(diffMs / 60000);
+    if (minutes < 1) return "همین حالا";
+    if (minutes < 60) return `${minutes.toLocaleString("fa-IR")} دقیقه پیش`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours.toLocaleString("fa-IR")} ساعت پیش`;
+    return `${Math.floor(hours / 24).toLocaleString("fa-IR")} روز پیش`;
+  }
+
+  const EXPECTED_LOG_APPS: Array<{ key: string; label: string }> = [
+    { key: "backend", label: "بکند" },
+    { key: "admin-panel", label: "پنل ادمین" },
+    { key: "publisher-panel", label: "پنل ناشران" },
+    { key: "storefront", label: "فروشگاه" },
+  ];
+
+  // A service that has never sent a log cannot be distinguished from a broken
+  // sender — surface it instead of silently showing an empty stream.
+  const silentApps = EXPECTED_LOG_APPS.filter(
+    (service) => !appInventory.some((entry) => entry.app === service.key)
+  );
+  const healthyServices = services.filter((service) => service.status === "up").length;
+  const failingServices = services.filter((service) => service.status === "down").length;
+  // Error-free share of the window's logs; only meaningful with data.
+  const healthRate = Math.max(0, Math.round(((stats.total - stats.error) / stats.total) * 100));
+  const windowLabel =
+    logWindow >= 1440
+      ? `${(logWindow / 1440).toLocaleString("fa-IR")} روز اخیر`
+      : logWindow >= 60
+      ? `${(logWindow / 60).toLocaleString("fa-IR")} ساعت اخیر`
+      : logWindow > 0
+      ? `${logWindow.toLocaleString("fa-IR")} دقیقه اخیر`
+      : "تمام تاریخچه";
 
   // ═════════════════════════════════════════════════════════════════════════
   // RENDER: Loading Auth Check
@@ -388,8 +488,28 @@ export default function MonitorPage() {
               </select>
             </div>
 
+            {/* Statistics window */}
+            <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/60 rounded-lg px-2.5 py-1.5 text-xs text-slate-300">
+              <Filter className="h-3.5 w-3.5 text-indigo-300" />
+              <span>بازه آماری:</span>
+              <select
+                value={logWindow}
+                onChange={(e) => setLogWindow(Number(e.target.value))}
+                className="bg-transparent border-0 text-indigo-300 focus:ring-0 text-xs font-semibold cursor-pointer outline-none"
+              >
+                <option value={60} className="bg-slate-800 text-white">۱ ساعت اخیر</option>
+                <option value={360} className="bg-slate-800 text-white">۶ ساعت اخیر</option>
+                <option value={1440} className="bg-slate-800 text-white">۲۴ ساعت اخیر</option>
+                <option value={10080} className="bg-slate-800 text-white">۷ روز اخیر</option>
+                <option value={0} className="bg-slate-800 text-white">تمام تاریخچه</option>
+              </select>
+            </div>
+
             <button
-              onClick={() => fetchLogs()}
+              onClick={() => {
+                void fetchLogs();
+                void fetchServices();
+              }}
               className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-colors"
               title="بارگذاری مجدد"
             >
@@ -443,6 +563,32 @@ export default function MonitorPage() {
 
           <button
             onClick={() => {
+              setActiveTab("services");
+              void fetchServices();
+            }}
+            className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold rounded-lg transition-all ${
+              activeTab === "services"
+                ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
+            }`}
+          >
+            <Server className="h-3.5 w-3.5" />
+            <span>
+              وضعیت سرویس‌ها
+              {failingServices > 0 ? (
+                <span className="mr-1.5 px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 text-[10px]">
+                  {failingServices.toLocaleString("fa-IR")} قطع
+                </span>
+              ) : services.length > 0 ? (
+                <span className="mr-1.5 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[10px]">
+                  {healthyServices.toLocaleString("fa-IR")} سالم
+                </span>
+              ) : null}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
               setActiveTab("diagnostics");
               if (diagnosticResults.length === 0) void runDiagnostics();
             }}
@@ -475,7 +621,7 @@ export default function MonitorPage() {
         {/* KPI Stats Overview Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="bg-slate-900/60 border border-slate-800 p-3.5 rounded-xl">
-            <span className="text-slate-400 text-xs font-medium block">کل رویدادها</span>
+            <span className="text-slate-400 text-xs font-medium block">رویدادها ({windowLabel})</span>
             <span className="text-xl font-black text-white mt-1 block">{stats.total.toLocaleString("fa-IR")}</span>
           </div>
 
@@ -499,15 +645,55 @@ export default function MonitorPage() {
             <span className="text-xl font-black text-blue-300 mt-1 block">{stats.info.toLocaleString("fa-IR")}</span>
           </div>
 
-          <div className="bg-emerald-500/10 border border-emerald-500/20 p-3.5 rounded-xl">
-            <span className="text-emerald-400 text-xs font-medium block">نرخ سلامت</span>
-            <span className="text-xl font-black text-emerald-300 mt-1 block">
-              {stats.total > 0
-                ? `${Math.max(0, Math.round(((stats.total - stats.error) / stats.total) * 100))}%`
-                : "۱۰۰٪"}
+          <div
+            className={`p-3.5 rounded-xl border ${
+              stats.total === 0
+                ? "bg-slate-900/60 border-slate-800"
+                : healthRate >= 99
+                ? "bg-emerald-500/10 border-emerald-500/20"
+                : healthRate >= 90
+                ? "bg-amber-500/10 border-amber-500/20"
+                : "bg-rose-500/10 border-rose-500/20"
+            }`}
+          >
+            <span className="text-slate-400 text-xs font-medium block">نرخ سلامت لاگ‌ها</span>
+            <span
+              className={`text-xl font-black mt-1 block ${
+                stats.total === 0
+                  ? "text-slate-400"
+                  : healthRate >= 99
+                  ? "text-emerald-300"
+                  : healthRate >= 90
+                  ? "text-amber-300"
+                  : "text-rose-300"
+              }`}
+            >
+              {stats.total === 0 ? "بدون داده" : `${healthRate}%`}
+            </span>
+            <span className="text-[10px] text-slate-500 mt-0.5 block">
+              {stats.total === 0 ? "هیچ لاگی دریافت نشد" : windowLabel}
             </span>
           </div>
         </div>
+
+        {/* Silent-sender warning: an empty stream is a symptom, not health */}
+        {silentApps.length > 0 && (
+          <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs leading-relaxed">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+            <div>
+              <strong className="text-amber-100">
+                از این سرویس‌ها هیچ لاگی دریافت نشده است: {" "}
+                {silentApps.map((s) => s.label).join("، ")}
+              </strong>
+              <p className="mt-1 text-amber-200/80">
+                اگر سرویس در حال اجراست، یعنی ارسال لاگ آن به مانیتور برقرار نیست. در متغیرهای محیطی همان سرویس
+                مقادیر <code className="font-mono-code">MONITOR_URL</code> و{" "}
+                <code className="font-mono-code">MONITOR_AUTH_TOKEN</code> باید تنظیم شده و توکن دقیقاً برابر توکن این
+                سرویس مانیتور باشد (در دپلوی سرویس‌های مجزا، آدرس داخلی <code className="font-mono-code">http://monitor:3003</code> کار نمی‌کند).
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: LOGS STREAM */}
         {activeTab === "logs" && (
@@ -656,7 +842,175 @@ export default function MonitorPage() {
           </div>
         )}
 
-        {/* TAB 2: DIAGNOSTICS & CORS TEST */}
+        {/* TAB 2: LIVE SERVICE STATUS */}
+        {activeTab === "services" && (
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 p-4 rounded-xl">
+              <div>
+                <h2 className="text-sm font-black text-white">وضعیت زنده سرویس‌ها و بررسی ارسال لاگ</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  هر سرویس مستقیماً بررسی می‌شود (سلامت بکند، اتصال دیتابیس، گیتوی پیامک/OTP، پنل‌ها و فروشگاه) — نه از روی لاگ‌ها.
+                  {servicesTime ? ` آخرین بررسی: ${formatTime(servicesTime)}` : ""}
+                </p>
+              </div>
+
+              <button
+                onClick={() => void fetchServices()}
+                disabled={servicesLoading}
+                className="flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition-all disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${servicesLoading ? "animate-spin" : ""}`} />
+                <span>بررسی مجدد همه سرویس‌ها</span>
+              </button>
+            </div>
+
+            {/* Log delivery inventory */}
+            <div className="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <h3 className="text-xs font-black text-white flex items-center gap-2">
+                  <Radio className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>وضعیت دریافت لاگ از سرویس‌ها</span>
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {bufferInfo.totalBuffered.toLocaleString("fa-IR")} لاگ در حافظه — آخرین دریافت:{" "}
+                  {timeAgo(bufferInfo.lastLogAt)}
+                </span>
+              </div>
+              <div className="divide-y divide-slate-800/60">
+                {EXPECTED_LOG_APPS.map((service) => {
+                  const entry = appInventory.find((a) => a.app === service.key);
+                  return (
+                    <div key={service.key} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        {entry ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                        ) : (
+                          <AlertOctagon className="h-4 w-4 text-rose-400" />
+                        )}
+                        <span className="font-bold text-slate-200">{service.label}</span>
+                        <span className="font-mono-code text-[10px] text-slate-500 bg-slate-800/80 px-2 py-0.5 rounded">
+                          {service.key}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 font-mono-code text-[11px] text-slate-400">
+                        {entry ? (
+                          <>
+                            <span>{entry.count.toLocaleString("fa-IR")} لاگ</span>
+                            {entry.errors > 0 && <span className="text-rose-400">{entry.errors} خطا</span>}
+                            {entry.warns > 0 && <span className="text-amber-300">{entry.warns} هشدار</span>}
+                            <span className="text-slate-500">آخرین: {timeAgo(entry.lastAt)}</span>
+                          </>
+                        ) : (
+                          <span className="text-rose-300">هیچ لاگی دریافت نشده — ارسال لاگ این سرویس را بررسی کنید</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Service cards */}
+            <div className="space-y-3">
+              {services.length === 0 ? (
+                <div className="p-10 text-center text-slate-500 bg-slate-900/40 border border-slate-800 rounded-xl">
+                  <Server className="h-9 w-9 text-slate-700 mx-auto mb-3" />
+                  <p className="font-bold text-slate-400">در حال دریافت وضعیت سرویس‌ها…</p>
+                  <button
+                    onClick={() => void fetchServices()}
+                    className="mt-3 text-xs text-indigo-400 hover:text-indigo-300 font-bold"
+                  >
+                    بررسی دستی سرویس‌ها
+                  </button>
+                </div>
+              ) : (
+                services.map((service) => {
+                  const tone =
+                    service.status === "up"
+                      ? "bg-emerald-500/5 border-emerald-500/20"
+                      : service.status === "degraded"
+                      ? "bg-amber-500/5 border-amber-500/25"
+                      : service.status === "down"
+                      ? "bg-rose-500/5 border-rose-500/30"
+                      : "bg-slate-900/40 border-slate-800";
+                  const chip =
+                    service.status === "up"
+                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                      : service.status === "degraded"
+                      ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                      : service.status === "down"
+                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                      : "bg-slate-700/40 text-slate-300 border-slate-600/40";
+                  const label =
+                    service.status === "up"
+                      ? "سالم"
+                      : service.status === "degraded"
+                      ? "هشدار"
+                      : service.status === "down"
+                      ? "قطع"
+                      : "تنظیم نشده";
+
+                  return (
+                    <div key={service.id} className={`p-4 rounded-xl border ${tone}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="mt-0.5">
+                            {service.status === "up" ? (
+                              <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                            ) : service.status === "degraded" ? (
+                              <AlertTriangle className="h-5 w-5 text-amber-400" />
+                            ) : service.status === "down" ? (
+                              <AlertOctagon className="h-5 w-5 text-rose-400" />
+                            ) : (
+                              <Info className="h-5 w-5 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-2">
+                              <h3 className="text-sm font-bold text-white">{service.name}</h3>
+                              <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${chip}`}>{label}</span>
+                              {service.category === "infra" && (
+                                <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-bold">
+                                  زیرساخت
+                                </span>
+                              )}
+                              <span className="text-[11px] font-mono-code text-slate-500 truncate">{service.target}</span>
+                            </div>
+                            <p className="text-xs mt-1 text-slate-300 font-medium">{service.message}</p>
+
+                            {service.recommendation && (
+                              <div className="mt-2.5 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-amber-300 flex items-start gap-2">
+                                <Info className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+                                <div className="leading-relaxed">
+                                  <strong className="text-amber-200">راهکار: </strong>
+                                  {service.recommendation}
+                                </div>
+                              </div>
+                            )}
+
+                            {service.details && Object.keys(service.details).length > 0 && (
+                              <pre className="mt-2 p-2 rounded bg-slate-950 text-[11px] font-mono-code text-slate-400 overflow-x-auto max-h-36">
+                                {JSON.stringify(service.details, null, 2)}
+                              </pre>
+                            )}
+                          </div>
+                        </div>
+
+                        {service.latencyMs > 0 && (
+                          <span className="text-[11px] font-mono-code font-bold text-slate-400 shrink-0">
+                            {service.latencyMs}ms
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: DIAGNOSTICS & CORS TEST */}
         {activeTab === "diagnostics" && (
           <div className="flex flex-col gap-5">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 p-4 rounded-xl">

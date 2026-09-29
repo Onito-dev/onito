@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { logStorage } from "@/lib/storage";
-import type { LogEntry } from "@onito/logger";
 import { isRequestAuthorized } from "@/lib/auth";
 
 export const runtime = "nodejs";
@@ -21,8 +20,10 @@ export async function GET(req: NextRequest) {
   const search = searchParams.get("search") || undefined;
   const page = parseInt(searchParams.get("page") || "1", 10);
   const limit = parseInt(searchParams.get("limit") || "50", 10);
+  // Rolling window for the KPI/stat numbers (0 = all history).
+  const windowMinutes = parseInt(searchParams.get("windowMinutes") || "0", 10);
 
-  const result = logStorage.query({ app, level, search, page, limit });
+  const result = logStorage.query({ app, level, search, page, limit, sinceMinutes: windowMinutes });
   return NextResponse.json(result);
 }
 
@@ -40,13 +41,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Empty payload" }, { status: 400 });
     }
 
-    if (Array.isArray(body)) {
-      logStorage.add(body as LogEntry[]);
-    } else {
-      logStorage.add(body as LogEntry);
-    }
+    // Malformed entries are dropped (counted in the response) instead of being
+    // stored and breaking sorting/stats later.
+    const result = logStorage.add(Array.isArray(body) ? body : [body]);
 
-    return NextResponse.json({ success: true, count: Array.isArray(body) ? body.length : 1 });
+    return NextResponse.json({
+      success: true,
+      count: result.accepted,
+      rejected: result.rejected,
+    });
   } catch (err) {
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : "Unknown error" },

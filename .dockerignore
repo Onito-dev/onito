@@ -7,8 +7,9 @@ node_modules
 **/.next
 dist
 **/dist
-tsconfig.tsbuildinfo
+**/*.tsbuildinfo
 next-env.d.ts.bak
+**/coverage
 
 # Local state / logs / secrets — never enter a build context
 .freebuff
@@ -17,13 +18,17 @@ next-env.d.ts.bak
 .env
 .env.local
 .env*.local
-apps/backend/.env
-apps/admin-panel/.env.local
-apps/publisher-panel/.env.local
+**/.env
+**/.env.local
+**/.env*.local
+apps/monitor/data
 
 # Docs & scratch not needed inside images
 docs
 scripts
 backend-run.log
 metadata.json
+.github
+.vscode
+.idea
 # NOTE: `docker/` must stay in the context — the Dockerfiles live there.

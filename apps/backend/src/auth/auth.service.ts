@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -16,7 +17,6 @@ import type {
   RequestOtpBody,
 } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
-import { OtpService } from "./otp.service";
 import { OtpGatewayService } from "./otp-gateway.service";
 import { RbacService } from "./rbac.service";
 import { hashPassword, sha256, verifyPassword } from "./crypto.util";
@@ -38,7 +38,6 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
-    private readonly otp: OtpService,
     private readonly otpGateway: OtpGatewayService,
     private readonly rbac: RbacService
   ) {}
@@ -77,41 +76,45 @@ export class AuthService {
     }
 
     // Delegated flow: the central sms-gateway generates & delivers the code.
-    if (this.otpGateway.enabled) {
-      try {
-        const gw = await this.otpGateway.request(dto.phone, purpose);
-        await this.prisma.gatewayOtpRequest.create({
-          data: {
-            requestId: gw.requestId,
-            phone: dto.phone,
-            purpose,
-          },
-        });
-        return {
-          success: true,
-          message: "کد تایید ارسال شد.",
-          needsRegister,
-          requestId: gw.requestId,
-          expiresIn: gw.expiresIn,
-          resendAfter: gw.resendAfter,
-        };
-      } catch (err) {
-        // Gateway misconfigured/unreachable: fail loudly in prod; keep dev
-        // usable by falling through to the local OTP flow.
-        if (this.config.get("nodeEnv") === "production") {
-          throw new Error(`سرویس پیامکی در دسترس نیست: ${(err as Error).message}`);
-        }
-        // fall through to local flow below
-      }
+    // This backend has no OTP generation of its own any more — a missing or
+    // broken gateway fails loudly here instead of quietly issuing a code the
+    // customer would never receive.
+    if (!this.otpGateway.enabled) {
+      this.logger.error("OTP gateway is not configured (OTP_GATEWAY_URL/API_KEY/API_SECRET)");
+      throw new ServiceUnavailableException(
+        "سرویس ارسال کد تایید در دسترس نیست. لطفاً با پشتیبانی تماس بگیرید."
+      );
     }
 
-    const code = await this.otp.issue(dto.phone, purpose);
+    let gw: { requestId: string; expiresIn: number; resendAfter: number };
+    try {
+      gw = await this.otpGateway.request(dto.phone, purpose);
+    } catch (err) {
+      // The gateway's own reason goes to the log; the customer only needs to
+      // know that no code was sent.
+      this.logger.error(
+        `OTP gateway request failed for ${dto.phone} (${purpose}): ${(err as Error).message}`
+      );
+      throw new ServiceUnavailableException(
+        "ارسال کد تایید ناموفق بود. لطفاً دوباره تلاش کنید."
+      );
+    }
+
+    await this.prisma.gatewayOtpRequest.create({
+      data: {
+        requestId: gw.requestId,
+        phone: dto.phone,
+        purpose,
+      },
+    });
+
     return {
       success: true,
       message: "کد تایید ارسال شد.",
       needsRegister,
-      // Dev-only: remove when an SMS provider is configured.
-      ...(this.config.get("nodeEnv") !== "production" ? { devCode: code } : {}),
+      requestId: gw.requestId,
+      expiresIn: gw.expiresIn,
+      resendAfter: gw.resendAfter,
     };
   }
 
@@ -268,38 +271,66 @@ export class AuthService {
     return { accessToken, refreshToken, expiresIn: 900 };
   }
 
-  // ── OTP verification (gateway first, local fallback) ───────────────
+  // ── OTP verification (gateway only) ────────────────────────────────
   /**
-   * Verify a customer-submitted code. When the sms-gateway is enabled the
-   * check happens there (matched against the newest unconsumed request id for
-   * this phone+purpose); otherwise the built-in hashed-code table is used.
+   * Verify a customer-submitted code against the central sms-gateway, the only
+   * OTP authority: this backend never generates, stores or checks codes itself.
+   *
+   * The request id to verify against is the newest unconsumed entry for this
+   * phone+purpose in `gateway_otp_requests`. A plain "no" (or no pending
+   * request at all) returns false — the caller reports "code invalid or
+   * expired"; an unreachable or unconfigured gateway throws, so a customer is
+   * never told their correct code was wrong.
    */
   private async verifyOtp(phone: string, code: string, purpose: string): Promise<boolean> {
-    if (this.otpGateway.enabled) {
-      const pending = await this.prisma.gatewayOtpRequest.findFirst({
+    if (!this.otpGateway.enabled) {
+      this.logger.error("OTP gateway is not configured (OTP_GATEWAY_URL/API_KEY/API_SECRET)");
+      throw new ServiceUnavailableException(
+        "ورود با کد تایید در حال حاضر امکان‌پذیر نیست. لطفاً با پشتیبانی تماس بگیرید."
+      );
+    }
+
+    let pending: { id: string; requestId: string } | null = null;
+    try {
+      pending = await this.prisma.gatewayOtpRequest.findFirst({
         where: { phone, purpose, verified: false },
         orderBy: { createdAt: "desc" },
       });
-      if (pending) {
-        try {
-          const ok = await this.otpGateway.verify(phone, code, pending.requestId);
-          if (ok) {
-            await this.prisma.gatewayOtpRequest.update({
-              where: { id: pending.id },
-              data: { verified: true },
-            });
-          }
-          return ok;
-        } catch (err) {
-          // Gateway down at verify time — fail closed in prod, open in dev.
-          if (this.config.get("nodeEnv") === "production") return false;
-          this.logger.warn(`OTP gateway verify failed: ${(err as Error).message}`);
-        }
-      } else {
-        // No gateway request in flight: fall back to local check so a code
-        // issued before the gateway was configured still works.
-      }
+    } catch (err) {
+      // A deploy that ships this code without running `prisma migrate deploy`
+      // leaves gateway_otp_requests missing — say so in the log (the customer
+      // only needs an actionable retry message).
+      this.logger.error(
+        `gateway_otp_requests lookup failed — run "prisma migrate deploy" ` +
+          `(missing table?): ${(err as Error).message}`
+      );
+      throw new ServiceUnavailableException(
+        "خطا در بررسی کد تایید. لطفاً دوباره تلاش کنید."
+      );
     }
-    return this.otp.consume(phone, code, purpose);
+
+    // No code was requested for this phone+purpose, or the last one was already
+    // used — there is nothing left to verify against.
+    if (!pending) return false;
+
+    let verified: boolean;
+    try {
+      verified = await this.otpGateway.verify(phone, code, pending.requestId);
+    } catch (err) {
+      this.logger.error(
+        `OTP gateway verify failed for ${phone}: ${(err as Error).message}`
+      );
+      throw new ServiceUnavailableException(
+        "بررسی کد تایید ناموفق بود. لطفاً دوباره تلاش کنید."
+      );
+    }
+
+    if (verified) {
+      await this.prisma.gatewayOtpRequest.update({
+        where: { id: pending.id },
+        data: { verified: true },
+      });
+    }
+    return verified;
   }
 }
