@@ -212,6 +212,13 @@ export interface KickstarterCampaign {
   id: string;
   slug: string;
   gameId: string;
+  /** The linked product — always present on panel-created campaigns (the
+      payload-embedded `game` often is not). Powers the real add-ons fetch. */
+  productId?: string;
+  /** Pre-order page copy, editable from the admin/publisher panels; empty
+      falls back to the built-in default text in CampaignDetailView. */
+  orderingGuideFa?: string;
+  productionProcessFa?: string;
   game?: BoardGame;
   vendorId: string;
   vendor?: Vendor;

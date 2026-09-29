@@ -39,4 +39,13 @@ export class CatalogController {
   async campaign(@Param("slug") slug: string) {
     return { success: true, data: await this.catalog.getCampaign(slug) };
   }
+
+  /**
+   * ACTIVE purchasable addons of a product (by slug or id) — powers the
+   * optional add-ons list on the campaign pre-order page.
+   */
+  @Get("products/:slug/addons")
+  async productAddons(@Param("slug") slug: string) {
+    return { success: true, data: await this.catalog.listProductAddons(slug) };
+  }
 }

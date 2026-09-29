@@ -9,7 +9,8 @@ import {
   Sparkles,
   ShoppingCart,
   CheckCircle2,
-  Package
+  Package,
+  PackageX
 } from 'lucide-react';
 import { BoardGame } from '../types';
 import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, primaryNameFa } from '../lib/utils';
@@ -47,7 +48,9 @@ export const GameCard: React.FC<GameCardProps> = ({
           height={600}
           srcSet={imageSrcSet(game.images.cover, [240, 320, 480, 640, 800])}
           sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+            !game.inStock ? 'opacity-50 grayscale' : ''
+          }`}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
 
@@ -57,6 +60,13 @@ export const GameCard: React.FC<GameCardProps> = ({
             <span className="bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
               پیش‌خرید
+            </span>
+          ) : !game.inStock ? (
+            // Sold-out: card stays listed, only the badge changes. Cover is
+            // dimmed (see the img overlay) so the state reads at a glance.
+            <span className="bg-zinc-900/90 text-zinc-200 text-[10px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 whitespace-nowrap">
+              <PackageX className="w-3 h-3 shrink-0" />
+              ناموجود
             </span>
           ) : (
             <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 whitespace-nowrap">
@@ -144,11 +154,17 @@ export const GameCard: React.FC<GameCardProps> = ({
           <button
             id={`quick-add-btn-${game.id}`}
             onClick={(e) => { e.stopPropagation(); onAddToCart(game); }}
-            className="ms-auto bg-gradient-to-br from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 text-white p-2.5 min-w-11 min-h-11 rounded-xl font-bold shadow-md shadow-purple-600/30 hover:shadow-lg hover:shadow-purple-600/40 active:scale-95 transition-all flex items-center justify-center shrink-0"
-            title="افزودن به سبد خرید"
-            aria-label="افزودن به سبد خرید"
+            disabled={!game.inStock}
+            className={`ms-auto p-2.5 min-w-11 min-h-11 rounded-xl font-bold transition-all flex items-center justify-center shrink-0 ${
+              game.inStock
+                ? 'bg-gradient-to-br from-violet-600 to-purple-600 hover:from-violet-500 hover:to-fuchsia-500 text-white shadow-md shadow-purple-600/30 hover:shadow-lg hover:shadow-purple-600/40 active:scale-95'
+                : 'bg-[var(--cs-surface-deep)] text-[var(--cs-text-muted)] cursor-not-allowed border border-[var(--cs-border-subtle)]'
+            }`}
+            title={game.inStock ? 'افزودن به سبد خرید' : 'ناموجود'}
+            aria-label={game.inStock ? 'افزودن به سبد خرید' : 'ناموجود'}
+            aria-disabled={!game.inStock}
           >
-            <ShoppingCart className="w-4 h-4" />
+            {game.inStock ? <ShoppingCart className="w-4 h-4" /> : <PackageX className="w-4 h-4" />}
           </button>
         </div>
 

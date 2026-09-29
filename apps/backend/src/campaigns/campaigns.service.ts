@@ -26,6 +26,8 @@ const CAMPAIGN_UPDATE_FIELDS = [
   "earlyBirdPriceToman", "earlyBirdLimit", "minimumOrder", "maximumCapacity",
   "targetQuotaCount", "startDate", "endDate", "estimatedDelivery", "status",
   "installmentSupported", "minAdvanceDepositPercent", "risksFa",
+  // Pre-order page copy (نحوه سفارش / روند تولید)
+  "orderingGuideFa", "productionProcessFa",
 ] as const;
 
 /**

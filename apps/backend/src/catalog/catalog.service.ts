@@ -144,6 +144,46 @@ export class CatalogService {
     });
   }
 
+  /**
+   * ACTIVE purchasable addons of a product, for the campaign pre-order page.
+   * The campaign page charges the linked product's base price and lets the
+   * customer tick optional extras — those live on the product (product_addons)
+   * and are validated server-side again at order time. Only ACTIVE rows are
+   * exposed, ordered for display.
+   */
+  async listProductAddons(productIdOrSlug: string) {
+    const product =
+      (await this.prisma.product.findUnique({
+        where: { slug: productIdOrSlug },
+        select: { id: true, status: true },
+      })) ??
+      (await this.prisma.product.findUnique({
+        where: { id: productIdOrSlug },
+        select: { id: true, status: true },
+      }));
+    if (!product || product.status !== "active") {
+      throw new NotFoundException("محصول یافت نشد.");
+    }
+    const rows = await this.prisma.productAddon.findMany({
+      where: { productId: product.id, isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        titleFa: true,
+        description: true,
+        priceToman: true,
+        sortOrder: true,
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      titleFa: r.titleFa,
+      descriptionFa: r.description ?? "",
+      priceToman: Number(r.priceToman),
+      sortOrder: r.sortOrder,
+    }));
+  }
+
   async getCampaign(slugOrId: string) {
     const row =
       (await this.prisma.campaign.findUnique({ where: { slug: slugOrId } })) ??

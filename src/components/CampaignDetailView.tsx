@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Flame,
   Clock,
@@ -65,37 +65,39 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [quantity, setQuantity] = useState<number>(1);
 
-  // Available addons for this campaign
-  const availableAddons: GameAddon[] = (campaign.availableAddons || [
-    {
-      id: 'addon_cloth_board',
-      titleFa: 'برد اضافه صحافی‌شده دوبل لوکس (Board Extension)',
-      priceToman: 500000,
-      descriptionFa: 'صفحه بازی بزرگتر با روکش کتان ضخیم ۳ میلی‌متری و لبه‌های دوخته‌شده ضد سایش.',
-      category: 'deluxe'
-    },
-    {
-      id: 'addon_gods_miniatures',
-      titleFa: 'پک مینیاتورهای اختصاصی رزینی (High-Detail Miniatures)',
-      priceToman: 650000,
-      descriptionFa: 'شامل فیگورهای رزینی با جزییات بالا و کارت‌های قوانین اختصاصی.',
-      category: 'component'
-    },
-    {
-      id: 'addon_metal_coins',
-      titleFa: 'مجموعه سکه‌ها و توکن‌های فلزی سنگین + کیسه مخمل',
-      priceToman: 320000,
-      descriptionFa: 'جایگزین توکن‌های مقوایی با سکه‌های آلیاژ برنج سنگین و طرح برجسته.',
-      category: 'component'
-    },
-    {
-      id: 'addon_dice_tower',
-      titleFa: 'برج تاس چوبی دست‌ساز و سینی تاس مغناطیسی',
-      priceToman: 240000,
-      descriptionFa: 'برج پرتاب تاس تاشو با چوب راش و پوشش مخمل داخلی ضد صدا.',
-      category: 'deluxe'
+  // REAL addons from the backend's public catalog (product_addons of the
+  // campaign's linked product — managed in the admin/publisher panels). The
+  // old code fell back to a hardcoded 4-item demo list when the payload had
+  // no `availableAddons`, so customers were shown extras that did not exist
+  // and could not be ordered. Empty state = honest «افزودنی‌ای ثبت نشده».
+  const [realAddons, setRealAddons] = useState<GameAddon[]>([]);
+  const [addonsLoaded, setAddonsLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    // Campaigns from the panels carry only `productId` (the linked product);
+    // the embedded `game` exists only when the payload happens to include it.
+    const productId = campaign.game?.id || campaign.gameId || campaign.productId;
+    if (!productId) {
+      setAddonsLoaded(true);
+      return;
     }
-  ]);
+    (async () => {
+      try {
+        const res = await fetch(`/api/products/${productId}/addons`);
+        const body = (await res.json()) as { success?: boolean; data?: GameAddon[] };
+        if (!cancelled && body.success && Array.isArray(body.data)) {
+          setRealAddons(body.data);
+        }
+      } catch {
+        // keep the empty list — the section hides or shows the honest empty note
+      } finally {
+        if (!cancelled) setAddonsLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [campaign.game?.id, campaign.gameId, campaign.productId]);
+
+  const availableAddons: GameAddon[] = realAddons;
 
   // Selected Addons State (checkboxes)
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
@@ -155,6 +157,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const currentPreorders = campaign.currentPreordersCount || campaign.backersCount || 118;
   const quotaPercent = Math.min(100, Math.round((currentPreorders / targetQuota) * 100));
   const isQuotaReached = currentPreorders >= targetQuota;
+
+  // Pre-order page copy from the DB (admin/publisher panels, new fields).
+  // The built-in text stays as the fallback so existing campaigns render fine.
+  const orderingGuideFa =
+    campaign.orderingGuideFa?.trim() ||
+    'قیمت پایه تولید ثابت است و شما تنها مبلغ پیش‌پرداخت را پرداخت می‌کنید. در صورت تمایل می‌توانید آیتم‌های اضافی مانند صفحه صحافی‌شده دوبل یا سکه‌های فلزی را انتخاب نمایید.';
+  const productionProcessFa =
+    campaign.productionProcessFa?.trim() ||
+    'با تکمیل حدنصاب، خط تولید بلافاصله آغاز می‌شود؛ مراحل تولید، کنترل کیفیت و ارسال به‌ترتیب زمان‌بندی زیر پیش می‌رود.';
 
   // Gallery images collection for zoom lightbox
   const galleryImages = [
@@ -347,11 +358,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
             </div>
 
-            {/* Quota Rule Callout */}
+            {/* Quota Rule Callout — copy from the campaign row (orderingGuideFa) */}
             <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] text-xs text-[var(--cs-text-secondary)] flex items-start gap-2.5 leading-relaxed">
               <Info className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
               <p>
-                <strong className="text-[var(--cs-text)]">نحوه سفارش:</strong> قیمت پایه تولید ثابت است و شما تنها مبلغ پیش‌پرداخت را پرداخت می‌کنید. در صورت تمایل می‌توانید آیتم‌های اضافی مانند صفحه صحافی‌شده دوبل یا سکه‌های فلزی را انتخاب نمایید.
+                <strong className="text-[var(--cs-text)]">نحوه سفارش:</strong> {orderingGuideFa}
               </p>
             </div>
           </div>
@@ -365,6 +376,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             <div className="text-xs sm:text-sm text-[var(--cs-text-secondary)] leading-relaxed whitespace-pre-line space-y-4">
               {campaign.summaryFa}
+            </div>
+
+            {/* روند تولید — editable per campaign (productionProcessFa) */}
+            <div className="bg-[var(--cs-surface-raised)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] text-xs sm:text-sm text-[var(--cs-text-secondary)] leading-relaxed whitespace-pre-line flex items-start gap-2.5">
+              <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block text-[var(--cs-text)] mb-1">روند تولید:</strong>
+                {productionProcessFa}
+              </div>
             </div>
 
             {/* Timeline Stages */}
@@ -411,8 +431,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
             </div>
 
-            {/* Step 2: Optional Add-ons Checkboxes */}
-            {availableAddons.length > 0 && (
+            {/* Step 2: Optional Add-ons Checkboxes — real product_addons rows */}
+            {(availableAddons.length > 0 || !addonsLoaded) && (
               <div className="space-y-3 border-b border-[var(--cs-border-subtle)] pb-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
@@ -421,6 +441,12 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   </span>
                   <span className="text-[10px] text-[var(--cs-text-muted)]">اختیاری</span>
                 </div>
+
+                {availableAddons.length === 0 && (
+                  <p className="text-[11px] text-[var(--cs-text-muted)] py-1">
+                    در حال دریافت افزودنی‌ها…
+                  </p>
+                )}
 
                 <div className="space-y-2.5">
                   {availableAddons.map((addon) => {
@@ -480,38 +506,48 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                       key={plan.id}
                       type="button"
                       onClick={() => setSelectedPlanId(plan.id)}
+                      // NOTE: deliberately NOT bg-violet-*/bg-purple-* — the
+                      // global `button[class*=bg-violet-]` rule paints every
+                      // such button (and ALL its children) pure white, which
+                      // made this card's text unreadable in the light theme.
+                      // The selected tint comes from the CSS variables below.
+                      style={
+                        isSelected
+                          ? { background: 'color-mix(in srgb, var(--cs-surface-high) 55%, transparent)', boxShadow: 'var(--shadow-md)' }
+                          : undefined
+                      }
                       className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between ${
                         isSelected
-                          ? 'bg-violet-500/15 border-violet-500 text-[var(--cs-text)] shadow-md'
-                          : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-[var(--cs-border-medium)]'
+                          ? 'border-violet-500 text-[var(--cs-text)]'
+                          : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text)] hover:border-[var(--cs-border-medium)]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                          isSelected ? 'border-violet-400 bg-violet-500' : 'border-gray-500'
+                          isSelected ? 'border-violet-400 bg-violet-500' : 'border-[var(--cs-text-muted)]'
                         }`}>
-                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-black" />}
+                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <strong className="text-xs text-[var(--cs-text)]">{plan.title}</strong>
+                            <strong className="text-xs font-black text-[var(--cs-text)]">{plan.title}</strong>
                             {plan.badgeText && (
                               <span className="text-[9px] bg-violet-500/20 text-violet-600 dark:text-violet-400 px-1.5 py-0.2 rounded font-bold">
                                 {plan.badgeText}
                               </span>
                             )}
                           </div>
-                          <span className="text-[10px] text-[var(--cs-text-muted)] block mt-0.5">
-                            پیش‌پرداخت امروز: <strong className="text-violet-600 dark:text-violet-400 font-mono">{formatToman(planBreakdown.advancePayableTodayToman)}</strong>
+                          <span className="text-[10px] text-[var(--cs-text-secondary)] block mt-0.5">
+                            پیش‌پرداخت امروز: <strong className="text-violet-700 dark:text-violet-400 font-mono">{formatToman(planBreakdown.advancePayableTodayToman)}</strong>
                           </span>
                         </div>
                       </div>
 
                       <div className="text-left font-mono text-[11px]">
                         {plan.installmentCount === 1 ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">تسویه ۱۰۰٪</span>
+                          <span className="text-emerald-700 dark:text-emerald-400 font-bold">تسویه ۱۰۰٪</span>
                         ) : (
-                          <span className="text-[var(--cs-text-muted)]">{plan.installmentCount} مرحله</span>
+                          <span className="text-[var(--cs-text-secondary)] font-bold">{plan.installmentCount} مرحله</span>
                         )}
                       </div>
                     </button>
@@ -526,9 +562,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     جدول سررسید و مراحل پرداخت طرح انتخابی:
                   </span>
                   {breakdown.stages.map((st) => (
-                    <div key={st.stageNumber} className="flex items-center justify-between text-[var(--cs-text-secondary)] py-0.5">
+                    <div key={st.stageNumber} className="flex items-center justify-between text-[var(--cs-text)] py-0.5">
                       <span className="flex items-center gap-1.5">
-                        <span className={`w-1.5 h-1.5 rounded-full ${st.isCurrentStage ? 'bg-violet-600' : 'bg-gray-600'}`} />
+                        <span className={`w-1.5 h-1.5 rounded-full ${st.isCurrentStage ? 'bg-violet-600' : 'bg-[var(--cs-text-muted)]'}`} />
                         <span>{st.stageName} ({st.dueDateDescription})</span>
                       </span>
                       <span className="font-mono font-bold text-[var(--cs-text)]">

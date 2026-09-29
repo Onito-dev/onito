@@ -44,6 +44,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     summaryFa: "",
     storyFa: "",
     risksFa: "",
+    orderingGuideFa: "",
+    productionProcessFa: "",
     goalToman: "",
     basePriceToman: "",
     earlyBirdPriceToman: "",
@@ -86,6 +88,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
           summaryFa: campaign.summaryFa ?? "",
           storyFa: campaign.storyFa ?? "",
           risksFa: campaign.risksFa ?? "",
+          orderingGuideFa: campaign.orderingGuideFa ?? "",
+          productionProcessFa: campaign.productionProcessFa ?? "",
           goalToman: numberInput(campaign.goalToman),
           basePriceToman: numberInput(campaign.basePriceToman),
           earlyBirdPriceToman: numberInput(campaign.earlyBirdPriceToman),
@@ -177,6 +181,10 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     if (form.summaryFa.trim()) body.summaryFa = form.summaryFa.trim();
     if (form.storyFa.trim()) body.storyFa = form.storyFa.trim();
     if (form.risksFa.trim()) body.risksFa = form.risksFa.trim();
+    // Pre-order page copy — sent even when EMPTY so the publisher can
+    // consciously clear it and return to the storefront's default text.
+    body.orderingGuideFa = form.orderingGuideFa.trim();
+    body.productionProcessFa = form.productionProcessFa.trim();
     if (form.earlyBirdPriceToman !== "")
       body.earlyBirdPriceToman = Number(form.earlyBirdPriceToman);
     if (form.earlyBirdLimit !== "") body.earlyBirdLimit = Number(form.earlyBirdLimit);
@@ -353,6 +361,26 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
                 value={form.risksFa}
                 onChange={(e) => setField("risksFa", e.target.value)}
                 className={inputCls}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>متن «نحوه سفارش» (صفحه پیش‌ثبت‌نام)</label>
+              <textarea
+                rows={3}
+                value={form.orderingGuideFa}
+                onChange={(e) => setField("orderingGuideFa", e.target.value)}
+                className={inputCls}
+                placeholder="خالی = متن پیش‌فرض فروشگاه"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>متن «روند تولید» (صفحه پیش‌ثبت‌نام)</label>
+              <textarea
+                rows={3}
+                value={form.productionProcessFa}
+                onChange={(e) => setField("productionProcessFa", e.target.value)}
+                className={inputCls}
+                placeholder="خالی = متن پیش‌فرض فروشگاه"
               />
             </div>
           </div>
