@@ -69,6 +69,14 @@ COPY docker/backend-entrypoint.sh ./apps/backend/docker-entrypoint.sh
 RUN tr -d '\r' < ./apps/backend/docker-entrypoint.sh > ./apps/backend/docker-entrypoint.tmp \
   && mv ./apps/backend/docker-entrypoint.tmp ./apps/backend/docker-entrypoint.sh \
   && chmod 755 ./apps/backend/docker-entrypoint.sh
+# Where uploaded product images are written (UPLOAD_DIR). The directory has to
+# exist with the right owner IN THE IMAGE: Docker creates a named volume's mount
+# point as root, so without this the non-root `nestjs` user cannot write and
+# every panel upload fails with EACCES. A volume that is still empty is
+# re-initialised from the image on each start, so this also repairs a volume
+# created by an earlier image.
+RUN mkdir -p /app/apps/backend/uploads \
+  && chown nestjs:nestjs /app/apps/backend/uploads
 WORKDIR /app/apps/backend
 USER nestjs
 EXPOSE 4000

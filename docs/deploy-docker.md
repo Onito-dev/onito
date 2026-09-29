@@ -144,6 +144,91 @@ docker compose up -d --build   # rebuilds changed images, restarts services (and
 docker compose logs backend    # look for "database schema is up to date"
 ```
 
+## 8. Persistent data (volumes)
+
+Two directories live outside the image and must outlive the container,
+otherwise a redeploy silently destroys them:
+
+| What | Container path | Compose volume |
+| --- | --- | --- |
+| Product images uploaded from the panels | `/app/apps/backend/uploads` (`UPLOAD_DIR`) | `backend-uploads` |
+| Monitor logs / health history | `/app/apps/monitor/data` | `monitor-data` |
+
+`docker-compose.yaml` declares both, so a compose deploy needs nothing extra.
+Symptoms when the volume is missing: pictures uploaded before a rebuild become
+broken images (the files only ever existed in the container's writable layer),
+and the monitor dashboard starts empty.
+
+Check what is actually mounted:
+
+```sh
+docker inspect --format '{{range .Mounts}}{{.Name}} -> {{.Destination}}{{"\n"}}{{end}}' $(docker compose ps -q backend)
+```
+
+**On Coolify it depends on how the services are deployed:**
+
+- **As one "Docker Compose" resource** (this repo's `docker-compose.yaml`):
+  both volumes are created and kept across deploys. Coolify prefixes their
+  names with the application UUID, so they do not show up as plain
+  `backend-uploads` in `docker volume ls`. Only a redeploy that deletes volumes
+  wipes them.
+- **As separate Applications** (one per service, each built from its own
+  Dockerfile): the compose file is *not* used, so add the mount in each app
+  under **Configuration → Persistent Storage → Add → Volume Mount** (no source
+  path, so Docker manages the location): backend → name `backend-uploads`,
+  destination `/app/apps/backend/uploads`; monitor → name `monitor-data`,
+  destination `/app/apps/monitor/data`.
+
+### Bind-mounting the uploads to a host directory instead
+
+If you prefer the files to live at a known path on the server (`/var/lib/onito/uploads`
+etc.) so you can look at, `rsync` or back them up directly, replace the named
+volume with a bind mount. In Coolify that is **Persistent Storage → Add →
+Directory Mount** (Coolify creates the directory) or **Volume Mount with a
+Source Path** (you point at an existing directory); for compose use
+`/var/lib/onito/uploads:/app/apps/backend/uploads`.
+
+Two differences from a named volume:
+
+- **You own the permissions.** Docker never rewrites the owner of a bind mount,
+  and the backend runs as the non-root `nestjs` user, so the host directory must
+  be writable by that UID (inside Alpine images this is usually 100, but confirm
+  with `docker exec <backend-container> id nestjs`):
+
+  ```sh
+  sudo install -d -o 100 -g 101 /var/lib/onito/uploads
+  ```
+
+- **`docker volume prune` / `down -v` can no longer touch the pictures** — the
+  directory is just a directory on the host, which is the main reason to choose
+  this over a named volume.
+
+Migrate what already exists before switching, because mounting a directory
+hides whatever is in the container's writable layer:
+
+```sh
+docker cp <backend-container>:/app/apps/backend/uploads/. /tmp/uploads-backup/
+sudo cp -a /tmp/uploads-backup/. /var/lib/onito/uploads/
+sudo chown -R 100:101 /var/lib/onito/uploads   # the same UID/GID from `id nestjs`
+```
+
+Either way — volume or bind mount — the data still lives on that one server, so
+schedule a backup that leaves it (Coolify can archive storage mounts; a nightly
+`tar` of the directory next to the database dump also works).
+
+Both images create their directory with the container user's ownership
+(`nestjs` / `nextjs`), because Docker creates a named volume's mount point as
+root while the services deliberately run as non-root. (This is what matters for
+named volumes; a bind mount keeps the host directory's own owner instead — see
+above.) If you point `UPLOAD_DIR`
+(or the monitor's data dir) somewhere else, create that path in the image too —
+a path without the `mkdir`/`chown` fails with a permission error instead of
+storing anything.
+
+Uploaded images are served from `GET /api/v1/uploads/<file>`; set
+`UPLOAD_PUBLIC_BASE_URL` when the panels and the API answer on different hosts,
+otherwise the host each upload arrived on is baked into the stored URL.
+
 ## Notes
 
 - **Admin & publisher panels call the API same-origin**: the browser hits
@@ -186,8 +271,10 @@ runs as much of the workspace as its own service needs:
   traced files land in the runtime image; `public/` is copied explicitly because
   standalone output excludes it.
 - **Non-root runtime.** The backend runs as `nestjs`, the panels as `nextjs`.
-  `/app/apps/monitor/data` is created with `nextjs` ownership in the image so
-  the `monitor-data` named volume (which Docker creates as root) stays writable.
+  `/app/apps/backend/uploads` and `/app/apps/monitor/data` are created with the
+  service user's ownership in the image, so the `backend-uploads` and
+  `monitor-data` named volumes (which Docker creates as root) stay writable —
+  see [Persistent data](#8-persistent-data-volumes).
 - **Healthchecks.** Every service defines one, so `docker compose ps` shows
   `healthy` instead of a black box; the backend checks `/api/health`, the
   Next.js services check `/`.
