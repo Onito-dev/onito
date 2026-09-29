@@ -257,7 +257,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
       {activeTab === 'receipts' && (
         <>
         {!canVerifyReceipts && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 flex items-start gap-2">
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             <span className="leading-relaxed">
               این نما فقط برای مرور است. تأیید یا رد رسید به مجوز

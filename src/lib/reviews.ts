@@ -151,9 +151,14 @@ const PAGE_SIZE = 5;
  * the UI can perform. Writes reload the affected slice so the summary, the
  * product aggregate and the thread can never drift from what was just saved.
  */
-export function useProductReviews(productId: string): UseProductReviews {
+export function useProductReviews(productId: string, productSlug?: string): UseProductReviews {
   const { tokens, isAuthenticated } = useAuth();
   const token = tokens?.accessToken;
+
+  // The ID the SERVER resolved (it can resolve a slug too, and it answers with
+  // the id it used). Writes must use it: a page that only knows the slug would
+  // otherwise post an empty productId and fail with a technical error.
+  const [serverProductId, setServerProductId] = useState('');
 
   const [summary, setSummary] = useState<ReviewSummary>(EMPTY_SUMMARY);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
@@ -168,22 +173,32 @@ export function useProductReviews(productId: string): UseProductReviews {
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
-    if (!productId) return;
+    // No identifier at all: stop the spinner and say so instead of hanging on a
+    // product page that never finishes loading its reviews.
+    if (!productId && !productSlug) {
+      setLoading(false);
+      setError('اطلاعات این محصول کامل نیست و نمایش نظرها ممکن نیست. لطفاً صفحه را دوباره باز کنید.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const query = new URLSearchParams({
-        productId,
         page: String(page),
         pageSize: String(PAGE_SIZE),
       });
+      // The id wins when present; the slug is the fallback the proxy resolves.
+      if (productId) query.set('productId', productId);
+      else if (productSlug) query.set('slug', productSlug);
       if (ratingFilter) query.set('rating', String(ratingFilter));
       if (verifiedOnly) query.set('verifiedOnly', 'true');
 
-      const data = await call<{ summary: ReviewSummary; reviews: { data: ProductReview[]; total: number; totalPages: number } }>(
-        `/api/reviews?${query.toString()}`,
-        { token }
-      );
+      const data = await call<{
+        productId?: string;
+        summary: ReviewSummary;
+        reviews: { data: ProductReview[]; total: number; totalPages: number };
+      }>(`/api/reviews?${query.toString()}`, { token });
+      setServerProductId(data?.productId || data?.summary?.productId || productId);
       setSummary(data?.summary ?? EMPTY_SUMMARY);
       setReviews(data?.reviews?.data ?? []);
       setTotal(data?.reviews?.total ?? 0);
@@ -193,7 +208,7 @@ export function useProductReviews(productId: string): UseProductReviews {
     } finally {
       setLoading(false);
     }
-  }, [productId, page, ratingFilter, verifiedOnly, token]);
+  }, [productId, productSlug, page, ratingFilter, verifiedOnly, token]);
 
   useEffect(() => {
     void load();
@@ -237,7 +252,13 @@ export function useProductReviews(productId: string): UseProductReviews {
           ? call(`/api/reviews/${existingId}`, { method: 'PATCH', body: draft, token })
           : call('/api/reviews', {
               method: 'POST',
-              body: { ...draft, productId },
+              // The id the server resolved, or the slug for it to resolve again.
+              body: {
+                ...draft,
+                ...(serverProductId || productId
+                  ? { productId: serverProductId || productId }
+                  : { slug: productSlug }),
+              },
               token,
             }),
       existingId ? 'نظر شما به‌روزرسانی شد.' : 'نظر شما ثبت شد. ممنون از وقتی که گذاشتید!'

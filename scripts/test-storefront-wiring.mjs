@@ -7,7 +7,10 @@
  *     creates a shipment (displayed fee == charged fee).
  *  3. Installment payment: paying an installment via /api/installments/:id/pay
  *     sets the installment to under_review (receipt lands on the installment).
- *  4. Wallet: (verified by code review — the checkout no longer offers it).
+ *  4. Addresses: the CHECKOUT can create a delivery address itself (the profile
+ *     page used to be the only place), and an order placed with that freshly
+ *     created address is accepted and carries its recipient.
+ *  5. Wallet: (verified by code review — the checkout no longer offers it).
  */
 import { readFileSync } from "node:fs";
 
@@ -106,6 +109,31 @@ async function main() {
 
   ok("demo data present", !!(customer && kingdomino && catan && plan && postMethod && welcome));
 
+  // ── 0) Delivery address from the checkout ──────────────────────────────
+  // The same endpoint + payload the checkout's inline form posts.
+  const newAddress = await api("/api/me/addresses", {
+    method: "POST",
+    token,
+    base: STORE,
+    body: {
+      title: "آدرس تست تسویه",
+      recipientName: "گیرنده تست",
+      phone: "09120000009",
+      province: "تهران",
+      city: "تهران",
+      postalCode: "1234567890",
+      fullAddress: "تهران، خیابان تست، پلاک ۱۲",
+      isDefault: false,
+    },
+  });
+  const addressId = newAddress.json?.data?.id;
+  ok("checkout can create an address (proxy)", (newAddress.status === 201 || newAddress.status === 200) && !!addressId,
+    `status=${newAddress.status} ${newAddress.text?.slice(0, 140)}`);
+
+  const listOwn = await api("/api/me/addresses", { token, base: STORE });
+  ok("the new address is listed", (listOwn.json?.data ?? []).some((a) => a.id === addressId),
+    `count=${(listOwn.json?.data ?? []).length}`);
+
   // ── 1) Coupon validation (backend) ─────────────────────────────────────
   const cart = [
     { productId: kingdomino.id, quantity: 1 },
@@ -170,8 +198,11 @@ async function main() {
       ],
       shippingMethodId: postMethod.id,
       couponCode: "WELCOME10",
-      recipientName: "علی محمدی",
-      recipientPhone: "09121111111",
+      // Exactly what the checkout now sends after creating an address inline:
+      // the id of that brand-new address (+ its recipient, not the account's).
+      addressId,
+      recipientName: "گیرنده تست",
+      recipientPhone: "09120000009",
     },
   });
   const orderId = created.json?.data?.id;
@@ -188,6 +219,14 @@ async function main() {
     `discount=${dbOrder?.discountToman} expected=${expected10}`);
   ok("shipment created", dbOrder && dbOrder.shipments.length === 1 && dbOrder.shipments[0].status === "pending",
     `shipments=${dbOrder?.shipments?.length}`);
+  ok("order is linked to the address created at checkout", dbOrder?.addressId === addressId,
+    `addressId=${dbOrder?.addressId} expected=${addressId}`);
+
+  // The address created above is test data: remove it again (the order keeps a
+  // snapshot of the shipping address, so deleting it is safe).
+  const delAddress = await api(`/api/me/addresses/${addressId}`, { method: "DELETE", token, base: STORE });
+  ok("the checkout address can be removed again", delAddress.status === 200,
+    `status=${delAddress.status}`);
 
   // ── 4) Installment pay via the storefront proxy ────────────────────────
   const instCreated = await api("/api/orders", {
@@ -234,6 +273,22 @@ async function main() {
     ok("paying a non-pending installment rejected (400)", payAgain.status === 400,
       `status=${payAgain.status}`);
   }
+
+  // ── 5) Reviews by slug ─────────────────────────────────────────────────
+  // The reviews tab reads a product by ID, but a page (or a storefront payload)
+  // may only know the SLUG — answering «شناسهٔ محصول لازم است» there was the
+  // reported «مشتری‌ها نمی‌توانند نظر بدهند» failure.
+  const bySlug = await api("/api/reviews?slug=rummikub&page=1&pageSize=2", { base: STORE });
+  ok("reviews load with a product SLUG", bySlug.status === 200 && !!bySlug.json?.data?.productId,
+    `status=${bySlug.status} ${bySlug.text?.slice(0, 120)}`);
+  ok("the slug is resolved to the product id",
+    bySlug.json?.data?.productId === (products.find((p) => p.titleFa === "رمیکوب") || {}).id,
+    `resolved=${bySlug.json?.data?.productId}`);
+
+  const noIdentifier = await api("/api/reviews", { base: STORE });
+  ok("reviews with no identifier answer a clear message",
+    noIdentifier.status === 400 && /پیدا نشد/.test(noIdentifier.json?.message || ""),
+    `status=${noIdentifier.status} msg=${noIdentifier.json?.message}`);
 
   // ── Cleanup ────────────────────────────────────────────────────────────
   for (const id of createdOrderIds) {

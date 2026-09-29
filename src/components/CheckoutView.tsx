@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -8,6 +8,7 @@ import {
   Copy,
   CreditCard,
   MapPin,
+  Plus,
   ShieldCheck,
   Truck
 } from 'lucide-react';
@@ -66,7 +67,25 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   paymentPlans = [],
   onOrderSuccess
 }) => {
-  const [selectedAddressId, setSelectedAddressId] = useState<string>(user.addresses[0]?.id || 'addr_1');
+  // Default address first (the backend orders the list that way too).
+  const [selectedAddressId, setSelectedAddressId] = useState<string>(
+    () => (user.addresses.find(address => address.isDefault) ?? user.addresses[0])?.id || ''
+  );
+  // Inline "add a delivery address" form — the profile page used to be the only
+  // place to create one, which left a fresh customer with no way to order.
+  const [addressFormOpen, setAddressFormOpen] = useState(false);
+  const [addressBusy, setAddressBusy] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [addressNotice, setAddressNotice] = useState<string | null>(null);
+  const [addressForm, setAddressForm] = useState({
+    title: '',
+    recipientName: '',
+    phone: '',
+    province: '',
+    city: '',
+    postalCode: '',
+    fullAddress: ''
+  });
   const [depositTime, setDepositTime] = useState('14:30');
   const [receiptImage, setReceiptImage] = useState<string>('');
   const [orderNotes, setOrderNotes] = useState('');
@@ -86,7 +105,75 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const { wallet, refresh: refreshWallet } = useWallet();
   const walletBalance = wallet.balanceToman;
   const [payWithWallet, setPayWithWallet] = useState(false);
-  const { tokens, isAuthenticated } = useAuth();
+  const { tokens, isAuthenticated, addAddress } = useAuth();
+
+  // Addresses arrive asynchronously (login / refresh) and can be removed from
+  // another page, so always keep the radio selection pointing at a real row.
+  //
+  // A just-created address must stay selected: creating it updates the shared
+  // user and this component's state in different ticks, so the list can briefly
+  // not contain the new id yet — without remembering the intent the effect
+  // below would "repair" the selection back to the old default.
+  const pendingAddressIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const pending = pendingAddressIdRef.current;
+    if (pending) {
+      if (!user.addresses.some(address => address.id === pending)) return;
+      pendingAddressIdRef.current = null;
+      if (selectedAddressId !== pending) setSelectedAddressId(pending);
+      return;
+    }
+    if (user.addresses.length === 0) return;
+    if (selectedAddressId && user.addresses.some(address => address.id === selectedAddressId)) return;
+    const preferred = user.addresses.find(address => address.isDefault) ?? user.addresses[0];
+    setSelectedAddressId(preferred.id);
+  }, [user.addresses, selectedAddressId]);
+
+  const handleSaveAddress = async () => {
+    const required: Array<[keyof typeof addressForm, string]> = [
+      ['recipientName', 'نام گیرنده'],
+      ['phone', 'شماره تماس گیرنده'],
+      ['province', 'استان'],
+      ['city', 'شهر'],
+      ['postalCode', 'کد پستی'],
+      ['fullAddress', 'نشانی کامل'],
+    ];
+    const missing = required.find(([field]) => !addressForm[field].trim());
+    if (missing) {
+      setAddressError(`«${missing[1]}» را کامل وارد کنید.`);
+      return;
+    }
+    if (!isAuthenticated || !tokens?.accessToken) {
+      setAddressError('برای ثبت آدرس ابتدا وارد حساب خود شوید.');
+      return;
+    }
+
+    setAddressBusy(true);
+    setAddressError(null);
+    setAddressNotice(null);
+    try {
+      const created = await addAddress({
+        title: addressForm.title.trim() || 'آدرس تحویل',
+        recipientName: addressForm.recipientName.trim(),
+        phone: addressForm.phone.trim(),
+        province: addressForm.province.trim(),
+        city: addressForm.city.trim(),
+        postalCode: addressForm.postalCode.trim(),
+        fullAddress: addressForm.fullAddress.trim(),
+        // The first address becomes the default; the backend keeps only one.
+        isDefault: user.addresses.length === 0,
+      });
+      pendingAddressIdRef.current = created.id;
+      setSelectedAddressId(created.id);
+      setAddressForm({ title: '', recipientName: '', phone: '', province: '', city: '', postalCode: '', fullAddress: '' });
+      setAddressFormOpen(false);
+      setAddressNotice('آدرس جدید ذخیره شد و برای این سفارش انتخاب شد.');
+    } catch (err) {
+      setAddressError(err instanceof Error ? err.message : 'ثبت آدرس ناموفق بود.');
+    } finally {
+      setAddressBusy(false);
+    }
+  };
 
   // A cart line's plan must resolve to a REAL backend plan: the id the orders
   // API validates and the interest/fee it will actually charge. Plans chosen on
@@ -159,16 +246,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
   const walletApplied = walletCoversAll && payWithWallet ? cardPayable : 0;
   const finalPayable = Math.max(0, cardPayable - walletApplied);
-  const currentAddress: UserAddress = user.addresses.find(address => address.id === selectedAddressId)
-    || user.addresses[0]
-    || {
-      id: 'checkout-address',
-      title: 'آدرس تحویل',
-      province: '',
-      city: '',
-      fullAddress: 'آدرس تحویل ثبت نشده است',
-      postalCode: ''
-    };
+  // The address is optional only until the order is submitted: a FAKE id used
+  // to be sent here (`checkout-address`), which the orders API rejects as an
+  // invalid uuid — so a customer with no saved address could not order at all.
+  // Now the address is undefined until one exists, and the submit guards it.
+  const currentAddress: UserAddress | undefined =
+    user.addresses.find(address => address.id === selectedAddressId) || user.addresses[0];
   // The customer pays the PUBLISHER's own card (there is no platform settlement
   // and no wallet module). The card therefore has to come from the publisher
   // record, never from a placeholder: an invented card number here would send a
@@ -231,6 +314,15 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       return;
     }
 
+    // No address yet → the order API has nothing to ship to (and rejects a fake
+    // id). Open the inline form right here instead of failing at the API.
+    if (!currentAddress) {
+      setSubmitError('برای ثبت سفارش، اول آدرس تحویل را وارد کنید.');
+      setAddressFormOpen(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     // An installment line without a matching backend plan would be created at a
     // different price than the one on screen — refuse it instead.
     if (unresolvedInstallmentLines.length > 0) {
@@ -282,8 +374,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           shippingMethodId: selectedMethodId,
           couponCode,
           paymentMethod: walletApplied > 0 && walletApplied === cardPayable ? 'wallet' : 'card_to_card',
-          recipientName: user.displayName,
-          recipientPhone: user.phone,
+          // The address owns who receives the parcel — the buyer may ship to
+          // someone else — so the recipient comes from the address, not the
+          // signed-in account.
+          recipientName: currentAddress.recipientName || user.displayName,
+          recipientPhone: currentAddress.phone || user.phone,
           addressId: currentAddress.id,
           customerNotes: orderNotes,
           depositTime,
@@ -386,10 +481,127 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-5">
           <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-3">
-            <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <span>آدرس گیرنده سفارش</span>
+            <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                <span>آدرس گیرنده سفارش</span>
+              </span>
+              <button
+                type="button"
+                id="checkout-add-address-btn"
+                onClick={() => {
+                  setAddressFormOpen(open => !open);
+                  setAddressError(null);
+                  setAddressNotice(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{addressFormOpen ? 'بستن فرم' : 'افزودن آدرس جدید'}</span>
+              </button>
             </h3>
+
+            {user.addresses.length === 0 && !addressFormOpen && (
+              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                هنوز آدرسی ثبت نکرده‌اید. برای ثبت سفارش، همین‌جا با دکمهٔ «افزودن آدرس جدید» آدرس تحویل را وارد کنید (بعداً از پنل کاربری هم قابل ویرایش است).
+              </p>
+            )}
+
+            {addressNotice && (
+              <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-700 dark:text-emerald-300">
+                {addressNotice}
+              </p>
+            )}
+
+            {addressFormOpen && (
+              <div className="rounded-2xl border border-violet-500/30 bg-[var(--cs-surface-raised)] p-3.5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">عنوان آدرس (اختیاری)</span>
+                    <input
+                      value={addressForm.title}
+                      onChange={event => setAddressForm({ ...addressForm, title: event.target.value })}
+                      placeholder="خانه / محل کار"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">نام گیرنده *</span>
+                    <input
+                      value={addressForm.recipientName}
+                      onChange={event => setAddressForm({ ...addressForm, recipientName: event.target.value })}
+                      placeholder="نام و نام خانوادگی"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">شماره تماس گیرنده *</span>
+                    <input
+                      dir="ltr"
+                      value={addressForm.phone}
+                      onChange={event => setAddressForm({ ...addressForm, phone: event.target.value })}
+                      placeholder="09xxxxxxxxx"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">کد پستی *</span>
+                    <input
+                      dir="ltr"
+                      value={addressForm.postalCode}
+                      onChange={event => setAddressForm({ ...addressForm, postalCode: event.target.value })}
+                      placeholder="1234567890"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">استان *</span>
+                    <input
+                      value={addressForm.province}
+                      onChange={event => setAddressForm({ ...addressForm, province: event.target.value })}
+                      placeholder="تهران"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-[var(--cs-text-muted)] block">شهر *</span>
+                    <input
+                      value={addressForm.city}
+                      onChange={event => setAddressForm({ ...addressForm, city: event.target.value })}
+                      placeholder="تهران"
+                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    />
+                  </label>
+                </div>
+                <label className="space-y-1 block">
+                  <span className="text-[10px] text-[var(--cs-text-muted)] block">نشانی کامل پستی *</span>
+                  <textarea
+                    value={addressForm.fullAddress}
+                    onChange={event => setAddressForm({ ...addressForm, fullAddress: event.target.value })}
+                    rows={3}
+                    placeholder="خیابان، کوچه، پلاک، واحد"
+                    className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                  />
+                </label>
+
+                {addressError && (
+                  <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300">
+                    {addressError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  id="checkout-save-address-btn"
+                  onClick={handleSaveAddress}
+                  disabled={addressBusy}
+                  className="w-full rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-violet-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {addressBusy ? 'در حال ذخیره آدرس...' : 'ذخیره و انتخاب این آدرس'}
+                </button>
+              </div>
+            )}
+
             <div className="space-y-2">
               {user.addresses.map(address => (
                 <label
@@ -409,7 +621,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     className="mt-0.5 text-violet-600 dark:text-violet-400 focus:ring-violet-500"
                   />
                   <div className="text-xs space-y-0.5 min-w-0">
-                    <strong className="text-[var(--cs-text)] block font-bold">{address.title || address.recipientName || 'آدرس تحویل'}</strong>
+                    <strong className="text-[var(--cs-text)] block font-bold flex items-center gap-1.5">
+                      <span>{address.title || address.recipientName || 'آدرس تحویل'}</span>
+                      {address.isDefault && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">پیش‌فرض</span>
+                      )}
+                    </strong>
                     <p className="text-[var(--cs-text-secondary)] break-words">{address.fullAddress}</p>
                     <span className="text-[11px] text-[var(--cs-text-muted)] block font-mono break-words">
                       کد پستی: {address.postalCode} • گیرنده: {address.receiverName || address.recipientName || '-'} ({address.receiverPhone || address.phone || '-'})
@@ -428,7 +645,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             {/* Wallet credit only when it covers the WHOLE order: the backend has no
                 partial-wallet flow and never mixes wallet with an installment plan. */}
             {walletCoversAll && (
-              <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-200 flex items-center gap-3 cursor-pointer">
+              <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
                 <span>پرداخت کامل این سفارش از موجودی کیف پول ({formatToman(walletBalance)})</span>
               </label>
@@ -652,12 +869,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             </div>
 
             {authRequired && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-200 space-y-2">
+              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-300 space-y-2">
                 <p className="font-bold flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   برای ثبت سفارش ابتدا وارد حساب خود شوید.
                 </p>
-                <p className="text-rose-300/80 leading-relaxed">
+                <p className="text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
                   سفارش‌ها به‌صورت واقعی در سیستم ثبت می‌شوند و با ورود/ثبت‌نام (کد تایید پیامکی) می‌توانید ادامه دهید.
                 </p>
                 <a
@@ -670,7 +887,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             )}
 
             {submitError && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-200 flex items-start gap-2">
+              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span className="leading-relaxed">{submitError}</span>
               </div>

@@ -7,6 +7,13 @@ export function isUniqueViolation(err: unknown): boolean {
   return (err as { code?: string })?.code === UNIQUE_VIOLATION;
 }
 
+/** Prisma's foreign-key violation code (a related row still points at the row). */
+export const FOREIGN_KEY_VIOLATION = "P2003";
+
+export function isForeignKeyViolation(err: unknown): boolean {
+  return (err as { code?: string })?.code === FOREIGN_KEY_VIOLATION;
+}
+
 /**
  * The column(s) that collided.
  *

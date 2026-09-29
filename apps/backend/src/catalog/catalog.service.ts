@@ -2,6 +2,52 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
+ * Bank name from the card's BIN.
+ *
+ * Publishers have no `bankName` column — the admin panel only records the card
+ * number, the account holder and the sheba. Persian card numbers start with a
+ * fixed 6-digit BIN per bank, so the storefront's «نام بانک و صاحب حساب» line
+ * can still name the bank instead of rendering an empty value.
+ */
+const CARD_BIN_BANKS: Array<[string, string]> = [
+  ["603799", "بانک ملی ایران"],
+  ["610433", "بانک ملت"],
+  ["621986", "بانک سامان"],
+  ["589463", "بانک رفاه کارگران"],
+  ["627412", "بانک اقتصاد نوین"],
+  ["627353", "بانک تجارت"],
+  ["627648", "بانک توسعه صادرات"],
+  ["627760", "پست بانک ایران"],
+  ["627961", "بانک صنعت و معدن"],
+  ["628023", "بانک مسکن"],
+  ["636214", "بانک آینده"],
+  ["636795", "بانک مرکزی"],
+  ["639217", "بانک کشاورزی"],
+  ["639347", "بانک پاسارگاد"],
+  ["639607", "بانک سرمایه"],
+  ["585983", "بانک قرض‌الحسنه مهر ایران"],
+  ["502938", "بانک دی"],
+  ["505785", "بانک ایران زمین"],
+];
+
+/** Latin digits for a card number written with Persian/Arabic-Indic digits. */
+function toLatinDigits(value: string): string {
+  return value
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
+function bankNameFromCard(cardNumber: string): string {
+  const digits = toLatinDigits(cardNumber).replace(/\D/g, "");
+  if (digits.length < 6) return "";
+  // Longest prefix wins, so an 8-digit BIN entry would beat a 6-digit one.
+  const match = CARD_BIN_BANKS.filter(([bin]) => digits.startsWith(bin)).sort(
+    (a, b) => b[0].length - a[0].length
+  )[0];
+  return match ? match[1] : "";
+}
+
+/**
  * Public storefront catalog — merges each record's storefront `payload`
  * (when present) over the normalized columns. Records created from the
  * admin/publisher panels render purely from the normalized columns; the
@@ -63,13 +109,50 @@ export class CatalogService {
     return out;
   }
 
+  /**
+   * The storefront reads a publisher's bank details as one `bankCardInfo`
+   * object (vendor page + checkout card), while the panels store them as plain
+   * columns. Only the legacy storefront payload carries a `bankCardInfo` object,
+   * and because the payload was spread LAST it overrode every later admin edit —
+   * a card number the admin had just fixed (or cleared) kept showing the old
+   * value, and a publisher created in the panel showed nothing at all.
+   *
+   * The COLUMNS are therefore the only source of the card number, the sheba and
+   * the account holder: the panels own them, and a cleared value must stay
+   * cleared instead of coming back from a frozen payload copy (the
+   * `backfill_publisher_bank_columns` migration copied payload-only values into
+   * the columns once). The bank name has no column, so it is derived from the
+   * card's BIN first — it then always matches the card being displayed — and only
+   * falls back to the payload when the BIN is unknown.
+   */
+  private withBankCardInfo(record: Record<string, unknown>): Record<string, unknown> {
+    const fromPayload = (record.bankCardInfo ?? {}) as Record<string, unknown>;
+    const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+    const cardNumber = text(record.bankCardNumber);
+    const shebaNumber = text(record.bankSheba);
+    const accountHolderName = text(record.bankAccountHolder);
+    // No card number → no bank name either: naming a bank for a payment target
+    // that does not exist only makes the checkout harder to understand.
+    const bankName = bankNameFromCard(cardNumber) || (cardNumber ? text(fromPayload.bankName) : "");
+
+    return {
+      ...record,
+      bankCardInfo: { bankName, cardNumber, shebaNumber, accountHolderName },
+    };
+  }
+
   async listProducts() {
     const rows = await this.prisma.product.findMany({
-      // Every active product is part of the public catalog. Records created
-      // from the admin/publisher panels have no storefront payload — they
-      // render from the normalized columns (the storefront's shape
-      // normalizer fills in the rest).
-      where: { status: "active" },
+      // Every active product of an ACTIVE publisher is part of the public
+      // catalog. Records created from the admin/publisher panels have no
+      // storefront payload — they render from the normalized columns (the
+      // storefront's shape normalizer fills in the rest).
+      //
+      // A deactivated («بسته/غیرفعال» or «معلق») publisher stops selling: its
+      // products would otherwise stay purchasable with no vendor to resolve
+      // (the storefront cannot show which card to pay).
+      where: { status: "active", publisher: { status: "active" } },
       // Newest first — the storefront's homepage picks the top N games, so
       // latest additions must lead the list.
       orderBy: { createdAt: "desc" },
@@ -87,19 +170,20 @@ export class CatalogService {
   async getProduct(slugOrId: string) {
     // Separate lookups — the id column is UUID, so an OR with the slug would
     // make Prisma try (and fail) to cast the slug to a UUID.
+    const include = {
+      inventory: { select: { currentStock: true, reservedStock: true } },
+      publisher: { select: { status: true } },
+    };
     const row =
-      (await this.prisma.product.findUnique({
-        where: { slug: slugOrId },
-        include: { inventory: { select: { currentStock: true, reservedStock: true } } },
-      })) ??
-      (await this.prisma.product.findUnique({
-        where: { id: slugOrId },
-        include: { inventory: { select: { currentStock: true, reservedStock: true } } },
-      }));
+      (await this.prisma.product.findUnique({ where: { slug: slugOrId }, include })) ??
+      (await this.prisma.product.findUnique({ where: { id: slugOrId }, include }));
     if (!row || row.status !== "active") {
       throw new NotFoundException("بازی مورد نظر یافت نشد.");
     }
-    const { payload, inventory, ...rest } = this.safe(row);
+    if (row.publisher?.status !== "active") {
+      throw new NotFoundException("این محصول در حال حاضر در دسترس نیست.");
+    }
+    const { payload, inventory, publisher: _publisher, ...rest } = this.safe(row);
     return this.withAvailability(
       { ...rest, ...this.publicPayload(payload) },
       (inventory as { currentStock: number; reservedStock: number } | null) ?? null
@@ -109,13 +193,13 @@ export class CatalogService {
   async listPublishers() {
     const rows = await this.prisma.publisher.findMany({
       // Same as products: panel-created publishers (no payload) belong in
-      // the public list too.
+      // the public list too — but only while they are active.
       where: { status: "active" },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
       const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...this.publicPayload(payload) };
+      return this.withBankCardInfo({ ...rest, ...this.publicPayload(payload) });
     });
   }
 
@@ -127,15 +211,16 @@ export class CatalogService {
       throw new NotFoundException("ناشر یافت نشد.");
     }
     const { payload, ...rest } = this.safe(row);
-    return { ...rest, ...this.publicPayload(payload) };
+    return this.withBankCardInfo({ ...rest, ...this.publicPayload(payload) });
   }
 
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
       // A cancelled campaign is a removed campaign: the panels' "delete"
       // is a soft cancel, so the public catalog must not list it. Ended /
-      // failed / funded campaigns stay visible as history.
-      where: { status: { not: "cancelled" } },
+      // failed / funded campaigns stay visible as history. A deactivated
+      // publisher's campaigns are gone with it (same rule as its products).
+      where: { status: { not: "cancelled" }, publisher: { status: "active" } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
@@ -186,14 +271,20 @@ export class CatalogService {
 
   async getCampaign(slugOrId: string) {
     const row =
-      (await this.prisma.campaign.findUnique({ where: { slug: slugOrId } })) ??
-      (await this.prisma.campaign.findUnique({ where: { id: slugOrId } }));
+      (await this.prisma.campaign.findUnique({
+        where: { slug: slugOrId },
+        include: { publisher: { select: { status: true } } },
+      })) ??
+      (await this.prisma.campaign.findUnique({
+        where: { id: slugOrId },
+        include: { publisher: { select: { status: true } } },
+      }));
     // Same rule as the list: a cancelled campaign is no longer public. The
     // authenticated /v1/campaigns/:id endpoint still reads it for the panels.
-    if (!row || row.status === "cancelled") {
+    if (!row || row.status === "cancelled" || row.publisher?.status !== "active") {
       throw new NotFoundException("کمپین یافت نشد.");
     }
-    const { payload, ...rest } = this.safe(row);
+    const { payload, publisher: _publisher, ...rest } = this.safe(row);
     return { ...rest, ...this.publicPayload(payload) };
   }
 }

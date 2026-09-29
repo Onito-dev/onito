@@ -1096,7 +1096,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                     </p>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--cn-200)]/60 dark:border-white/5 text-xs text-[var(--cs-text-muted)]">
-                      <span>شماره کارت رسمی: <strong className="text-violet-600 dark:text-violet-400 font-mono">{ven.bankCardInfo.cardNumber}</strong></span>
+                      <span>شماره کارت رسمی: <strong className="text-violet-600 dark:text-violet-400 font-mono">{ven.bankCardInfo?.cardNumber || 'ثبت نشده'}</strong></span>
                       <span className="text-violet-600 dark:text-violet-400 font-bold group-hover:-translate-x-1 transition-transform">
                         مشاهده بازی‌ها ←
                       </span>

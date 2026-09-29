@@ -30,6 +30,7 @@ const SUITES = [
   "test-installments.mjs",
   "test-installment-merge.mjs",
   "test-publisher-receipts.mjs",
+  "test-publishers.mjs",
   "test-uploads.mjs",
   "test-reviews.mjs",
   "test-cashback.mjs",

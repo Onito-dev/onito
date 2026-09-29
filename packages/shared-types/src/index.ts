@@ -397,6 +397,45 @@ const stripNulls = <T extends Record<string, unknown>>(v: T): T => {
   return out;
 };
 
+/**
+ * Publisher columns that are NULLABLE in the database.
+ *
+ * On UPDATE an explicit `null` means "clear this value": the admin form is a
+ * full-form save, so every input the user emptied arrives as null. Stripping
+ * those nulls made it impossible to delete a wrong bank card number / city /
+ * contact — the old value silently stayed in the database and reappeared in the
+ * form, which is exactly the «شماره کارت ناشر گاهی درست ذخیره نمی‌شود» report.
+ *
+ * Every other field (slug, nameFa, status, sharePercent…) is NOT NULL, so a null
+ * there is still treated as "not sent" and can never blank a required column.
+ */
+const NULLABLE_PUBLISHER_FIELDS = new Set<string>([
+  "nameEn",
+  "logoUrl",
+  "bannerUrl",
+  "descriptionFa",
+  "website",
+  "city",
+  "foundedYear",
+  "bankCardNumber",
+  "bankSheba",
+  "bankAccountHolder",
+  "contactPerson",
+  "contactEmail",
+  "contactPhone",
+]);
+
+/** Like `stripNulls`, but an explicit null SURVIVES for nullable columns. */
+const keepMeaningfulNulls = <T extends Record<string, unknown>>(v: T): T => {
+  const out: Record<string, unknown> = {};
+  for (const [k, value] of Object.entries(v)) {
+    if (value === undefined) continue;
+    if (value === null && !NULLABLE_PUBLISHER_FIELDS.has(k)) continue;
+    out[k] = value;
+  }
+  return out as T;
+};
+
 const nullablePartialPublisher = publisherSchema
   .partial()
   .extend(
@@ -444,12 +483,30 @@ export type UpdatePublisherBody = Partial<
   Omit<z.infer<typeof publisherSchema>, "id" | "createdAt" | "updatedAt">
 > & { panelPassword?: string; panelPhone?: string };
 
+/**
+ * Result of DELETE /v1/publishers/:id.
+ *
+ * A publisher that owns products, campaigns or financial settlements cannot be
+ * removed without destroying sales history, so the endpoint DEACTIVATES it
+ * (`status: "closed"`) instead of returning a 500 — `deactivated` tells the
+ * panel which of the two happened so it can say so.
+ */
+export interface PublisherRemoveResult {
+  id: string;
+  /** true: the publisher had no references and was really deleted. */
+  deleted: boolean;
+  /** true: it owns history and was only moved to «بسته / غیرفعال». */
+  deactivated: boolean;
+  /** Set when deactivated. */
+  status?: PublisherStatus;
+}
+
 export const updatePublisherBodySchema = nullablePartialPublisher
   .extend({
     panelPassword: z.string().optional(),
     panelPhone: z.string().optional(),
   })
-  .transform((v) => stripNulls(v) as UpdatePublisherBody);
+  .transform((v) => keepMeaningfulNulls(v) as UpdatePublisherBody);
 
 // ─── Product ────────────────────────────────────────────────────────────
 

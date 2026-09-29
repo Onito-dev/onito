@@ -28,6 +28,7 @@ import type {
   ProductSalesReport,
   Publisher,
   PublisherCredentials,
+  PublisherRemoveResult,
   ProductReview,
   ReviewComment,
   ReviewSummary,
@@ -375,8 +376,9 @@ export function createClient(options: ClientOptions) {
         request<Publisher>("/v1/publishers", { method: "POST", body: JSON.stringify(body) }),
       update: (id: string, body: Partial<Publisher> & { panelPassword?: string; panelPhone?: string }) =>
         request<Publisher>(`/v1/publishers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      /** Removes the publisher, or deactivates it when it owns any history. */
       remove: (id: string) =>
-        request<{ id: string }>(`/v1/publishers/${id}`, { method: "DELETE" }),
+        request<PublisherRemoveResult>(`/v1/publishers/${id}`, { method: "DELETE" }),
       getCredentials: (id: string) =>
         request<PublisherCredentials>(`/v1/publishers/${id}/credentials`),
       updateCredentials: (id: string, body: UpdatePublisherCredentialsBody) =>

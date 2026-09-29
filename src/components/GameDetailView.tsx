@@ -647,7 +647,11 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             ))}
 
           {activeTab === 'reviews' && (
-            <ProductReviews productId={game.id} onReviewsCount={setReviewsCount} />
+            <ProductReviews
+              productId={game.id}
+              productSlug={game.slug}
+              onReviewsCount={setReviewsCount}
+            />
           )}
 
           {activeTab === 'specs' && (

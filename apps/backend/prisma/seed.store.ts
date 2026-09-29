@@ -45,7 +45,11 @@ async function main() {
         isVerified: vendor.verified,
         status: "active",
         sharePercent: 25,
+        // The storefront reads the store's card info from these columns, so the
+        // seed has to fill every one of them (the sheba used to be left behind
+        // in the payload only).
         bankCardNumber: vendor.bankCardInfo?.cardNumber?.replace(/\D/g, "") || null,
+        bankSheba: vendor.bankCardInfo?.shebaNumber || null,
         bankAccountHolder: vendor.bankCardInfo?.accountHolderName || null,
         payload: {},
       },

@@ -36,9 +36,12 @@ import { formatNumberFa } from '../lib/utils';
  */
 export function ProductReviews({
   productId,
+  productSlug,
   onReviewsCount,
 }: {
   productId: string;
+  /** Fallback identifier: the reviews proxy resolves a slug to the product id. */
+  productSlug?: string;
   /**
    * Reports the live approved-review count so the TAB LABEL can show it. The
    * tab sits outside this component and its original number comes from the
@@ -47,7 +50,7 @@ export function ProductReviews({
    */
   onReviewsCount?: (count: number) => void;
 }) {
-  const reviews = useProductReviews(productId);
+  const reviews = useProductReviews(productId, productSlug);
   const {
     summary,
     reviews: list,

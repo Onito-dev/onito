@@ -1,7 +1,22 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import type { User } from '../types';
+import type { User, UserAddress } from '../types';
+
+/**
+ * The fields a customer address is created/updated with — exactly the shape the
+ * backend's `createCustomerAddressBodySchema` accepts (see shared-types).
+ */
+export interface AddressInput {
+  title?: string;
+  recipientName: string;
+  phone: string;
+  province: string;
+  city: string;
+  postalCode: string;
+  fullAddress: string;
+  isDefault?: boolean;
+}
 
 interface AuthTokens {
   accessToken: string;
@@ -31,6 +46,13 @@ interface AuthContextType {
   loginWithOtp: (phone: string, otp: string) => Promise<void>;
   registerWithOtp: (phone: string, otp: string, displayName?: string) => Promise<void>;
   updateProfile: (patch: ProfilePatch) => Promise<void>;
+  /**
+   * Delivery addresses of the signed-in customer. They are read AND written
+   * through the backend (`/api/me/addresses`) so the checkout can add one
+   * without sending the customer off to the profile page first.
+   */
+  addAddress: (input: AddressInput) => Promise<UserAddress>;
+  refreshAddresses: () => Promise<UserAddress[]>;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -356,6 +378,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [tokens]
   );
 
+  /** Re-read the customer's addresses from the backend into the shared user. */
+  const refreshAddresses = useCallback(async (): Promise<UserAddress[]> => {
+    if (!tokens?.accessToken) return [];
+    const addresses = await loadCustomerAddresses(tokens.accessToken);
+    setUser((prev) => (prev ? { ...prev, addresses } : prev));
+    return addresses;
+  }, [tokens]);
+
+  /**
+   * Create a delivery address for the signed-in customer.
+   *
+   * Used by the CHECKOUT: a customer with no saved address used to be unable to
+   * order at all (the checkout shipped a placeholder address id to the orders
+   * API, which rejects it), and the only place to add one was the profile page.
+   */
+  const addAddress = useCallback(
+    async (input: AddressInput): Promise<UserAddress> => {
+      if (!tokens?.accessToken) {
+        throw new Error('برای ثبت آدرس ابتدا وارد حساب خود شوید.');
+      }
+      const res = await fetch('/api/me/addresses', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify(input),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success || !body?.data) {
+        throw new Error(body?.message || 'ثبت آدرس ناموفق بود؛ لطفاً دوباره تلاش کنید.');
+      }
+      const created = body.data as UserAddress;
+      // The backend may have cleared the previous default, so re-read the list
+      // instead of guessing the local state.
+      const fresh = await loadCustomerAddresses(tokens.accessToken);
+      const addresses = fresh.length ? fresh : [created];
+      setUser((prev) => (prev ? { ...prev, addresses } : prev));
+      return addresses.find((a) => a.id === created.id) ?? created;
+    },
+    [tokens]
+  );
+
   const logout = useCallback(() => {
     // Fire-and-forget: revoke the refresh token server-side (no proxy route
     // needed — the backend still rotates it on the next refresh attempt).
@@ -383,6 +448,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithOtp,
         registerWithOtp,
         updateProfile,
+        addAddress,
+        refreshAddresses,
         logout,
         isAuthenticated: !!user && !!tokens,
       }}

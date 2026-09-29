@@ -156,13 +156,21 @@ export function normalizeVendor(raw: RawRecord): RawRecord {
     campaignsCount: asNumber(raw.campaignsCount),
     city: asString(raw.city, "-"),
     foundedYear: asNumber(raw.foundedYear),
+    // `bankCardInfo` is the storefront shape the public catalog sends. The flat
+    // `bankCard*` columns are the normalized fallback, so a row that arrives
+    // without the nested object (older/cached backend response) still shows the
+    // publisher's real card instead of an empty box.
     bankCardInfo: {
       bankName: asString((raw.bankCardInfo as RawRecord | undefined)?.bankName),
-      cardNumber: asString((raw.bankCardInfo as RawRecord | undefined)?.cardNumber),
-      shebaNumber: asString((raw.bankCardInfo as RawRecord | undefined)?.shebaNumber),
-      accountHolderName: asString(
-        (raw.bankCardInfo as RawRecord | undefined)?.accountHolderName,
-      ),
+      cardNumber:
+        asString((raw.bankCardInfo as RawRecord | undefined)?.cardNumber) ||
+        asString(raw.bankCardNumber),
+      shebaNumber:
+        asString((raw.bankCardInfo as RawRecord | undefined)?.shebaNumber) ||
+        asString(raw.bankSheba),
+      accountHolderName:
+        asString((raw.bankCardInfo as RawRecord | undefined)?.accountHolderName) ||
+        asString(raw.bankAccountHolder),
     },
   };
 }

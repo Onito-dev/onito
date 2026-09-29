@@ -485,7 +485,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
-                </h3>                  <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ ترکیب کیف پول با پرداخت اقساطی ممکن نیست.</p>
+                </h3>                  <p className="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ ترکیب کیف پول با پرداخت اقساطی ممکن نیست.</p>
                 <ul className="text-xs text-[var(--cs-text-secondary)] space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />

@@ -6,7 +6,7 @@ import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { hashPassword } from "../auth/crypto.util";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
-import { withUniqueConflict } from "../common/utils/prisma-errors";
+import { isForeignKeyViolation, withUniqueConflict } from "../common/utils/prisma-errors";
 
 const PUBLISHER_UPDATE_FIELDS = [
   "slug", "nameFa", "nameEn", "logoUrl", "bannerUrl", "descriptionFa", "website",
@@ -330,40 +330,68 @@ export class PublishersService {
     return this.get(id);
   }
 
+  /**
+   * "Delete" a publisher — which is only possible when NOTHING references it.
+   *
+   * products / campaigns / settlements all hold a RESTRICT foreign key to the
+   * publisher, so a hard delete of a publisher that has any of them raised a raw
+   * Prisma P2003 → the admin panel showed «Internal server error» and the
+   * publisher was neither deleted nor deactivated. That is the reported «ناشر را
+   * نمیشود حذف یا غیرفعال کرد».
+   *
+   * Rule: a publisher that owns any history (products, campaigns, financial
+   * settlements) is DEACTIVATED (`status: "closed"`) so the storefront stops
+   * selling it while the sales/financial history stays intact. A publisher with
+   * no references at all is really deleted. The FK check is also the fallback
+   * when some relation we do not count yet still blocks the delete.
+   */
   async remove(id: string, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.publisher.findUnique({
       where: { id },
-      include: { _count: { select: { products: true, campaigns: true } } },
+      include: {
+        _count: { select: { products: true, campaigns: true, settlements: true } },
+      },
     });
     if (!existing) throw new NotFoundException("ناشر یافت نشد.");
 
-    if (existing._count.products > 0 || existing._count.campaigns > 0) {
-      const publisher = await this.prisma.publisher.update({
-        where: { id },
-        data: { status: "closed" },
-      });
-      await this.audit.write({
-        actor,
-        ip,
-        action: "DEACTIVATE_PUBLISHER",
-        entityKind: "Publisher",
-        entityId: id,
-        previousValue: { status: existing.status },
-        newValue: { status: "closed" },
-      });
-      return { id, status: "closed" };
+    const referenced =
+      existing._count.products > 0 ||
+      existing._count.campaigns > 0 ||
+      existing._count.settlements > 0;
+
+    if (!referenced) {
+      try {
+        await this.prisma.publisherMember.deleteMany({ where: { publisherId: id } });
+        await this.prisma.publisher.delete({ where: { id } });
+        await this.audit.write({
+          actor,
+          ip,
+          action: "DELETE_PUBLISHER",
+          entityKind: "Publisher",
+          entityId: id,
+          previousValue: { nameFa: existing.nameFa },
+        });
+        return { id, deleted: true as const, deactivated: false as const };
+      } catch (err) {
+        // Something we do not count still points at this publisher — deactivate
+        // instead of failing the admin's action.
+        if (!isForeignKeyViolation(err)) throw err;
+      }
     }
 
-    await this.prisma.publisherMember.deleteMany({ where: { publisherId: id } });
-    await this.prisma.publisher.delete({ where: { id } });
+    const publisher = await this.prisma.publisher.update({
+      where: { id },
+      data: { status: "closed" },
+    });
     await this.audit.write({
       actor,
       ip,
-      action: "DELETE_PUBLISHER",
+      action: "DEACTIVATE_PUBLISHER",
       entityKind: "Publisher",
       entityId: id,
-      previousValue: { nameFa: existing.nameFa },
+      previousValue: { status: existing.status },
+      newValue: { status: publisher.status },
     });
-    return { id, deleted: true };
+    return { id, status: publisher.status, deleted: false as const, deactivated: true as const };
   }
 }

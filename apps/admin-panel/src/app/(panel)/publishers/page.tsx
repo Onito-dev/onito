@@ -44,6 +44,8 @@ export default function PublishersPage() {
   const [deleteTarget, setDeleteTarget] = useState<PublisherRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // What actually happened (deleted vs. moved to «بسته / غیرفعال»).
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchPage = useCallback(
     (targetPage: number) => {
@@ -98,7 +100,15 @@ export default function PublishersPage() {
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      await api.publishers.remove(deleteTarget.id);
+      const result = await api.publishers.remove(deleteTarget.id);
+      // A publisher with products / campaigns / settlements is only deactivated
+      // (its sales history must survive) — say which one happened instead of
+      // closing the modal silently, which looked like the button did nothing.
+      setNotice(
+        result.deactivated
+          ? `ناشر «${deleteTarget.nameFa}» دارای محصول، کمپین یا تسویه مالی است؛ بنابراین حذف نشد و به وضعیت «بسته / غیرفعال» منتقل شد و از فروشگاه خارج شد.`
+          : `ناشر «${deleteTarget.nameFa}» حذف شد.`
+      );
       setDeleteTarget(null);
       fetchPage(page);
     } catch (err) {
@@ -124,6 +134,20 @@ export default function PublishersPage() {
           <span>ناشر جدید</span>
         </button>
       </header>
+
+      {notice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <span className="leading-relaxed">{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="shrink-0 rounded-lg px-2 py-0.5 text-amber-700 hover:bg-amber-100 cursor-pointer"
+            aria-label="بستن"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form onSubmit={submitSearch} className="relative min-w-64 flex-1">
@@ -206,6 +230,7 @@ export default function PublishersPage() {
                           onClick={() => {
                             setDeleteTarget(row);
                             setDeleteError(null);
+                            setNotice(null);
                           }}
                           className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 cursor-pointer"
                           title="حذف یا غیرفعال‌سازی"
@@ -247,7 +272,7 @@ export default function PublishersPage() {
             <div className="text-xs space-y-1">
               <p className="font-bold">آیا از حذف یا بستن ناشر «{deleteTarget?.nameFa}» اطمینان دارید؟</p>
               <p className="text-amber-700">
-                اگر این ناشر دارای محصول یا کمپین فعال باشد، جهت حفظ تاریخچه فروشگاه به وضعیت «بسته / غیرفعال» تغییر می‌یابد.
+                اگر این ناشر دارای محصول، کمپین یا تسویه مالی باشد، جهت حفظ تاریخچه فروشگاه حذف نمی‌شود و به وضعیت «بسته / غیرفعال» می‌رود؛ محصولاتش نیز از فروشگاه خارج می‌شوند. فقط ناشری که هیچ سابقه‌ای ندارد به‌طور کامل حذف می‌شود.
               </p>
             </div>
           </div>

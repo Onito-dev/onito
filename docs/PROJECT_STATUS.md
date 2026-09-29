@@ -972,6 +972,211 @@ Three reported defects on `CampaignDetailView`, all fixed and browser-verified:
 
 ---
 
+## 4k. Publisher delete/deactivate + the publisher card number (2026-09-30, fifth pass)
+
+Two reports: «ناشر ها را نمی‌شود حذف یا غیر فعال کرد» and «بخش نشان دادن شماره
+کارت ناشر نیز گاهی مشکل می‌خورد». Both reproduced against the local stack
+(`DELETE /v1/publishers/:id` → HTTP 500; the storefront vendor page rendered an
+empty bank box), then fixed and browser-verified.
+
+### 1. Delete hard-failed with P2003 whenever a settlement existed
+
+`PublishersService.remove` counted only `products` and `campaigns` before
+choosing between a hard delete and a soft `status: "closed"`. `Settlement` (and
+`Campaign`, `Product`) hold a **RESTRICT** FK to the publisher, so a publisher
+with settlements but no products (very common once old products are archived)
+went down the delete path, Prisma threw `P2003`, and the controller turned it
+into a raw **500 «Internal server error»** — the admin's click did nothing at all.
+
+Fix: `settlements` is now part of the reference count, and the delete itself is
+wrapped in a foreign-key catch that falls back to deactivation, so a relation we
+do not count yet can never surface as a 500 again. The response distinguishes the
+outcomes (`{ deleted: true }` vs `{ deactivated: true, status: "closed" }`) and
+both panels now say which one happened instead of closing the modal silently.
+
+### 2. Deactivating a publisher left its products on sale
+
+`catalog.service` filtered `status: "active"` on products only. A publisher set
+to «بسته/غیرفعال» vanished from the vendor list, but its products stayed in the
+shop — and because the storefront resolves a game's vendor from the public
+publisher list, those products rendered **with no publisher at all** (and the
+checkout could not name a destination card). The public catalog now requires
+`publisher: { status: "active" }` for products and campaigns, so deactivation
+means what an admin expects: this publisher stops selling.
+
+### 3. The card number never reached the storefront (and edits were overridden)
+
+The storefront reads `publisher.bankCardInfo` (vendor page + checkout). The public
+catalog exposed only the flat columns, and spread the legacy payload **last** —
+so:
+* a publisher created in the panel (no payload) showed **no card** in the shop
+  while the panel displayed one;
+* for store-seeded rows, the frozen `payload.bankCardInfo` copy overrode **every
+  later admin edit**, so a card the admin had just corrected kept showing the old
+  number.
+
+Fix: `bankCardInfo` is now built in `CatalogService.withBankCardInfo` from the
+normalized columns, which always win; the payload is never consulted for the card
+number, the sheba or the holder. Migration
+`20260930120000_backfill_publisher_bank_columns` copies payload-only values into
+the columns once (only where the column is NULL), so nothing that existed solely
+in a seed payload is lost. The bank *name* has no column: it is derived from the
+card's BIN (18 Iranian BIN prefixes, matched longest-first) and falls back to the
+payload's name only when the BIN is unknown — the displayed bank therefore always
+matches the card being displayed. `seed.store.ts` now also writes `bankSheba`,
+which it had silently left in the payload.
+
+### 4. Emptying a bank field could not clear it
+
+`updatePublisherBodySchema` ran every body through `stripNulls`, and the admin
+form sends `null` for each input the user emptied — so clearing a wrong card
+number (or city, or contact) silently kept the old value. The transform now keeps
+an explicit `null` for the publisher columns that are actually NULLable
+(`NULLABLE_PUBLISHER_FIELDS`); required fields (`slug`, `nameFa`, `status`, …)
+still swallow the null, so no client can blank a NOT NULL column.
+
+### Verification
+
+* `scripts/test-publishers.mjs` (25 checks, registered in `run-smoke-tests.mjs`):
+  create → public `bankCardInfo` → stale-payload precedence → card edit/clear →
+  product in catalog → DELETE with a settlement = **deactivate, not 500** →
+  vendor/product 404 + out of the catalog → DELETE with no references = real
+  delete. `npm run test:smoke` → **18/18 suites** green.
+* Browser: admin publisher list → «حذف» on a publisher with a product and a
+  settlement now shows «... به وضعیت «بسته / غیرفعال» منتقل شد» and the row badge
+  turns «بسته»; the detail page lists the card number and says «ثبت نشده — پرداخت
+  کارت‌به‌کارت مشتریان غیرفعال است» when it is empty; the storefront vendor page
+  renders «بانک ملی ایران - نگار صادقی» / `6037991000000002`.
+* Environment note: the local database was one migration behind (`add_user_full_name`),
+  which made every login 500 once the Prisma client was regenerated. `prisma migrate
+  deploy` against the local DB fixed it (`full_name` is now a real column).
+
+---
+
+## 4l. Delivery address from the checkout page (2026-09-30, sixth pass)
+
+Reported: «خریدار باید بتواند در صفحه checkout هم آدرس اضافه کند، الان فقط می‌تواند
+در پنل کاربری اضافه کند». The checkout listed whatever addresses existed and had no
+way to create one — worse, with none it sent a PLACEHOLDER id
+(`addressId: 'checkout-address'`), which the orders API rejects (`addressId` is a
+uuid), so a new customer could not place an order at all.
+
+* `AuthContext` gained `addAddress` + `refreshAddresses` (both against
+  `/api/me/addresses`, i.e. `POST /v1/customers/me/addresses`). The address belongs
+  to the signed-in customer and is re-read after every write, so the profile page and
+  the checkout can never disagree about the list.
+* `CheckoutView` now has an inline «افزودن آدرس جدید» form (title, recipient, phone,
+  postal code, province, city, full address) that saves, selects the new address and
+  shows it in the same radio list. Required fields are validated with Persian
+  messages before the request.
+* With no address the card shows an actionable hint, and submitting opens the form
+  instead of failing at the API: the fake fallback address is gone
+  (`currentAddress` is now `UserAddress | undefined`).
+* The ORDER carries the ADDRESS's recipient name/phone, not the account's — the
+  buyer may ship to somebody else.
+* Default-address handling: the first address becomes `isDefault`, the list shows a
+  «پیش‌فرض» badge and the default is pre-selected.
+
+### A race worth remembering
+
+The freshly created address was saved but NOT selected: creating it updates the
+shared auth user *and* the checkout's local state in separate ticks, so the
+"keep the selection valid" effect could run with the new `selectedAddressId` while the
+address list did not contain it yet — and "repair" the selection back to the old
+default. The checkout now remembers the intended id in a ref and applies it as soon as
+the refreshed list contains it (`pendingAddressIdRef`). Browser-verified.
+
+### Verification
+
+* `test-storefront-wiring.mjs` (24 checks, +4 new): create an address through the
+  storefront proxy, see it listed, place an order with that `addressId` (asserted on
+  the order row) and delete the address again.
+* Browser: with zero addresses the checkout shows the hint; the inline form saves an
+  address (09120000009 / تهران) which appears selected with the «پیش‌فرض» badge; the
+  destination card block shows the publisher's real card. Test addresses were removed
+  from the demo database afterwards.
+* `npm run typecheck:all` clean, `npm run test:smoke` → 18/18 suites.
+
+### Still open (reported, diagnosed, NOT fixed yet)
+
+Coupons on campaign (pre-order) lines answer «یک یا چند محصول نامعتبر یا غیرفعال
+است.» — reproduced: the cart line for a campaign sends `productId = <campaign id>`
+because the public campaign payload never embeds its linked product (`game` is absent
+on panel-created campaigns, and `App.tsx` falls back to `campaign.id`); the real
+`campaign.productId` validates fine. Related gaps: the campaign page's image does not
+fall back to the product's cover (`heroBannerUrl`/`prototypeUrls` are not mapped to
+the storefront's `heroBanner`/`prototypeImages`), the linked product/vendor are not
+embedded, real `campaign_tiers` are not exposed, and the «quick pledge» button crashes
+on a campaign with no tiers (`c.tiers[0]`). This is the next piece of work.
+
+---
+
+## 4m. Reviews reachable by slug (2026-09-30, seventh pass)
+
+Reported: «مشتریها نمیتوانند نظر ارسال کنند دیگه دکمه کار نمیکنه ارور میده شناسه محصول برای
+دریافت نظرات لازم است». That message is emitted by the storefront's OWN reviews proxy
+(`app/api/reviews/route.ts`) — the backend keys reviews by product **id**
+(`/v1/reviews?productId=…`) and the product page only ever sent what it had. Every route
+or session where the id was missing while the slug was known (a page fed from a `payload`,
+products attached to a campaign, a deep link that only carries the slug) hit that error and
+the write button could not be used at all.
+
+* The proxy now accepts either identifier. `GET /api/reviews` takes `?productId=` **or**
+  `?slug=` (the slug resolved through the public catalog,
+  `GET /api/v1/catalog/products/:slug`) and always answers with the canonical `productId`
+  in `data`; `POST /api/reviews` resolves a body `slug` into `productId` before forwarding.
+  When neither can be resolved it answers 400 «محصول برای دریافت نظرها پیدا نشد. لطفاً
+  صفحه را دوباره باز کنید.» — actionable text instead of a technical error.
+* `useProductReviews(productId, productSlug?)` remembers the id the SERVER resolved
+  (`serverProductId`) and writes with it, so a page that only knows the slug still posts a
+  real id; with no identifier at all it stops the spinner with an explanation instead of
+  hanging on a product page that never finishes loading.
+* `ProductReviews` gained an optional `productSlug` prop and `GameDetailView` passes
+  `game.slug`.
+
+### Verification
+
+* `test-storefront-wiring.mjs` (+3 → 27 checks): reviews load from a slug, the slug is
+  resolved to the product id, and a request with no identifier answers the clear message.
+  `npm run test:smoke` → 18/18 suites; `npm run typecheck:all` clean.
+* curl: `?slug=dixit` → 200 with the resolved uuid; no params → 400 with the clear message;
+  `?productId=…` unchanged; `POST /api/reviews` with `{ slug: 'rummikub', … }` → 201.
+* Browser, end to end (customer `09121111111` on `/shop/dixit`): «نظرات» tab → «نوشتن نظر»
+  → stars + body → «ثبت نظر» → «نظر شما ثبت شد» and the review appears in the list with
+  the «نظر شما» badge. The test review was deleted afterwards, and the product's stored
+  aggregate (`rating`/`reviews_count`) was re-synced to its live approved reviews.
+
+---
+
+## 4n. Wallet payment cards readable in light mode (2026-09-30, eighth pass)
+
+Reported: «رنگ کارت پرداخت با کیف پول در تم لایت مشکل دارد». The theme's light-mode contrast
+guard in `app/globals.css` covers `.text-violet/-purple-300/400/500/600` and
+`.text-gray/-slate-300/400`, but NOT the emerald / amber / rose shades — so any surface
+written with a pale shade meant for a dark background (`text-emerald-200`, `text-amber-200`,
+`text-amber-300/90`, `text-rose-200`) rendered nearly invisible once the surface tokens
+became light.
+
+* `CheckoutView` — the wallet credit card «پرداخت کامل این سفارش از موجودی کیف پول»
+  (`text-emerald-200` → `text-emerald-700 dark:text-emerald-300`) and the three rose
+  notices in the same payment card (auth required, submit error and their sub-text) now use
+  light-first shades with a dark variant.
+* `UserProfileDashboard` — the «مزایای پرداخت با کیف پول» card was `text-amber-300/90` on
+  `bg-amber-500/10`; now `text-amber-700 dark:text-amber-300/90`.
+* `VendorAdminDashboard` — same defect on the read-only receipts notice (`text-amber-200`).
+
+### Verification
+
+* Repo-wide sweep for pale shades without a paired `dark:` variant: the only remaining ones
+  sit on a deliberately dark background (`bg-rose-950/90` toast in `App.tsx`, the lightbox
+  overlay) and are unchanged.
+* `npm run typecheck` clean, `npm run build` + `next start -p 3000`, then in the browser in
+  light mode: the checkout wallet card computed `color: rgb(4, 120, 87)` (emerald-700) on the
+  pale emerald tint, and the profile wallet card resolved to amber-700 (both readable); in
+  dark mode the profile card still resolves to the pale amber it had before.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:

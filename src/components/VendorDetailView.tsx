@@ -40,14 +40,24 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
   const [copiedCard, setCopiedCard] = useState(false);
   const [copiedSheba, setCopiedSheba] = useState(false);
 
+  // The bank info can be absent (a publisher nobody has filled in yet), so never
+  // touch it without a guard: an undefined cardNumber used to crash the copy
+  // button and render an empty box.
+  const bankInfo = vendor.bankCardInfo;
+  const cardNumber = bankInfo?.cardNumber || '';
+  const shebaNumber = bankInfo?.shebaNumber || '';
+  const hasBankInfo = Boolean(cardNumber || shebaNumber || bankInfo?.accountHolderName);
+
   const handleCopyCard = () => {
-    navigator.clipboard?.writeText(vendor.bankCardInfo.cardNumber.replace(/-/g, ''));
+    if (!cardNumber) return;
+    navigator.clipboard?.writeText(cardNumber.replace(/\D/g, ''));
     setCopiedCard(true);
     setTimeout(() => setCopiedCard(false), 2000);
   };
 
   const handleCopySheba = () => {
-    navigator.clipboard?.writeText(vendor.bankCardInfo.shebaNumber);
+    if (!shebaNumber) return;
+    navigator.clipboard?.writeText(shebaNumber);
     setCopiedSheba(true);
     setTimeout(() => setCopiedSheba(false), 2000);
   };
@@ -149,20 +159,29 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
               <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">نام بانک و صاحب حساب:</span>
-                  <strong className="text-[var(--cs-text)] font-bold">{vendor.bankCardInfo.bankName} - {vendor.bankCardInfo.accountHolderName}</strong>
+                  <strong className="text-[var(--cs-text)] font-bold">
+                    {[bankInfo?.bankName, bankInfo?.accountHolderName].filter(Boolean).join(' - ') || 'ثبت نشده'}
+                  </strong>
                 </div>
               </div>
 
               <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره کارت بانکی:</span>
-                  <strong className="text-purple-700 dark:text-purple-400 font-mono text-sm font-bold dir-ltr block text-right">
-                    {vendor.bankCardInfo.cardNumber}
-                  </strong>
+                  {cardNumber ? (
+                    <strong className="text-purple-700 dark:text-purple-400 font-mono text-sm font-bold dir-ltr block text-right">
+                      {cardNumber}
+                    </strong>
+                  ) : (
+                    <strong className="text-amber-600 dark:text-amber-400 text-[11px] font-bold block">
+                      ثبت نشده — با پشتیبانی تماس بگیرید
+                    </strong>
+                  )}
                 </div>
                 <button
                   onClick={handleCopyCard}
-                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors"
+                  disabled={!cardNumber}
+                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   title="کپی شماره کارت"
                 >
                   {copiedCard ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -172,19 +191,31 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
               <div className="bg-[var(--cs-surface)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between">
                 <div>
                   <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره شبا (IBAN):</span>
-                  <strong className="text-[var(--cs-text-secondary)] font-mono text-[11px] dir-ltr block text-right">
-                    {vendor.bankCardInfo.shebaNumber}
-                  </strong>
+                  {shebaNumber ? (
+                    <strong className="text-[var(--cs-text-secondary)] font-mono text-[11px] dir-ltr block text-right">
+                      {shebaNumber}
+                    </strong>
+                  ) : (
+                    <strong className="text-[var(--cs-text-muted)] text-[11px] font-bold block dir-ltr text-right">
+                      —
+                    </strong>
+                  )}
                 </div>
                 <button
                   onClick={handleCopySheba}
-                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors"
+                  disabled={!shebaNumber}
+                  className="p-1.5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 rounded-lg border border-[var(--cs-border-subtle)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   title="کپی شماره شبا"
                 >
                   {copiedSheba ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
+            {!hasBankInfo && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                این ناشر هنوز شماره کارت خود را ثبت نکرده است؛ پرداخت کارت‌به‌کارت برای محصولات او ممکن نیست.
+              </p>
+            )}
           </div>
 
         </div>

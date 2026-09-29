@@ -95,6 +95,8 @@ export default function PublisherDetailPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  /** Deleted vs. only deactivated — shown as a banner after the action. */
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
 
   const fetchData = useCallback(() => {
     if (!id) return;
@@ -179,10 +181,21 @@ export default function PublisherDetailPage() {
     setDeleteBusy(true);
     setDeleteError(null);
     try {
-      await api.publishers.remove(publisher.id);
-      router.push("/publishers");
+      const result = await api.publishers.remove(publisher.id);
+      if (result.deactivated) {
+        // Only deactivated: stay on the page (which now shows «بسته / غیرفعال»)
+        // and explain why it was not deleted.
+        setDeleteModalOpen(false);
+        setDeleteNotice(
+          `ناشر دارای محصول، کمپین یا تسویه مالی است؛ بنابراین حذف نشد و به وضعیت «بسته / غیرفعال» منتقل شد.`
+        );
+        fetchData();
+      } else {
+        router.push("/publishers");
+      }
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "خطا در حذف یا غیرفعال‌سازی ناشر");
+    } finally {
       setDeleteBusy(false);
     }
   };
@@ -224,6 +237,7 @@ export default function PublisherDetailPage() {
             onClick={() => {
               setDeleteModalOpen(true);
               setDeleteError(null);
+              setDeleteNotice(null);
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 shadow-xs hover:bg-rose-100 active:scale-95 transition-all cursor-pointer"
           >
@@ -232,6 +246,20 @@ export default function PublisherDetailPage() {
           </button>
         </div>
       </header>
+
+      {deleteNotice && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          <span className="leading-relaxed">{deleteNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteNotice(null)}
+            className="shrink-0 rounded-lg px-2 py-0.5 text-amber-700 hover:bg-amber-100 cursor-pointer"
+            aria-label="بستن"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-4">
@@ -394,9 +422,34 @@ export default function PublisherDetailPage() {
             <h2 className="mb-3 text-sm font-bold text-slate-900">اطلاعات مالی</h2>
             <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">سهم ناشر</span><span className="font-semibold text-slate-900">{publisher.sharePercent}%</span></div>
-              {publisher.bankCardNumber && <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">شماره کارت</span><span dir="ltr" className="font-mono text-slate-900">{publisher.bankCardNumber}</span></div>}
-              {publisher.bankAccountHolder && <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs text-slate-500 block">صاحب حساب</span><span className="text-slate-900">{publisher.bankAccountHolder}</span></div>}
-              {publisher.bankSheba && <div className="rounded-lg bg-slate-50 p-3 col-span-2"><span className="text-xs text-slate-500 block">شماره شبا</span><span dir="ltr" className="font-mono text-slate-900 text-xs">{publisher.bankSheba}</span></div>}
+              {/* Always render the bank rows, with an explicit «ثبت نشده» state:
+                  hiding them made a publisher with no card look like the page
+                  was broken, while the storefront cannot take a card-to-card
+                  payment without a card number on file. */}
+              <div className="rounded-lg bg-slate-50 p-3">
+                <span className="text-xs text-slate-500 block">شماره کارت</span>
+                {publisher.bankCardNumber ? (
+                  <span dir="ltr" className="font-mono text-slate-900">{publisher.bankCardNumber}</span>
+                ) : (
+                  <span className="text-xs font-semibold text-amber-700">ثبت نشده — پرداخت کارت‌به‌کارت مشتریان غیرفعال است</span>
+                )}
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3">
+                <span className="text-xs text-slate-500 block">صاحب حساب</span>
+                {publisher.bankAccountHolder ? (
+                  <span className="text-slate-900">{publisher.bankAccountHolder}</span>
+                ) : (
+                  <span className="text-xs font-semibold text-amber-700">ثبت نشده</span>
+                )}
+              </div>
+              <div className="rounded-lg bg-slate-50 p-3 col-span-2">
+                <span className="text-xs text-slate-500 block">شماره شبا</span>
+                {publisher.bankSheba ? (
+                  <span dir="ltr" className="font-mono text-slate-900 text-xs">{publisher.bankSheba}</span>
+                ) : (
+                  <span className="text-xs font-semibold text-amber-700">ثبت نشده</span>
+                )}
+              </div>
             </div>
           </section>
         </div>
@@ -443,7 +496,7 @@ export default function PublisherDetailPage() {
             <div className="text-xs space-y-1">
               <p className="font-bold">آیا از حذف یا بستن ناشر «{publisher.nameFa}» اطمینان دارید؟</p>
               <p className="text-amber-700">
-                اگر این ناشر دارای محصول یا کمپین باشد، وضعیت آن به «بسته / غیرفعال» تغییر می‌یابد تا آرشیو فروش حفظ شود.
+                اگر این ناشر دارای محصول، کمپین یا تسویه مالی باشد، وضعیت آن به «بسته / غیرفعال» تغییر می‌یابد تا آرشیو فروش حفظ شود و محصولاتش از فروشگاه خارج می‌شوند. فقط ناشری که هیچ سابقه‌ای ندارد به‌طور کامل حذف می‌شود.
               </p>
             </div>
           </div>
