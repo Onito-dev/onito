@@ -15,11 +15,11 @@
 const STR_EMPTY = "";
 const NUM_0 = 0;
 
-function asString(value: unknown, fallback = STR_EMPTY): string {
+export function asString(value: unknown, fallback = STR_EMPTY): string {
   return typeof value === "string" ? value : fallback;
 }
 
-function asNumber(value: unknown, fallback = NUM_0): number {
+export function asNumber(value: unknown, fallback = NUM_0): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim() !== "") {
     const n = Number(value);

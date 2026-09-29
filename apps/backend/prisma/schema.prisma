@@ -475,6 +475,10 @@ model Campaign {
   installmentSupported      Boolean   @default(false) @map("installment_supported")
   minAdvanceDepositPercent  Int?      @map("min_advance_deposit_percent")
   risksFa                   String?   @map("risks_fa")
+  // Storefront copy for the pre-order page, editable from both panels.
+  // NULL/empty falls back to the built-in default text in the UI.
+  orderingGuideFa           String?   @map("ordering_guide_fa")
+  productionProcessFa       String?   @map("production_process_fa")
   // Storefront payload — the store's rich campaign (KickstarterCampaign) shape verbatim.
   payload                   Json?
   createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz()

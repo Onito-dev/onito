@@ -332,6 +332,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     selectedEdition?: GameEdition,
     selectedPlan?: InstallmentPlanConfig
   ) => {
+    // Sold-out tracked games must never enter the cart (the card/detail buttons
+    // are disabled too — this is the last line of defense; the backend order
+    // check remains the real gate).
+    if (!game.inStock) {
+      showToast(`«${game.titleFa}» موجود نیست و قابل سفارش نیست.`, 'error');
+      return;
+    }
     const edition = selectedEdition || game.editions[0];
     const unitPrice = game.priceToman + (edition?.priceModifierToman || 0);
     const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;
@@ -743,12 +750,12 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     push(`/vendors/${vendor?.slug || vendorId}`);
   };
 
-  // Filtered Games (Only In-Stock Games for the Store tab)
+  // Filtered Games (Store tab) — sold-out games STAY listed and are labelled
+  // «ناموجود» by GameCard; only ARCHIVED products disappear (the backend's
+  // public catalog already excludes status="archived"). Add-to-cart is
+  // blocked per game inside handleAddGameToCart and in the detail view.
   const filteredGames = useMemo(() => {
     return games.filter(g => {
-      // Only show items currently in stock in the Store
-      if (!g.inStock) return false;
-
       const matchSearch = searchQuery === '' ||
         g.titleFa.toLowerCase().includes(searchQuery.toLowerCase()) ||
         g.titleEn.toLowerCase().includes(searchQuery.toLowerCase());
@@ -805,11 +812,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   // navigation revalidates in the background, so the page never flashes empty.
   const hasCatalog = campaigns.length > 0 || games.length > 0 || vendors.length > 0;
 
-  // Homepage showcase: the first in-stock games of the (already sorted)
-  // catalog list — keeps the "موجود در انبار" promise honest and puts
-  // freshly added products up front.
+  // Homepage showcase: the first games of the (already sorted) catalog list —
+  // sold-out games show their «ناموجود» badge here too; only archived ones are
+  // gone entirely (backend catalog filter).
   const homeShowcaseGames = useMemo(
-    () => filteredGames.filter((g) => g.inStock).slice(0, 4),
+    () => filteredGames.slice(0, 4),
     [filteredGames]
   );
 

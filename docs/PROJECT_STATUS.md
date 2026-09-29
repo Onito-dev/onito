@@ -869,6 +869,39 @@ failed a different handful on every back-to-back batch run.
 
 ---
 
+## 4j. Pre-order (campaign) page fixes (2026-09-29, fourth pass)
+
+Three reported defects on `CampaignDetailView`, all fixed and browser-verified:
+
+1. **Add-ons were a hardcoded demo list.** When the campaign payload had no
+   `availableAddons`, the component silently rendered four invented extras
+   (cloth board, resin miniatures, metal coins, dice tower). Customers could
+   tick items that had no `product_addons` row — the order API would then
+   reject them with «افزونهٔ نامعتبر برای این محصول».
+   Fix: the component now fetches REAL active add-ons from the new public
+   endpoint `GET /v1/catalog/products/:slugOrId/addons` (storefront proxy
+   `app/api/products/[slugOrId]/addons`) using the campaign's `productId` —
+   note the embedded `game` is usually absent on panel-created campaigns, so
+   `gameId`/`game.id` alone never worked here. Empty list = honest empty
+   section; no demo data anywhere.
+2. **«نحوه سفارش» / «روند تولید» copy was baked into the JSX.** Two new nullable
+   campaign columns `ordering_guide_fa` / `production_process_fa`
+   (migration `20260929183738_add_campaign_guides`), added to
+   `CAMPAIGN_UPDATE_FIELDS` (create + update whitelists) and `campaignSchema`,
+   with textareas in BOTH panels' shared `CampaignForm`. Empty string = the
+   storefront's built-in default text renders; clearing the field deliberately
+   is how you get the default back.
+3. **Payment-plan card text invisible in light theme.** NOT a token problem:
+   the global `button[class*="bg-violet-"] { color: #fff !important }` rule in
+   `app/globals.css` (plus its `*` children rule) matches ANY button carrying a
+   violet class — including the selected plan card's `bg-violet-500/15`, a 15%
+   tint. White text on a near-white tint. The card now takes its selected
+   background from a `color-mix` of theme variables (no violet utility class),
+   so the global button rule cannot touch it; verified `rgb(18, 12, 43)` text
+   on both themes.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:

@@ -508,6 +508,9 @@ export const campaignSchema = z.object({
   installmentSupported: z.boolean(),
   minAdvanceDepositPercent: z.number().int().optional(),
   risksFa: z.string().optional(),
+  // Storefront copy for the pre-order page — editable from both panels.
+  orderingGuideFa: z.string().optional(),
+  productionProcessFa: z.string().optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });
