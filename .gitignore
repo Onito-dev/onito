@@ -25,6 +25,10 @@ metadata.json
 apps/monitor/data/
 
 # Uploaded product images (UPLOAD_DIR). Runtime data, not source: in production
-# this directory is a named volume (see docker-compose.yaml).
-uploads/
-apps/backend/uploads/
+# this directory is a named volume (see docker-compose.yaml). Patterns are
+# anchored to runtime locations only — a bare `uploads/` also matched
+# apps/backend/src/uploads/ and silently dropped the backend source module
+# from git (which broke the Docker build with "Cannot find module
+# './uploads/uploads.module'").
+/uploads/
+/apps/backend/uploads/
