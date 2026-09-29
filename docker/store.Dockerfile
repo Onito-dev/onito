@@ -12,7 +12,11 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
 COPY apps/monitor/package.json apps/monitor/
-RUN npm ci --include=dev
+# The npm cache is a BuildKit cache mount, not a layer: it survives even when
+# this layer is invalidated (lockfile change), and it is shared between all
+# builds on the same daemon. NOTE: keep this stage byte-identical across the
+# five Dockerfiles so the content-addressed build cache is reused.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app

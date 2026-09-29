@@ -28,6 +28,65 @@ const CAMPAIGN_UPDATE_FIELDS = [
   "installmentSupported", "minAdvanceDepositPercent", "risksFa",
 ] as const;
 
+/**
+ * Field whitelists for the nested relations. `id` is deliberately absent: it is
+ * only ever used to MATCH an existing row, never written.
+ */
+const NESTED_FIELDS = {
+  tiers: ["titleFa", "titleEn", "priceToman", "pledgeAmountToman", "originalPriceToman", "descriptionFa", "includesFa", "estimatedDelivery", "limitCount", "isFeatured", "sortOrder"],
+  stretchGoals: ["amountToman", "titleFa", "descriptionFa", "sortOrder"],
+  updates: ["titleFa", "contentFa", "isBackersOnly", "publishedAt"],
+  faqs: ["questionFa", "answerFa", "sortOrder"],
+} as const;
+
+/**
+ * Build an id-aware nested write for an update.
+ *
+ * Rows whose `id` already belongs to the parent are UPDATED in place, so
+ * counters and references survive: a tier keeps its `backersCount` and the
+ * order items that point at it, and a stretch goal keeps `isUnlocked`.
+ * Entries without a known id are created; existing rows the payload no longer
+ * lists are deleted. A payload with no ids at all keeps the previous
+ * "replace everything" behaviour.
+ */
+function syncNested(
+  incoming: ReadonlyArray<Record<string, unknown>>,
+  existingIds: string[],
+  fields: readonly string[]
+): Record<string, unknown> {
+  const known = new Set(existingIds);
+  const update: Array<{ where: { id: string }; data: Record<string, unknown> }> = [];
+  const create: Array<Record<string, unknown>> = [];
+  const keptIds: string[] = [];
+
+  for (const item of incoming) {
+    const id = typeof item.id === "string" ? item.id : undefined;
+    const data = pick<Record<string, unknown>>(item, fields);
+    if (id && known.has(id)) {
+      update.push({ where: { id }, data });
+      keptIds.push(id);
+    } else {
+      create.push(data);
+    }
+  }
+
+  const nested: Record<string, unknown> = {};
+  if (create.length) nested.create = create;
+  if (update.length) nested.update = update;
+  // Delete by exact id, never `notIn`, so this stays independent of the order
+  // Prisma picks for the nested writes: a row created by this same call can
+  // never match the filter. (Verified against the local database — Prisma ran
+  // the delete AFTER the create, so a `notIn` filter silently wiped the row
+  // that had just been added.) A payload with no matching id replaces the
+  // whole set, which is the previous behaviour.
+  // `keptIds` empty (no id matched this parent) removes the whole set, which
+  // is the previous replace-all behaviour.
+  const kept = new Set(keptIds);
+  const removed = existingIds.filter((id) => !kept.has(id));
+  if (removed.length) nested.deleteMany = { id: { in: removed } };
+  return nested;
+}
+
 const CAMPAIGN_LIST_INCLUDE = {
   publisher: { select: { id: true, nameFa: true, slug: true } },
   product: { select: { id: true, titleFa: true, slug: true, coverUrl: true } },
@@ -154,7 +213,18 @@ export class CampaignsService {
   }
 
   async update(id: string, body: UpdateCampaignBody, actor: AuthUser, ip?: string) {
-    const existing = await this.prisma.campaign.findUnique({ where: { id } });
+    // The nested ids are needed to update children in place instead of
+    // deleting and recreating them (which would reset backers/counters and
+    // detach order items that reference a tier).
+    const existing = await this.prisma.campaign.findUnique({
+      where: { id },
+      include: {
+        tiers: { select: { id: true } },
+        stretchGoals: { select: { id: true } },
+        updates: { select: { id: true } },
+        faqs: { select: { id: true } },
+      },
+    });
     if (!existing) throw new NotFoundException("کمپین یافت نشد.");
 
     // Publisher isolation: publishers may only edit their own campaigns.
@@ -167,31 +237,35 @@ export class CampaignsService {
       CAMPAIGN_UPDATE_FIELDS
     );
 
-    // Nested relations are replaced wholesale when provided (id-aware for
-    // partial edits is intentionally out of scope here — send the full set).
+    // Nested relations: each list is synced in place by id (see syncNested).
+    const rows = (list: unknown) => list as ReadonlyArray<Record<string, unknown>>;
     if (body.tiers) {
-      data.tiers = {
-        deleteMany: {},
-        create: body.tiers.map((t) => pick<Prisma.CampaignTierCreateWithoutCampaignInput>(t as unknown as Record<string, unknown>, ["titleFa", "titleEn", "priceToman", "pledgeAmountToman", "originalPriceToman", "descriptionFa", "includesFa", "estimatedDelivery", "limitCount", "isFeatured", "sortOrder"])),
-      };
+      data.tiers = syncNested(
+        rows(body.tiers),
+        existing.tiers.map((t) => t.id),
+        NESTED_FIELDS.tiers
+      ) as unknown as Prisma.CampaignUpdateInput["tiers"];
     }
     if (body.stretchGoals) {
-      data.stretchGoals = {
-        deleteMany: {},
-        create: body.stretchGoals.map((s) => pick<Prisma.CampaignStretchGoalCreateWithoutCampaignInput>(s as unknown as Record<string, unknown>, ["amountToman", "titleFa", "descriptionFa", "sortOrder"])),
-      };
+      data.stretchGoals = syncNested(
+        rows(body.stretchGoals),
+        existing.stretchGoals.map((s) => s.id),
+        NESTED_FIELDS.stretchGoals
+      ) as unknown as Prisma.CampaignUpdateInput["stretchGoals"];
     }
     if (body.updates) {
-      data.updates = {
-        deleteMany: {},
-        create: body.updates.map((u) => pick<Prisma.CampaignUpdateCreateWithoutCampaignInput>(u as unknown as Record<string, unknown>, ["titleFa", "contentFa", "isBackersOnly", "publishedAt"])),
-      };
+      data.updates = syncNested(
+        rows(body.updates),
+        existing.updates.map((u) => u.id),
+        NESTED_FIELDS.updates
+      ) as unknown as Prisma.CampaignUpdateInput["updates"];
     }
     if (body.faqs) {
-      data.faqs = {
-        deleteMany: {},
-        create: body.faqs.map((f) => pick<Prisma.CampaignFaqCreateWithoutCampaignInput>(f as unknown as Record<string, unknown>, ["questionFa", "answerFa", "sortOrder"])),
-      };
+      data.faqs = syncNested(
+        rows(body.faqs),
+        existing.faqs.map((f) => f.id),
+        NESTED_FIELDS.faqs
+      ) as unknown as Prisma.CampaignUpdateInput["faqs"];
     }
 
     const campaign = await withUniqueConflict("کمپین", () =>

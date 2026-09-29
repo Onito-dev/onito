@@ -7,6 +7,9 @@ import { PrismaService } from "../prisma/prisma.service";
  * admin/publisher panels render purely from the normalized columns; the
  * storefront's shape normalizer fills in the rest. No auth: this is the
  * public storefront (sensitive payload keys are stripped).
+ *
+ * Campaigns with status `cancelled` are excluded here — that status is how the
+ * admin/publisher panels "delete" a campaign.
  */
 @Injectable()
 export class CatalogService {
@@ -93,6 +96,10 @@ export class CatalogService {
 
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
+      // A cancelled campaign is a removed campaign: the panels' "delete"
+      // is a soft cancel, so the public catalog must not list it. Ended /
+      // failed / funded campaigns stay visible as history.
+      where: { status: { not: "cancelled" } },
       orderBy: { createdAt: "asc" },
     });
     return rows.map((r) => {
@@ -105,7 +112,11 @@ export class CatalogService {
     const row =
       (await this.prisma.campaign.findUnique({ where: { slug: slugOrId } })) ??
       (await this.prisma.campaign.findUnique({ where: { id: slugOrId } }));
-    if (!row) throw new NotFoundException("کمپین یافت نشد.");
+    // Same rule as the list: a cancelled campaign is no longer public. The
+    // authenticated /v1/campaigns/:id endpoint still reads it for the panels.
+    if (!row || row.status === "cancelled") {
+      throw new NotFoundException("کمپین یافت نشد.");
+    }
     const { payload, ...rest } = this.safe(row);
     return { ...rest, ...this.publicPayload(payload) };
   }

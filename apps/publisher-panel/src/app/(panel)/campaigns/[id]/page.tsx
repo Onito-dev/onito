@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, Rocket, Target } from "lucide-react";
+import { ArrowRight, Rocket, Target, Pencil, XCircle } from "lucide-react";
 import type { Campaign } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -12,7 +12,7 @@ import {
   formatNumberFa,
 } from "@/lib/format";
 import { statusMeta, CAMPAIGN_STATUS } from "@/lib/campaign-format";
-import { Badge, Spinner, ErrorBox } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, Modal } from "@/components/ui";
 
 interface CampaignDetail extends Campaign {
   publisher?: { id: string; nameFa: string; slug: string; logoUrl?: string | null } | null;
@@ -38,6 +38,9 @@ export default function CampaignDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const fetchCampaign = useCallback(() => {
     let cancelled = false;
@@ -84,7 +87,24 @@ export default function CampaignDetailPage() {
   if (!campaign) return null;
 
   const canPublish = campaign.status === "draft" || campaign.status === "scheduled";
+  const canCancel = campaign.status !== "cancelled";
   const progress = campaign.goalToman > 0 ? (campaign.raisedToman / campaign.goalToman) * 100 : 0;
+
+  // "Delete" is a soft cancel: the campaign leaves the storefront, order
+  // history and reports stay.
+  async function cancel() {
+    setCancelBusy(true);
+    setCancelError(null);
+    try {
+      await api.campaigns.remove(id);
+      setCancelOpen(false);
+      fetchCampaign();
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : "خطا در لغو کمپین");
+    } finally {
+      setCancelBusy(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -109,17 +129,39 @@ export default function CampaignDetailPage() {
             </p>
           </div>
         </div>
-        {canPublish ? (
-          <button
-            type="button"
-            disabled={publishing}
-            onClick={publish}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-700 disabled:opacity-60"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/campaigns/${id}/edit`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
-            <Rocket className="h-4 w-4" />
-            انتشار کمپین
-          </button>
-        ) : null}
+            <Pencil className="h-4 w-4" />
+            ویرایش کمپین
+          </Link>
+          {canPublish ? (
+            <button
+              type="button"
+              disabled={publishing}
+              onClick={publish}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-700 disabled:opacity-60"
+            >
+              <Rocket className="h-4 w-4" />
+              انتشار کمپین
+            </button>
+          ) : null}
+          {canCancel ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCancelOpen(true);
+                setCancelError(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50"
+            >
+              <XCircle className="h-4 w-4" />
+              لغو کمپین
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {/* Progress */}
@@ -295,6 +337,40 @@ export default function CampaignDetailPage() {
           </section>
         </div>
       </div>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => !cancelBusy && setCancelOpen(false)}
+        title="لغو کمپین"
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-slate-600">
+            آیا از لغو کمپین «{campaign.titleFa}» اطمینان دارید؟ وضعیت آن
+            <span className="mx-1 font-semibold text-slate-800">لغو شده</span>
+            می‌شود و دیگر در فروشگاه نمایش داده نمی‌شود. سفارش‌های ثبت‌شده
+            دست‌نخورده می‌مانند.
+          </p>
+          {cancelError ? <ErrorBox message={cancelError} /> : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={cancelBusy}
+              onClick={() => setCancelOpen(false)}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60"
+            >
+              انصراف
+            </button>
+            <button
+              type="button"
+              disabled={cancelBusy}
+              onClick={cancel}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+            >
+              {cancelBusy ? "در حال لغو…" : "لغو کمپین"}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

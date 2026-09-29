@@ -15,7 +15,10 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
 COPY apps/monitor/package.json apps/monitor/
-RUN npm ci --include=dev
+# BuildKit cache mount (shared across builds on this daemon, survives layer
+# invalidation). Keep this stage byte-identical across the five Dockerfiles
+# so the content-addressed build cache is reused instead of reinstalling.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -29,7 +32,8 @@ WORKDIR /app/apps/backend
 RUN apk add --no-cache openssl
 # Placeholder database URL: prisma generate only needs the env var present.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
-RUN npx prisma generate && npm run build
+# Cache the Prisma engine download across builds (it re-downloads otherwise).
+RUN --mount=type=cache,target=/root/.cache/prisma npx prisma generate && npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app

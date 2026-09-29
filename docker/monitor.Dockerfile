@@ -12,7 +12,10 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
 COPY apps/monitor/package.json apps/monitor/
-RUN npm ci --include=dev
+# BuildKit cache mount (shared across builds on this daemon, survives layer
+# invalidation). Keep this stage byte-identical across the five Dockerfiles
+# so the content-addressed build cache is reused instead of reinstalling.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 
 FROM node:22-alpine AS build
 WORKDIR /app

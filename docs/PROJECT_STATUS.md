@@ -50,13 +50,13 @@ boundaries; frontends only reach the DB through the backend API.
 | `me` | `GET /me` | current user + roles/permissions/publisherId |
 | `users` / `roles` | `GET /users`, `GET /roles` | `users_roles.read` |
 | `products` | CRUD `/products` | publisher isolation on list/update |
-| `catalog` | `GET /catalog/products|publishers|campaigns(/:slug)` | **public** storefront shapes merged from `payload` JSONB column; only payload-bearing rows are served |
+| `catalog` | `GET /catalog/products|publishers|campaigns(/:slug)` | **public** storefront shapes merged from `payload` JSONB column; only payload-bearing rows are served; **campaigns with status `cancelled` are excluded** (that status is how the panels "delete" a campaign) |
 | `publishers` | CRUD `/publishers` | |
 | `customers` | `GET /customers`, `GET/PATCH /customers/:id` | CRM tags/notes |
 | `payment-plans` | `GET /payment-plans` | public read for checkout |
 | `orders` | `GET /orders`, `POST /orders`, `GET /orders/my`, `GET /orders/receipts/pending`, `GET /orders/receipts/reviewed`, `GET /orders/:id`, `POST /orders/:id/receipt`, `POST /orders/:id/receipt/verify` | publisher isolation; card-to-card receipt flow; reviewed receipts are archived (approve/reject/refund history with reviewer name) and stay auditable from the publisher panel's archive tab |
 | `payments` | `GET /payments`, `GET /payments/:id`, `POST /payments/:id/refund` | **built 2026-08-27**; publisher isolation; refund only on `succeeded` |
-| `campaigns` | `GET /campaigns`, `GET /campaigns/:id`, `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/publish`, `DELETE /campaigns/:id` | **built 2026-08-27**; nested tiers/stretchGoals/updates/faqs; publisher isolation; DELETE = soft cancel |
+| `campaigns` | `GET /campaigns`, `GET /campaigns/:id`, `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/publish`, `DELETE /campaigns/:id` | **built 2026-08-27**; nested tiers/stretchGoals/updates/faqs — on update they are **synced in place by id** so a tier keeps its `backersCount` and the order lines pointing at it (a list sent without ids still replaces the whole set; the update is id-aware since 2026-09-29); publisher isolation; DELETE = soft cancel and the campaign then leaves the public catalog |
 | `installments` | `GET /installments`, `GET /installments/overdue`, `GET /installments/:id`, `POST /installments/:id/pay`, `POST /installments/:id/verify` | **built 2026-08-27**; installments auto-generated at order time from per-line `installmentPlanId` (last part absorbs remainder); customer pay via receipt → under_review; verify (`payments.verify`) recomputes order `paymentStatus` (paid only when all paid); lazy overdue detection (pending + dueAt < now → overdue); customer/publisher/staff isolation. **Interest model (2026-08-27):** `interestRatePercent` is a **monthly** rate — simple interest over the whole term (principal × monthlyRate% × installmentCount) — plus an optional `fixedFeeToman` charged on every installment; both may be combined or zero (e.g. 3-plan 0%, 6-plan 4%/month, 12-plan 2%/month + 30 000 toman flat) |
 | `coupons` | `GET /coupons`, `GET /coupons/:id`, `POST /coupons`, `PATCH /coupons/:id`, `DELETE /coupons/:id` | **built 2026-08-27**; percentage/fixed with min-purchase, max-discount, usage limit, date range and product/category/customer/campaign restrictions; `DELETE` = soft deactivate; **applied server-side at order time** (`applyToOrder` increments usageCount atomically inside the order transaction — the client never decides the discount) |
 | `inventory` | `GET /inventory`, `GET /inventory/transactions`, `GET /inventory/:productId`, `POST /inventory/:productId/adjust` | **built 2026-08-27**; product-centric stock list (every non-archived product, current/reserved/available, sorted by availability asc), `lowStock`/`outOfStock` filters, transaction feed (`productId`/`kind` filters), adjust by signed quantity (never negative; creates the inventory row on first add; optional `minimumStock` update in the same call); every adjust writes an `inventory_transaction` + audit log; admin only (`inventory.read`/`inventory.adjust`). Admin panel page at `/inventory` with inline adjust form |
@@ -92,9 +92,11 @@ in `docs/architecture.md` §6 is fully covered except `import/export`.
    always sent `Content-Type: application/json`, and Fastify rejects an empty
    body with that header (`Body cannot be empty…`). Now the header is only set
    when a body exists.
-6. **Built admin-panel pages** for the new modules: `/campaigns` (list + publish),
-   `/campaigns/new` (create form with publisher/product selects, dynamic tiers
-   and FAQs), `/campaigns/[id]` (detail with tiers/stretch goals/FAQs/updates),
+6. **Built admin-panel pages** for the new modules: `/campaigns` (list + publish,
+   **edit and delete/cancel actions with a confirm dialog since 2026-09-29**),
+   `/campaigns/new` and `/campaigns/[id]/edit` (one shared `CampaignForm`:
+   publisher/product selects on create, dynamic tiers and FAQs), `/campaigns/[id]`
+   (detail with tiers/stretch goals/FAQs/updates, plus edit + cancel),
    `/payments` (list + refund), `/payments/[id]` (detail). Sidebar updated.
 7. **Built the `installments` backend module** — per-line `payment_installments`
    generated inside the order transaction from `installmentPlanId` (interest
@@ -508,9 +510,12 @@ Backend:
   + storefront + panels) and are run by hand.
 
 Frontend:
-- Publisher panel: a page for a publisher's own campaigns is still missing, and
-  there is no UI yet to read notifications. (Change requests landed 2026-09-27 as
-  the «درخواست‌های من» page.)
+- Publisher panel: campaigns list / create / detail exist, and **since
+  2026-09-29 a campaign can be edited** (shared `CampaignForm`, direct PATCH on
+  the publisher's own campaign — the approval route in «درخواست‌های من» stays
+  available for `Product`/`Campaign`/`Publisher` proposals) **and cancelled**
+  from both the list and the detail page. There is still no UI to read
+  notifications. (Change requests landed 2026-09-27 as the «درخواست‌های من» page.)
 - Admin panel: installments/coupons/shipping/notifications/payments pages exist,
   and approvals + audit-log screens landed 2026-09-27. Still missing: management
   screens for **content** (posts/pages/faqs/banners/settings) — the endpoints,
