@@ -671,15 +671,52 @@ export class OrdersService {
     }
 
     // Validate product ids exist and read the authoritative price/title.
+    // `publisherId` travels too: the coupon engine decides there whether a
+    // publisher-owned code is allowed to discount this line.
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds }, status: "active" },
-      select: { id: true, titleFa: true, priceToman: true },
+      select: { id: true, titleFa: true, priceToman: true, publisherId: true },
     });
-    if (products.length !== productIds.length) {
+    const productById = new Map(products.map((p) => [p.id, p]));
+
+    // A cart saved by an older storefront build can carry the CAMPAIGN id in
+    // `productId` (pre-order lines only started carrying the linked product's id
+    // once the catalog began embedding it). Those lines are resolved through the
+    // campaign they name instead of being rejected, so a customer whose saved
+    // cart predates the fix can still check out — and still reach the campaign's
+    // real product, price, stock and coupon scopes.
+    const unresolvedIds = productIds.filter((id) => !productById.has(id));
+    if (unresolvedIds.length) {
+      const campaigns = await this.prisma.campaign.findMany({
+        where: { id: { in: unresolvedIds } },
+        select: {
+          id: true,
+          product: {
+            select: {
+              id: true,
+              titleFa: true,
+              priceToman: true,
+              publisherId: true,
+              status: true,
+            },
+          },
+        },
+      });
+      for (const c of campaigns) {
+        if (c.product?.status !== "active") continue;
+        // Keyed by the CAMPAIGN id — that is the id the legacy cart sent.
+        productById.set(c.id, {
+          id: c.product.id,
+          titleFa: c.product.titleFa,
+          priceToman: c.product.priceToman,
+          publisherId: c.product.publisherId,
+        });
+      }
+    }
+    if (body.items.some((i) => !productById.has(i.productId))) {
       throw new BadRequestException("یک یا چند محصول نامعتبر یا غیرفعال است.");
     }
-    const productById = new Map(products.map((p) => [p.id, p]));
 
     // Validate requested campaign tiers (if any) — must exist, belong to the
     // stated campaign, and price comes from the tier, not the client.
@@ -737,6 +774,7 @@ export class OrdersService {
       campaignId?: string;
       campaignTierId?: string;
       installmentPlanId?: string;
+      publisherId: string;
       titleFa: string;
       unitPriceToman: bigint;
       addonsTotalToman: bigint;
@@ -766,9 +804,12 @@ export class OrdersService {
         unitPriceToman = tier.priceToman;
       }
       const { lines: addonLines, total: addonsTotalToman } =
-        await this.resolveAddonLines(i.productId, i.addons, this.prisma);
+        await this.resolveAddonLines(product.id, i.addons, this.prisma);
       resolvedItems.push({
-        productId: i.productId,
+        // Always the RESOLVED product id: a legacy campaign-only line must land
+        // on the product row, not on the campaign id the cart happened to send.
+        productId: product.id,
+        publisherId: product.publisherId,
         quantity: i.quantity,
         campaignId: i.campaignId,
         campaignTierId: i.campaignTierId,
@@ -807,16 +848,30 @@ export class OrdersService {
 
     const order = await this.prisma.$transaction(async (tx) => {
       // Server-side coupon application: without a coupon code the discount is
-      // ALWAYS zero — a client-sent discount is never honored.
-      const discount = body.couponCode
-        ? await this.coupons.applyToOrder(
-            body.couponCode,
-            customer.id,
-            body.items.map((i) => ({ productId: i.productId, campaignId: i.campaignId })),
-            totalItemsToman,
+      // ALWAYS zero — a client-sent discount is never honored. Each line carries
+      // its own server-computed total, the publisher that owns it, and whether
+      // it is a campaign / plan line, so a code scoped to pre-orders, to
+      // installments or to one publisher's catalog is discounted on exactly the
+      // lines it covers. The coupon row is locked for the rest of this
+      // transaction so the usage/per-buyer limits cannot be satisfied twice by
+      // two simultaneous orders.
+      const preparedCoupon = body.couponCode
+        ? await this.coupons.prepareForOrder(
+            {
+              code: body.couponCode,
+              customerId: customer.id,
+              lines: resolvedItems.map((i) => ({
+                productId: i.productId,
+                campaignId: i.campaignId ?? null,
+                installmentPlanId: i.installmentPlanId ?? null,
+                publisherId: i.publisherId,
+                totalToman: i.lineTotalToman,
+              })),
+            },
             tx
           )
-        : 0n;
+        : null;
+      const discount = preparedCoupon?.discount ?? 0n;
 
       // Resolve the shipping fee inside the transaction (method lookup + cost).
       const shipFee =
@@ -887,6 +942,21 @@ export class OrdersService {
           },
         },
       });
+
+      // The order exists, so the coupon application can be recorded against it:
+      // one redemption row (the per-buyer counter) plus the global usage count,
+      // both under the lock taken in prepareForOrder and inside this same
+      // transaction — a rolled-back order never consumes the code.
+      if (preparedCoupon) {
+        await this.coupons.consume(
+          {
+            couponId: preparedCoupon.couponId,
+            customerId: customer.id,
+            orderId: o.id,
+          },
+          tx
+        );
+      }
 
       // The order and its lines now exist, so its stock can be held. A wallet
       // order is settled in full the instant it is created, so its units are

@@ -1281,6 +1281,150 @@ it.
 
 ---
 
+## 4q. One product, not two: a live campaign owns the product (2026-09-30, eleventh pass)
+
+The report: «بین محصولات پیش‌خرید در کمپین و آماده فروش در فروشگاه یک فاصله وجود دارد» — the same
+board game could be bought twice, once as a ready product and once as a pre-order, at two different
+prices with two different images, and the pre-order line in the cart was not even the product.
+
+### What was actually wrong
+
+* `catalog/products` listed every active product, campaign or not, so a product being pre-sold sat
+  in the shop grid next to its own campaign.
+* `catalog/campaigns` embedded nothing but the legacy `payload` (and for panel-created campaigns,
+  nothing at all), so the storefront never learned the linked product: a pledge/pre-order cart line
+  fell back to `campaign.game?.id || campaign.gameId || campaign.id` and lost the product entirely.
+  That is also the root of the old «کد تخفیف برای این سبد خرید قابل استفاده نیست.» — the order and
+  the coupon engine both saw `productId = <campaign id>`.
+* `campaign.basePriceToman` was an independent number while the order prices a campaign line from
+  `products.price_toman`: the page advertised one price and the order charged another.
+  `heroBannerUrl` and the product's cover were independent images that drifted the moment either was
+  edited.
+* `POST /v1/campaigns` never checked that the product belonged to the campaign's publisher.
+
+### The rule now
+
+A campaign and the product it pre-sells are ONE thing: the product is the price, the art and the
+identity; the campaign is only how it is sold while it is being produced.
+
+* `listProducts` excludes products with a LIVE campaign (`campaigns: { none: { status: "active" } }`)
+  — such a product is a pre-order, so it belongs to its campaign page, not to the ready grid. The
+  moment the campaign stops being active the product returns to the store on its own.
+* `getProduct` recomputes `preorderCampaign` / `campaignId` / `isKickstarter` LAST, from the
+  database, so a stale payload copy can no longer keep a product flagged as a pre-order and a live
+  campaign can no longer be hidden.
+* The public campaign payload (`presentCampaign`) now carries the linked product as `game` (the same
+  columns + payload shape `/catalog/products` serves), `productId`/`gameId` = the product's id,
+  `basePriceToman` = the product's price, the publisher as `vendor` (bank card included), and
+  `heroBanner`/`prototypeImages` that fall back to the product's cover and gallery when the campaign
+  has no art of its own — a panel-created campaign without a hero image now shows the product cover
+  instead of a broken image.
+* `CampaignsService.create` refuses a product that belongs to another publisher, and create/update
+  always take `basePriceToman` from the linked product (a posted base price is ignored).
+  `ProductsService.update` pushes a price change into that product's campaigns, so the panels show
+  the same number the storefront charges.
+* Both panel campaign forms render «قیمت پایه» as a read-only value taken from the selected product
+  (the product picker now shows each price), and no longer send `basePriceToman` at all.
+* Storefront: a pre-order/pledge cart line carries the PRODUCT id (`campaign.productId ||
+  game.id || gameId || campaign.id`); `normalizeCampaign` derives `gameId`/`productId`/
+  `basePriceToman` and the image fallbacks for payload-shaped records too; the product page of a
+  pre-order product shows «در حال پیش‌خرید — از صفحهٔ کمپین سفارش دهید» with the add-to-cart button
+  disabled and the campaign CTA in its place; and `App.tsx` fetches such a product by slug when it is
+  absent from the catalog list, so a direct link opens the product page instead of silently falling
+  back to the shop grid.
+* Old carts keep working: a line carrying the CAMPAIGN id where the product id belongs is resolved
+  through the campaign to its real product, in both `OrdersService.create` and the coupon pre-check,
+  so a cart saved before this change can still be checked out.
+* Deliberate boundary: the ORDER API itself stays permissive — it prices a plain line for a
+  campaign-linked product like any other line. The storefront is the gate that routes a pre-order to
+  its campaign page; rejecting the line server-side would break admin-created orders and the
+  legacy-cart path above.
+
+### Verification
+
+* New suite `scripts/test-campaign-product-sync.mjs` (**26 checks**): the live-campaign product is
+  absent from the ready catalog but reachable by slug with `preorderCampaign`; the campaign embeds
+  the product with a matching price and the product's own art; a campaign for another publisher's
+  product is refused with the ownership message; a posted base price is replaced by the product's; a
+  product price change reaches both the panel view and the public payload immediately; and a legacy
+  campaign-id line still checks out onto the real product.
+* `npm run test:smoke` — **19/19 suites** (the new suite is in the runner; the storefront wiring
+  suite still passes).
+* Browser: the pre-order product page renders the notice, the disabled button and the campaign CTA;
+  the campaign page shows the product's cover and ۱٬۵۰۰٬۰۰۰ تومان.
+
+---
+
+## 4r. Discount codes: ownership, scopes and per-buyer limits (2026-09-30, twelfth pass)
+
+The report: «الان کد تخفیف فقط روی محصولات آماده اعمال می‌شود ... باید بتوان کد تخفیف را روی
+پیش‌خرید، اقساط یا هرچیزی اعمال کرد ... هر ناشر فقط محصولات خودش ... ادمین می‌تواند کد تخفیف عمومی هم
+بسازد ... ممکن است یک کد تخفیف نامحدود باشد ولی برای هر نفر فقط چند بار مصرف باشد.»
+
+### What was actually wrong
+
+* A code was rejected outright for a pre-order cart («محصول نامعتبر»), because the cart line carried
+  the campaign id (see §4q) — and nothing in the engine told a ready line, a pre-order line and an
+  installment line apart.
+* There was no owner: `coupons` had no `publisher_id`, the publisher panel had no coupon page and the
+  `publisher` role had no `coupons.*` permission, so only an admin could create a code — and an
+  admin-created code automatically applied to every publisher's products.
+* There was one usage counter and no per-buyer one: «نامحدود، ولی هر نفر یک بار» was impossible.
+* A restricted coupon discounted the WHOLE cart as soon as one matching line was present, and the
+  minimum purchase was measured against the whole cart as well.
+
+### The rule now
+
+* Migration `20260930150000_coupon_ownership_and_scopes` adds `coupons.publisher_id` (NULL = public),
+  `coupons.per_customer_limit`, `coupons.applies_to` (JSON, default `["product", "preorder",
+  "installment"]`) and the `coupon_redemptions` ledger (one row per application, both FKs cascade).
+  Existing coupons become public, unlimited per buyer and valid on every line — nothing changes for
+  them.
+* Line scopes: a line is a `product` line or a `preorder` line (campaign lines) — the two are
+  exclusive — and `installment` is a modifier for lines paying through a plan. So «محصولات آماده» no
+  longer covers pre-orders, «پیش‌خرید» covers campaign lines only, and «اقساط» covers every line paid
+  in installments. All three (the stored default) means any line.
+* The discount is computed on the ELIGIBLE subtotal — the lines the coupon may actually touch (scope
+  + publisher + restriction) — and the minimum purchase is measured against that same subtotal. A
+  coupon restricted to one product no longer discounts the rest of the cart.
+* Ownership: a publisher can only create, list, edit and deactivate their OWN codes, can only
+  restrict them to their own products and campaigns (customer scope is admin-only), and can never
+  mint a public code. Ownership cannot be transferred by an update. The admin list gained
+  `owner=public|publisher` and an owner column.
+* Per-buyer limit: counted from `coupon_redemptions`. The order transaction is now split into
+  `prepareForOrder` (validate + `SELECT … FOR UPDATE` on the coupon row) and `consume` (usage count
+  + ledger row, after the order exists, in the same transaction). A rolled-back order consumes
+  nothing, and two simultaneous orders cannot both pass a one-use-per-customer limit.
+* Restrictions must point at real rows and at rows the caller owns; a dangling restriction used to
+  make a coupon silently unusable, and a publisher could previously have restricted a code to
+  another publisher's product.
+* Panels: the admin coupons page was rewritten (owner + scopes + per-person columns, an owner
+  filter, and a dialog with the owner selector, the three scope checkboxes, the per-buyer limit and a
+  restriction editor with product/campaign/category/customer pickers). The publisher panel gained a
+  «کدهای تخفیف» page (sidebar entry + `/coupons`) with the same editor minus the owner selector and
+  minus the admin-only scopes; its pickers list only their own products and campaigns.
+* Seed: the `publisher` role now holds `coupons.read/create/update/delete`. **Re-run
+  `npm run db:seed` after deploying** — without it the publisher panel's coupon page answers
+  «دسترسی غیرمجاز» for every publisher account.
+
+### Verification
+
+* `scripts/test-coupons.mjs` grew to **52 checks**: the ownership matrix (403s for another
+  publisher's code/product/owner, a NAMED refusal when a publisher's code meets someone else's cart,
+  privacy of the two lists, non-transferable ownership), the scope matrix (preorder-only vs
+  ready-only vs installment-only, each accepted on its own kind and refused on the others), the
+  narrower discount base, the empty `appliesTo` refusal, the per-buyer limit, and a real concurrency
+  race — two simultaneous orders on a one-use-per-customer code, exactly one succeeds and the
+  database ends up with exactly one redemption and `usage_count = 1`.
+* `npm run test:smoke` — **19/19 suites**.
+* Browser: an admin-created «پیش‌خرید» code (`appliesTo: ["preorder"]`) discounted a campaign line in
+  the cart (۱۸۰٬۰۰۰ تومان off ۱٬۵۰۰٬۰۰۰), while a «محصولات آماده» code was refused with «کد تخفیف برای
+  نوع اقلام این سبد خرید قابل استفاده نیست.»; the publisher panel created a code through the UI
+  (pinned to its own publisher, restricted to its own product) and the admin page listed it with the
+  owner column; every test coupon and order was removed afterwards.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:

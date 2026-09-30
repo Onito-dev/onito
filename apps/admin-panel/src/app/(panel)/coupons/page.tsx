@@ -1,37 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Search, Plus, Pencil, Trash2, Ticket, Percent, Hash, Calendar } from "lucide-react";
-import type { Coupon, CreateCouponBody } from "@onito/shared-types";
+import { Search, Plus, Pencil, Trash2, Percent, Hash, Globe, Store } from "lucide-react";
+import type { Coupon, CouponAppliesTo } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatDateFa, formatNumberFa } from "@/lib/format";
 import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/ui";
+import CouponForm from "@/components/CouponForm";
 
 const PAGE_SIZE = 10;
 
-interface CouponForm {
-  code: string;
-  kind: "percentage" | "fixed_amount";
-  value: string;
-  minPurchaseToman: string;
-  maxDiscountToman: string;
-  usageLimit: string;
-  startsAt: string;
-  expiresAt: string;
-  isActive: boolean;
-}
-
-const EMPTY_FORM: CouponForm = {
-  code: "",
-  kind: "percentage",
-  value: "",
-  minPurchaseToman: "",
-  maxDiscountToman: "",
-  usageLimit: "",
-  startsAt: "",
-  expiresAt: "",
-  isActive: true,
+const APPLIES_LABELS: Record<CouponAppliesTo, string> = {
+  product: "آماده",
+  preorder: "پیش‌خرید",
+  installment: "اقساط",
 };
 
 export default function CouponsPage() {
@@ -39,6 +22,8 @@ export default function CouponsPage() {
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState<"" | "public" | "publisher">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(1);
 
   const [rows, setRows] = useState<Coupon[]>([]);
@@ -48,9 +33,7 @@ export default function CouponsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<CouponForm>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Coupon | null>(null);
   const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
 
   const fetchPage = useCallback(
@@ -63,6 +46,8 @@ export default function CouponsPage() {
           page: targetPage,
           pageSize: PAGE_SIZE,
           search: appliedSearch || undefined,
+          isActive: statusFilter || undefined,
+          owner: ownerFilter || undefined,
         })
         .then((res) => {
           const paginated = res as unknown as Paginated<Coupon>;
@@ -82,7 +67,7 @@ export default function CouponsPage() {
         cancelled = true;
       };
     },
-    [api, appliedSearch]
+    [api, appliedSearch, ownerFilter, statusFilter]
   );
 
   useEffect(() => fetchPage(page), [fetchPage, page]);
@@ -94,61 +79,15 @@ export default function CouponsPage() {
   }
 
   function openCreate() {
-    setForm(EMPTY_FORM);
-    setEditingId(null);
+    setEditing(null);
     setFormOpen(true);
     setError(null);
   }
 
-  function openEdit(c: Coupon) {
-    setForm({
-      code: c.code,
-      kind: c.kind,
-      value: String(c.value),
-      minPurchaseToman: c.minPurchaseToman != null ? String(c.minPurchaseToman) : "",
-      maxDiscountToman: c.maxDiscountToman != null ? String(c.maxDiscountToman) : "",
-      usageLimit: c.usageLimit != null ? String(c.usageLimit) : "",
-      startsAt: c.startsAt ? c.startsAt.slice(0, 10) : "",
-      expiresAt: c.expiresAt ? c.expiresAt.slice(0, 10) : "",
-      isActive: c.isActive,
-    });
-    setEditingId(c.id);
+  function openEdit(coupon: Coupon) {
+    setEditing(coupon);
     setFormOpen(true);
     setError(null);
-  }
-
-  async function submitForm(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.code.trim() || !form.value) {
-      setError("کد تخفیف و مقدار الزامی هستند.");
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const body: CreateCouponBody = {
-      code: form.code.trim(),
-      kind: form.kind,
-      value: Number(form.value),
-      isActive: form.isActive,
-    };
-    if (form.minPurchaseToman) body.minPurchaseToman = Number(form.minPurchaseToman);
-    if (form.maxDiscountToman) body.maxDiscountToman = Number(form.maxDiscountToman);
-    if (form.usageLimit) body.usageLimit = Number(form.usageLimit);
-    if (form.startsAt) body.startsAt = form.startsAt;
-    if (form.expiresAt) body.expiresAt = form.expiresAt;
-    try {
-      if (editingId) {
-        await api.coupons.update(editingId, body);
-      } else {
-        await api.coupons.create(body);
-      }
-      setFormOpen(false);
-      fetchPage(page);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "خطا در ذخیره کد تخفیف");
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function deactivate(id: string) {
@@ -172,7 +111,8 @@ export default function CouponsPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">کدهای تخفیف</h1>
           <p className="mt-1 text-xs text-slate-500">
-            مدیریت کدهای تخفیف و اعتبارسنجی
+            کد عمومی بسازید یا کد را به یک ناشر اختصاص دهید؛ نوع، سقف استفاده و محدودیت‌ها را
+            خودتان تعیین می‌کنید.
           </p>
         </div>
         <button
@@ -185,127 +125,12 @@ export default function CouponsPage() {
         </button>
       </header>
 
-      {/* Create / Edit form */}
-      {formOpen && (
-        <form
-          onSubmit={submitForm}
-          className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50/50 p-5"
-        >
-          <h2 className="mb-4 text-sm font-bold text-indigo-900">
-            {editingId ? "ویرایش کد تخفیف" : "کد تخفیف جدید"}
-          </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">کد تخفیف *</label>
-              <input
-                value={form.code}
-                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                placeholder="WELCOME10"
-                dir="ltr"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">نوع تخفیف *</label>
-              <select
-                value={form.kind}
-                onChange={(e) => setForm({ ...form, kind: e.target.value as "percentage" | "fixed_amount" })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-              >
-                <option value="percentage">درصدی</option>
-                <option value="fixed_amount">مبلغ ثابت</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                {form.kind === "percentage" ? "درصد تخفیف *" : "مبلغ تخفیف (تومان) *"}
-              </label>
-              <input
-                type="number"
-                value={form.value}
-                onChange={(e) => setForm({ ...form, value: e.target.value })}
-                placeholder={form.kind === "percentage" ? "10" : "50000"}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">حداقل خرید (تومان)</label>
-              <input
-                type="number"
-                value={form.minPurchaseToman}
-                onChange={(e) => setForm({ ...form, minPurchaseToman: e.target.value })}
-                placeholder="200000"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">حداکثر تخفیف (تومان)</label>
-              <input
-                type="number"
-                value={form.maxDiscountToman}
-                onChange={(e) => setForm({ ...form, maxDiscountToman: e.target.value })}
-                placeholder="100000"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">محدودیت استفاده</label>
-              <input
-                type="number"
-                value={form.usageLimit}
-                onChange={(e) => setForm({ ...form, usageLimit: e.target.value })}
-                placeholder="100"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">تاریخ شروع</label>
-              <input
-                type="date"
-                value={form.startsAt}
-                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">تاریخ انقضا</label>
-              <input
-                type="date"
-                value={form.expiresAt}
-                onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-            <div className="flex items-end">
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                فعال
-              </label>
-            </div>
-          </div>
-          <div className="mt-4 flex items-center gap-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
-            >
-              {saving ? "در حال ذخیره…" : editingId ? "ذخیره تغییرات" : "ایجاد کد"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFormOpen(false)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              انصراف
-            </button>
-          </div>
-        </form>
-      )}
+      <CouponForm
+        open={formOpen}
+        editing={editing}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => fetchPage(page)}
+      />
 
       {error ? <ErrorBox message={error} /> : null}
 
@@ -320,6 +145,30 @@ export default function CouponsPage() {
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
           />
         </form>
+        <select
+          value={ownerFilter}
+          onChange={(e) => {
+            setPage(1);
+            setOwnerFilter(e.target.value as "" | "public" | "publisher");
+          }}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+        >
+          <option value="">همهٔ کدها</option>
+          <option value="public">فقط کدهای عمومی</option>
+          <option value="publisher">فقط کدهای ناشران</option>
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value as "" | "true" | "false");
+          }}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-indigo-500"
+        >
+          <option value="">همهٔ وضعیت‌ها</option>
+          <option value="true">فعال</option>
+          <option value="false">غیرفعال</option>
+        </select>
       </div>
 
       {loading ? (
@@ -338,71 +187,110 @@ export default function CouponsPage() {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-semibold text-slate-500">
                   <th className="px-4 py-3 text-start">کد</th>
-                  <th className="px-4 py-3 text-start">نوع</th>
                   <th className="px-4 py-3 text-start">مقدار</th>
-                  <th className="px-4 py-3 text-start">حداقل خرید</th>
+                  <th className="px-4 py-3 text-start">مالک</th>
+                  <th className="px-4 py-3 text-start">اعمال روی</th>
                   <th className="px-4 py-3 text-start">استفاده</th>
+                  <th className="px-4 py-3 text-start">سقف هر نفر</th>
                   <th className="px-4 py-3 text-start">انقضا</th>
                   <th className="px-4 py-3 text-start">وضعیت</th>
                   <th className="px-4 py-3 text-start">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={row.id} className="transition-colors hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
-                      {row.code}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
-                      {row.kind === "percentage" ? (
-                        <span className="inline-flex items-center gap-1"><Percent className="h-3.5 w-3.5" /> درصدی</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1"><Hash className="h-3.5 w-3.5" /> مبلغ ثابت</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums font-semibold text-slate-900">
-                      {row.kind === "percentage" ? `${row.value}٪` : formatToman(row.value)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">
-                      {row.minPurchaseToman ? formatToman(row.minPurchaseToman) : "—"}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">
-                      {formatNumberFa(row.usageCount)}
-                      {row.usageLimit ? ` / ${formatNumberFa(row.usageLimit)}` : ""}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {formatDateFa(row.expiresAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={row.isActive ? "green" : "slate"}>
-                        {row.isActive ? "فعال" : "غیرفعال"}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(row)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          ویرایش
-                        </button>
-                        {row.isActive ? (
+                {rows.map((row) => {
+                  const appliesTo = row.appliesTo?.length
+                    ? row.appliesTo
+                    : (["product", "preorder", "installment"] as CouponAppliesTo[]);
+                  return (
+                    <tr key={row.id} className="transition-colors hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-indigo-700">
+                        {row.code}
+                        {row.restrictions?.length ? (
+                          <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] text-slate-500">
+                            {formatNumberFa(row.restrictions.length)} محدودیت
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 font-semibold tabular-nums text-slate-900">
+                        {row.kind === "percentage" ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Percent className="h-3.5 w-3.5" />
+                            {row.value}٪
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <Hash className="h-3.5 w-3.5" />
+                            {formatToman(row.value)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {row.publisherId ? (
+                          <span className="inline-flex items-center gap-1 text-slate-700">
+                            <Store className="h-3.5 w-3.5 text-slate-400" />
+                            {row.publisher?.nameFa ?? "ناشر"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-slate-700">
+                            <Globe className="h-3.5 w-3.5 text-emerald-500" />
+                            عمومی
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {appliesTo.map((key) => (
+                            <span
+                              key={key}
+                              className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700"
+                            >
+                              {APPLIES_LABELS[key]}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600">
+                        {formatNumberFa(row.usageCount)}
+                        {row.usageLimit ? ` / ${formatNumberFa(row.usageLimit)}` : " / ∞"}
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600">
+                        {row.perCustomerLimit ? formatNumberFa(row.perCustomerLimit) : "∞"}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500">
+                        {formatDateFa(row.expiresAt)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={row.isActive ? "green" : "slate"}>
+                          {row.isActive ? "فعال" : "غیرفعال"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={deactivatingId === row.id}
-                            onClick={() => deactivate(row.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60"
+                            onClick={() => openEdit(row)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            غیرفعال
+                            <Pencil className="h-3.5 w-3.5" />
+                            ویرایش
                           </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {row.isActive ? (
+                            <button
+                              type="button"
+                              disabled={deactivatingId === row.id}
+                              onClick={() => deactivate(row.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              غیرفعال
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

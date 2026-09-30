@@ -152,7 +152,17 @@ export class CatalogService {
       // A deactivated («بسته/غیرفعال» or «معلق») publisher stops selling: its
       // products would otherwise stay purchasable with no vendor to resolve
       // (the storefront cannot show which card to pay).
-      where: { status: "active", publisher: { status: "active" } },
+      //
+      // A product whose campaign is LIVE is a PRE-ORDER: it is deliberately not
+      // part of the ready-to-ship catalog. Selling the same board game as both
+      // "ready to ship" and "pre-order" split its page, its stock and its orders
+      // in two — the same product could be ordered at two prices. It exists
+      // once, as its campaign, until that campaign stops being active.
+      where: {
+        status: "active",
+        publisher: { status: "active" },
+        campaigns: { none: { status: "active" } },
+      },
       // Newest first — the storefront's homepage picks the top N games, so
       // latest additions must lead the list.
       orderBy: { createdAt: "desc" },
@@ -173,6 +183,13 @@ export class CatalogService {
     const include = {
       inventory: { select: { currentStock: true, reservedStock: true } },
       publisher: { select: { status: true } },
+      // The live campaign (when there is one) turns this page into a pre-order
+      // page instead of an add-to-cart page.
+      campaigns: {
+        where: { status: "active" },
+        select: { id: true, slug: true, titleFa: true, status: true },
+        take: 1,
+      },
     };
     const row =
       (await this.prisma.product.findUnique({ where: { slug: slugOrId }, include })) ??
@@ -183,11 +200,29 @@ export class CatalogService {
     if (row.publisher?.status !== "active") {
       throw new NotFoundException("این محصول در حال حاضر در دسترس نیست.");
     }
-    const { payload, inventory, publisher: _publisher, ...rest } = this.safe(row);
-    return this.withAvailability(
-      { ...rest, ...this.publicPayload(payload) },
-      (inventory as { currentStock: number; reservedStock: number } | null) ?? null
-    );
+    const safe = this.safe(row) as Record<string, unknown> & {
+      inventory: { currentStock: number; reservedStock: number } | null;
+      campaigns?: Array<{ id: string; slug: string; titleFa: string }>;
+    };
+    const { payload, inventory, publisher: _publisher, campaigns, ...rest } = safe;
+    const merged = { ...rest, ...this.publicPayload(payload) } as Record<string, unknown>;
+
+    // The campaign link is DB truth and is applied LAST, so neither a stale
+    // payload copy nor a cancelled campaign can leave a product flagged as a
+    // pre-order (or hide a live one). The storefront reads this to keep a
+    // product from being sold twice — as a ready product and as a pre-order.
+    const liveCampaign = campaigns?.[0];
+    if (liveCampaign) {
+      merged.preorderCampaign = liveCampaign;
+      merged.campaignId = liveCampaign.id;
+      merged.isKickstarter = true;
+    } else if (merged.campaignId || merged.isKickstarter) {
+      delete merged.preorderCampaign;
+      delete merged.campaignId;
+      merged.isKickstarter = false;
+    }
+
+    return this.withAvailability(merged, inventory ?? null);
   }
 
   async listPublishers() {
@@ -214,6 +249,72 @@ export class CatalogService {
     return this.withBankCardInfo({ ...rest, ...this.publicPayload(payload) });
   }
 
+  /**
+   * Turn a campaign row into the public pre-order record.
+   *
+   * A campaign and its linked product are ONE thing on the storefront, so the
+   * response carries the product itself as `game` (same columns+payload shape as
+   * `/catalog/products`), the publisher as `vendor`, and pins the three fields
+   * the storefront keys or charges on to the DATABASE:
+   *
+   * - `gameId`/`productId` — the real product id, so a pre-order line in the
+   *   cart is the product (orders, stock and coupons all resolve it; an old
+   *   build fell back to the CAMPAIGN id and every coupon rejected the cart).
+   * - `basePriceToman` — the product's price, which is exactly what the order
+   *   transaction charges for a campaign line without a tier. A campaign could
+   *   advertise a different "base price" and the buyer was shown a number the
+   *   order never charged.
+   * - `heroBanner`/`prototypeImages` — the campaign's own art when the panel set
+   *   some, otherwise the PRODUCT's cover and gallery: the images cannot drift
+   *   apart, and re-uploading the product cover updates the campaign page too.
+   */
+  private presentCampaign(
+    row: Record<string, unknown>,
+    product: Record<string, unknown> | null,
+    publisher: Record<string, unknown> | null,
+  ): Record<string, unknown> {
+    const { payload, product: _product, publisher: _publisher, ...rest } = row;
+    const record: Record<string, unknown> = { ...rest, ...this.publicPayload(payload) };
+    if (!product) return record;
+
+    const game = this.storefrontProduct(product);
+    const gallery = Array.isArray(game.galleryUrls) ? (game.galleryUrls as string[]) : [];
+    const recordHero = this.text(record.heroBannerUrl) || this.text(record.heroBanner);
+    const heroBanner = recordHero || this.text(game.coverUrl);
+    const ownPrototypes = Array.isArray(record.prototypeUrls) && record.prototypeUrls.length
+      ? (record.prototypeUrls as string[])
+      : Array.isArray(record.prototypeImages) && record.prototypeImages.length
+        ? (record.prototypeImages as string[])
+        : [];
+    const prototypeImages = ownPrototypes.length ? ownPrototypes : gallery;
+
+    return {
+      ...record,
+      gameId: game.id,
+      productId: game.id,
+      game,
+      basePriceToman: Number(game.priceToman ?? record.basePriceToman ?? 0),
+      heroBanner,
+      heroBannerUrl: heroBanner,
+      prototypeImages,
+      prototypeUrls: prototypeImages,
+      ...(publisher
+        ? { vendorId: publisher.id, vendor: this.withBankCardInfo(publisher) }
+        : {}),
+    };
+  }
+
+  /** Trimmed string accessor for optional payload/column values. */
+  private text(value: unknown): string {
+    return typeof value === "string" ? value.trim() : "";
+  }
+
+  /** Columns + payload for one product, exactly as /catalog/products serves it. */
+  private storefrontProduct(row: Record<string, unknown>): Record<string, unknown> {
+    const { payload, ...rest } = row;
+    return { ...rest, ...this.publicPayload(payload) } as Record<string, unknown>;
+  }
+
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
       // A cancelled campaign is a removed campaign: the panels' "delete"
@@ -222,10 +323,13 @@ export class CatalogService {
       // publisher's campaigns are gone with it (same rule as its products).
       where: { status: { not: "cancelled" }, publisher: { status: "active" } },
       orderBy: { createdAt: "asc" },
+      include: { product: true, publisher: true },
     });
     return rows.map((r) => {
-      const { payload, ...rest } = this.safe(r);
-      return { ...rest, ...this.publicPayload(payload) };
+      const safe = this.safe(r) as Record<string, unknown>;
+      const product = (safe.product ?? null) as Record<string, unknown> | null;
+      const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
+      return this.presentCampaign(safe, product, publisher);
     });
   }
 
@@ -270,21 +374,21 @@ export class CatalogService {
   }
 
   async getCampaign(slugOrId: string) {
+    const include = {
+      product: true,
+      publisher: true,
+    } as const;
     const row =
-      (await this.prisma.campaign.findUnique({
-        where: { slug: slugOrId },
-        include: { publisher: { select: { status: true } } },
-      })) ??
-      (await this.prisma.campaign.findUnique({
-        where: { id: slugOrId },
-        include: { publisher: { select: { status: true } } },
-      }));
+      (await this.prisma.campaign.findUnique({ where: { slug: slugOrId }, include })) ??
+      (await this.prisma.campaign.findUnique({ where: { id: slugOrId }, include }));
     // Same rule as the list: a cancelled campaign is no longer public. The
     // authenticated /v1/campaigns/:id endpoint still reads it for the panels.
     if (!row || row.status === "cancelled" || row.publisher?.status !== "active") {
       throw new NotFoundException("کمپین یافت نشد.");
     }
-    const { payload, publisher: _publisher, ...rest } = this.safe(row);
-    return { ...rest, ...this.publicPayload(payload) };
+    const safe = this.safe(row) as Record<string, unknown>;
+    const product = (safe.product ?? null) as Record<string, unknown> | null;
+    const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
+    return this.presentCampaign(safe, product, publisher);
   }
 }

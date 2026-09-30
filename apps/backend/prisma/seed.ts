@@ -97,6 +97,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     // No settlements.*: the publisher is PAID directly (card-to-card) and
     // confirms the receipt themselves — there is no statement to show them.
     "reports.read",
+    // Discount codes for the publisher's OWN catalog: the coupon service pins
+    // every code they create to their publisherId, and a coupon with no owning
+    // publisher (a public code) can only be made by an admin.
+    "coupons.read", "coupons.create", "coupons.update", "coupons.delete",
     // Stock of the publisher's OWN games (service-scoped by publisherId), so a
     // publisher can say how many copies they have instead of asking an admin.
     "inventory.read", "inventory.adjust",

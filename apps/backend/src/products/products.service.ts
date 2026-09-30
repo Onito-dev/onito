@@ -159,6 +159,19 @@ export class ProductsService {
     const product = await withUniqueConflict("محصول", () =>
       this.prisma.product.update({ where: { id }, data })
     );
+
+    // A price change moves the linked campaigns' advertised base price with it.
+    // The public campaign page is already derived from the product (the catalog
+    // overrides `basePriceToman` with the product's price on read), so this is
+    // what keeps the PANELS — admin and publisher — showing the same number the
+    // storefront charges instead of a stale copy of the old price.
+    if (product.priceToman !== existing.priceToman) {
+      await this.prisma.campaign.updateMany({
+        where: { productId: id },
+        data: { basePriceToman: product.priceToman },
+      });
+    }
+
     await this.audit.write({
       actor,
       ip,

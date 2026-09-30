@@ -41,6 +41,7 @@ const SUITES = [
   "test-inventory-orders.mjs",
   "test-notifications.mjs",
   "test-campaigns-payments.mjs",
+  "test-campaign-product-sync.mjs",
   "test-order-mapping.mjs",
   "test-content-approvals-settlements.mjs",
   // Needs the storefront server on STORE_URL — keep it last.

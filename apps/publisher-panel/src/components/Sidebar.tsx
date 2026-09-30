@@ -11,6 +11,7 @@ import {
   ShoppingCart,
   ReceiptText,
   Megaphone,
+  Ticket,
   CalendarClock,
   BarChart3,
   ClipboardList,
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { href: "/inventory", label: "موجودی", icon: Warehouse },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
+  { href: "/coupons", label: "کدهای تخفیف", icon: Ticket },
   { href: "/approvals", label: "درخواست‌های من", icon: ClipboardList },
   { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3 },
 ];

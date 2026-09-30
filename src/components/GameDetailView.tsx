@@ -180,8 +180,15 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
+  // A product with a LIVE campaign is a PRE-ORDER: the campaign page owns the
+  // sale. Letting it be added to the cart here would sell the same board game
+  // twice — once ready to ship, once as a pre-order — at two prices, and the
+  // pre-order's stock/quota would never see the sale.
+  const preorderCampaign = game.preorderCampaign;
+  const isPreorder = Boolean(preorderCampaign);
+
   const handleBuy = () => {
-    if (!game.inStock) return;
+    if (!game.inStock || isPreorder) return;
     onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
 
@@ -500,28 +507,48 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </div>
             </div>
 
+            {isPreorder && (
+              <div className="rounded-2xl border border-purple-500/30 bg-purple-500/10 p-3 text-xs text-purple-800 dark:text-purple-200 flex items-start gap-2">
+                <Flame className="w-4 h-4 shrink-0 mt-0.5 text-purple-600 dark:text-purple-400" />
+                <span>
+                  این محصول در حال <strong>پیش‌خرید</strong> است؛ سفارش آن فقط از صفحهٔ کمپین ثبت
+                  می‌شود تا قیمت، موجودی و شرایط همان پیش‌خرید اعمال شود.
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <button
                 id="add-game-to-cart-btn"
                 onClick={handleBuy}
-                disabled={!game.inStock}
+                disabled={!game.inStock || isPreorder}
                 className={
-                  game.inStock
+                  game.inStock && !isPreorder
                     ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                     : "w-full bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] font-black py-3.5 px-6 rounded-2xl border border-[var(--cs-border-subtle)] text-sm flex items-center justify-center gap-2 cursor-not-allowed"
                 }
               >
                 <ShoppingCart className="w-4 h-4" />
-                <span>{game.inStock ? 'افزودن به سبد خرید' : 'ناموجود — فعلاً قابل سفارش نیست'}</span>
+                <span>
+                  {isPreorder
+                    ? 'در حال پیش‌خرید — از صفحهٔ کمپین سفارش دهید'
+                    : game.inStock
+                      ? 'افزودن به سبد خرید'
+                      : 'ناموجود — فعلاً قابل سفارش نیست'}
+                </span>
               </button>
 
               {game.isKickstarter && game.campaignId && onViewCampaign && (
                 <button
                   onClick={() => onViewCampaign(game.campaignId!)}
-                  className="w-full bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-purple-700 dark:text-purple-300 font-bold py-3.5 px-4 rounded-2xl border border-purple-500/25 text-xs transition-colors flex items-center justify-center gap-1.5"
+                  className={
+                    isPreorder
+                      ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-4 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-colors flex items-center justify-center gap-1.5"
+                      : "w-full bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-purple-700 dark:text-purple-300 font-bold py-3.5 px-4 rounded-2xl border border-purple-500/25 text-xs transition-colors flex items-center justify-center gap-1.5"
+                  }
                 >
-                  <Flame className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                  <span>مشاهده کمپین کیک‌استارتر</span>
+                  <Flame className="w-4 h-4" />
+                  <span>{isPreorder ? 'ثبت پیش‌خرید در صفحهٔ کمپین' : 'مشاهده کمپین کیک‌استارتر'}</span>
                 </button>
               )}
             </div>

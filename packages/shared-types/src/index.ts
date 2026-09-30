@@ -1099,6 +1099,27 @@ export const couponRestrictionScopeEnum = z.enum([
 ]);
 export type CouponRestrictionScope = z.infer<typeof couponRestrictionScopeEnum>;
 
+/**
+ * What a coupon may be spent on.
+ *
+ * A cart line has two independent properties: its KIND — `preorder` for a
+ * campaign line, `product` for a ready one — and its PAYMENT — `installment`
+ * when a payment plan is attached. A line is eligible when the coupon lists its
+ * kind, or when the line pays through a plan and the coupon lists `installment`.
+ *
+ * The two kinds are exclusive on purpose: `["product"]` is a ready-products
+ * code and does NOT cover pre-orders, `["preorder"]` is a pre-order code, and
+ * `["installment"]` alone covers every line paid in installments (ready or
+ * pre-order). All three (the stored default) means «any line».
+ */
+export const couponAppliesToEnum = z.enum(["product", "preorder", "installment"]);
+export type CouponAppliesTo = z.infer<typeof couponAppliesToEnum>;
+export const DEFAULT_COUPON_APPLIES_TO: CouponAppliesTo[] = [
+  "product",
+  "preorder",
+  "installment",
+];
+
 export const couponSchema = z.object({
   id: uuid(),
   code: z.string().min(1),
@@ -1108,10 +1129,26 @@ export const couponSchema = z.object({
   maxDiscountToman: tomans().optional(),
   usageLimit: z.number().int().positive().optional(),
   usageCount: z.number().int().nonnegative(),
+  /**
+   * Per-buyer cap, independent of the global `usageLimit`: a coupon can be
+   * unlimited overall and still allow only N uses per customer.
+   */
+  perCustomerLimit: z.number().int().positive().optional(),
+  /** Which cart lines the coupon may discount (defaults to all three). */
+  appliesTo: z.array(couponAppliesToEnum).min(1).optional(),
   startsAt: timestamptz().optional(),
   expiresAt: timestamptz().optional(),
   isActive: z.boolean(),
   createdAt: timestamptz(),
+  /**
+   * Owning publisher. `null` marks a PUBLIC coupon: only an admin-level caller
+   * can create one, and it applies to every publisher's lines. A publisher's
+   * own coupons are locked to that publisher's products and campaigns.
+   */
+  publisherId: uuid().optional(),
+  publisher: z
+    .object({ id: uuid(), nameFa: z.string() })
+    .optional(),
   restrictions: z
     .array(
       z.object({
@@ -1130,7 +1167,14 @@ export const couponRestrictionBodySchema = z.object({
 export type CouponRestrictionBody = z.infer<typeof couponRestrictionBodySchema>;
 
 export const createCouponBodySchema = couponSchema
-  .omit({ id: true, usageCount: true, isActive: true, createdAt: true, restrictions: true })
+  .omit({
+    id: true,
+    usageCount: true,
+    isActive: true,
+    createdAt: true,
+    restrictions: true,
+    publisher: true,
+  })
   .extend({
     isActive: z.boolean().optional(),
     restrictions: z.array(couponRestrictionBodySchema).optional(),
@@ -1138,7 +1182,7 @@ export const createCouponBodySchema = couponSchema
 export type CreateCouponBody = z.infer<typeof createCouponBodySchema>;
 
 export const updateCouponBodySchema = couponSchema
-  .omit({ id: true, usageCount: true, createdAt: true })
+  .omit({ id: true, usageCount: true, createdAt: true, publisher: true })
   .partial()
   .extend({ restrictions: z.array(couponRestrictionBodySchema).optional() });
 export type UpdateCouponBody = z.infer<typeof updateCouponBodySchema>;
@@ -1159,6 +1203,10 @@ export const validateCouponBodySchema = z.object({
         // price, add-ons are charged once per line), otherwise the shown
         // discount would not be the discount the order applies.
         campaignTierId: uuid().optional(),
+        // The plan does not change the price, but it makes the line an
+        // INSTALLMENT line — which decides whether a coupon scoped to
+        // installments (or to ready products only) applies to it.
+        installmentPlanId: uuid().optional(),
         quantity: z.number().int().positive(),
         addons: z.array(orderItemAddonInputSchema).optional(),
       })

@@ -201,6 +201,11 @@ export interface BoardGame {
 
   isKickstarter: boolean;
   campaignId?: string;
+  /**
+   * Present when a LIVE campaign is pre-selling this product: the product is a
+   * pre-order right now, so the campaign page — not this page — owns the sale.
+   */
+  preorderCampaign?: { id: string; slug?: string; titleFa?: string };
 
   rating: number;
   reviewsCount: number;

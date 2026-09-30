@@ -152,14 +152,15 @@ model Customer {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
-  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  addresses  CustomerAddress[]
-  tagLinks   CustomerTagLink[]
-  activities CustomerActivity[]
-  orders     Order[]
-  payments   Payment[]
-  wallet     Wallet?
-  walletTxs  WalletTransaction[]
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses   CustomerAddress[]
+  tagLinks    CustomerTagLink[]
+  activities  CustomerActivity[]
+  orders      Order[]
+  payments    Payment[]
+  wallet      Wallet?
+  walletTxs   WalletTransaction[]
+  redemptions CouponRedemption[]
 
   @@map("customers")
 }
@@ -254,6 +255,7 @@ model Publisher {
   campaigns        Campaign[]
   settlements      Settlement[]
   approvalRequests ApprovalRequest[]
+  coupons          Coupon[]
 
   @@map("publishers")
 }
@@ -814,13 +816,29 @@ model Coupon {
   maxDiscountToman  BigInt?   @map("max_discount_toman")
   usageLimit        Int?      @map("usage_limit")
   usageCount        Int       @default(0) @map("usage_count")
+  // Per-buyer cap, checked against coupon_redemptions. NULL = no per-buyer cap,
+  // so a coupon may be unlimited overall and still limited to N uses per person.
+  perCustomerLimit  Int?      @map("per_customer_limit")
+  // Which cart lines the coupon may discount: product / preorder / installment.
+  // A line is eligible when its tags intersect this list ("product" is on every
+  // item line, "preorder" marks campaign lines, "installment" marks lines with a
+  // payment plan). Rows predating the column default to all three.
+  appliesTo         Json      @default("[\"product\", \"preorder\", \"installment\"]") @map("applies_to")
   startsAt          DateTime? @map("starts_at") @db.Timestamptz()
   expiresAt         DateTime? @map("expires_at") @db.Timestamptz()
   isActive          Boolean   @default(true) @map("is_active")
+  // NULL = public coupon (admin-created): applies to any publisher's lines.
+  // Set = the owning publisher: usable only on that publisher's products and
+  // campaigns. RESTRICT so a publisher that already has coupons can never be
+  // hard-deleted out from under them (the publisher service deactivates instead).
+  publisherId       String?   @map("publisher_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
 
+  publisher    Publisher?          @relation(fields: [publisherId], references: [id], onDelete: Restrict)
   restrictions CouponRestriction[]
+  redemptions  CouponRedemption[]
 
+  @@index([publisherId])
   @@map("coupons")
 }
 
@@ -834,6 +852,29 @@ model CouponRestriction {
 
   @@index([couponId])
   @@map("coupon_restrictions")
+}
+
+/**
+ * One row per successful coupon application. `coupons.usage_count` stays the
+ * global counter; these rows are what the PER-CUSTOMER limit is counted from,
+ * and they keep an audit trail of who used which code on which order.
+ *
+ * Both FKs cascade: removing a coupon or a customer must not leave orphaned
+ * redemption history behind that would keep counting against a limit.
+ */
+model CouponRedemption {
+  id         String   @id @default(uuid()) @db.Uuid
+  couponId   String   @map("coupon_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  orderId    String?  @map("order_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  coupon   Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, customerId])
+  @@index([customerId])
+  @@map("coupon_redemptions")
 }
 
 // ═════════════════════════════════════════════════════════════════════════

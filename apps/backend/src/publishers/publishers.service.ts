@@ -349,7 +349,17 @@ export class PublishersService {
     const existing = await this.prisma.publisher.findUnique({
       where: { id },
       include: {
-        _count: { select: { products: true, campaigns: true, settlements: true } },
+        _count: {
+          select: {
+            products: true,
+            campaigns: true,
+            settlements: true,
+            // Issued discount codes are history too: the coupons' FK is
+            // RESTRICT, so deleting a publisher that minted codes would fail
+            // (and take the codes down with it). Deactivating keeps both.
+            coupons: true,
+          },
+        },
       },
     });
     if (!existing) throw new NotFoundException("ناشر یافت نشد.");
@@ -357,7 +367,8 @@ export class PublishersService {
     const referenced =
       existing._count.products > 0 ||
       existing._count.campaigns > 0 ||
-      existing._count.settlements > 0;
+      existing._count.settlements > 0 ||
+      existing._count.coupons > 0;
 
     if (!referenced) {
       try {

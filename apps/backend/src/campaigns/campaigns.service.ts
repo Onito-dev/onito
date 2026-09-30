@@ -178,6 +178,20 @@ export class CampaignsService {
       throw new ForbiddenException("دسترسی غیرمجاز.");
     }
 
+    // The linked product must exist and belong to the campaign's publisher.
+    // Without this check a campaign could front another publisher's product —
+    // its pre-order page would sell an item whose money belongs to someone else.
+    const product = await this.prisma.product.findUnique({
+      where: { id: body.productId },
+      select: { id: true, publisherId: true, priceToman: true },
+    });
+    if (!product) {
+      throw new BadRequestException("محصول انتخاب‌شده برای کمپین یافت نشد.");
+    }
+    if (product.publisherId !== body.publisherId) {
+      throw new BadRequestException("محصول انتخاب‌شده به این ناشر تعلق ندارد.");
+    }
+
     const data = pick<Prisma.CampaignCreateInput>(
       body as unknown as Record<string, unknown>,
       CAMPAIGN_UPDATE_FIELDS
@@ -185,6 +199,12 @@ export class CampaignsService {
     data.publisher = { connect: { id: body.publisherId } };
     data.product = { connect: { id: body.productId } };
     if (!data.status) data.status = "draft";
+    // Price parity with the product. The order transaction prices a campaign
+    // line (without a tier) from `products.price_toman`, so a campaign that
+    // advertises its own "base price" shows the buyer a number nothing ever
+    // charges. The product's price is the single source of truth; tiers stay
+    // free to carry their own (higher) prices because the order honors them.
+    data.basePriceToman = product.priceToman;
 
     if (body.tiers?.length) {
       data.tiers = { create: body.tiers.map((t) => pick<Prisma.CampaignTierCreateWithoutCampaignInput>(t as unknown as Record<string, unknown>, ["titleFa", "titleEn", "priceToman", "pledgeAmountToman", "originalPriceToman", "descriptionFa", "includesFa", "estimatedDelivery", "limitCount", "isFeatured", "sortOrder"])) };
@@ -225,6 +245,7 @@ export class CampaignsService {
         stretchGoals: { select: { id: true } },
         updates: { select: { id: true } },
         faqs: { select: { id: true } },
+        product: { select: { priceToman: true } },
       },
     });
     if (!existing) throw new NotFoundException("کمپین یافت نشد.");
@@ -238,6 +259,9 @@ export class CampaignsService {
       body as unknown as Record<string, unknown>,
       CAMPAIGN_UPDATE_FIELDS
     );
+    // Same price parity as create: the campaign's base price is always the
+    // linked product's price, so the pre-order page and the order agree.
+    data.basePriceToman = existing.product.priceToman;
 
     // Nested relations: each list is synced in place by id (see syncNested).
     const rows = (list: unknown) => list as ReadonlyArray<Record<string, unknown>>;

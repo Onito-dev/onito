@@ -300,6 +300,33 @@ async function main() {
     await prisma.paymentInstallment.deleteMany({ where: { orderId: id } });
     await prisma.order.delete({ where: { id } });
   }
+
+  // A coupon application left a redemption row behind. Removing the order must
+  // take that row with it AND give the code's counter back, or the ledger and
+  // `usage_count` drift apart run after run (and a per-buyer limit would later
+  // be counted from phantom uses pointing at orders that no longer exist).
+  const orderIds = createdOrderIds.filter(Boolean);
+  if (orderIds.length) {
+    const redemptions = await prisma.couponRedemption.findMany({
+      where: { orderId: { in: orderIds } },
+      select: { id: true, couponId: true },
+    });
+    if (redemptions.length) {
+      await prisma.couponRedemption.deleteMany({
+        where: { id: { in: redemptions.map((r) => r.id) } },
+      });
+      for (const couponId of new Set(redemptions.map((r) => r.couponId))) {
+        await prisma.coupon.update({
+          where: { id: couponId },
+          data: {
+            usageCount: {
+              decrement: redemptions.filter((r) => r.couponId === couponId).length,
+            },
+          },
+        });
+      }
+    }
+  }
   await prisma.$disconnect();
   console.log(`🧹 cleaned up ${createdOrderIds.filter(Boolean).length} test orders`);
 

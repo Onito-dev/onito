@@ -31,8 +31,14 @@ import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 /**
  * Coupons domain — Phase 4.
  * Percentage / fixed-amount coupons with start/end dates, min purchase,
- * usage limits, and product/category/customer/campaign restrictions.
- * Application happens server-side at order time (see CouponsService.applyToOrder).
+ * global + per-buyer usage limits, line scopes (ready products / pre-orders /
+ * installments) and product/category/customer/campaign restrictions.
+ *
+ * Ownership: a coupon either belongs to one publisher (created from the
+ * publisher panel — usable only on that publisher's products and campaigns) or
+ * is PUBLIC (admin-created, usable anywhere). The service derives ownership
+ * from the caller's role, never from the request body alone.
+ * Application happens server-side at order time (see CouponsService.prepareForOrder).
  */
 @Controller("v1/coupons")
 @UseGuards(AuthGuard, PermissionsGuard)
@@ -41,8 +47,8 @@ export class CouponsController {
 
   @Get()
   @Permissions("coupons.read")
-  async list(@Query() query: Record<string, unknown>) {
-    return { success: true, data: await this.coupons.list(query) };
+  async list(@Query() query: Record<string, unknown>, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.coupons.list(query, user) };
   }
 
   /**
@@ -64,8 +70,8 @@ export class CouponsController {
 
   @Get(":id")
   @Permissions("coupons.read")
-  async get(@Param("id") id: string) {
-    return { success: true, data: await this.coupons.get(id) };
+  async get(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.coupons.get(id, user) };
   }
 
   @Post()

@@ -15,7 +15,7 @@ import type {
 } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { ErrorBox, Spinner } from "@/components/ui";
-import { CAMPAIGN_STATUS } from "@/lib/format";
+import { CAMPAIGN_STATUS, formatToman } from "@/lib/format";
 
 /**
  * One form for both flows: `campaignId` absent = create، present = edit.
@@ -65,6 +65,13 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     { titleFa: "", priceToman: "", sortOrder: "1" },
   ]);
   const [faqs, setFaqs] = useState<FaqRow[]>([]);
+
+  // The linked product owns the campaign's base price — the API pins it on
+  // every write — so the form SHOWS that number instead of the stored copy,
+  // which can be stale the moment the product's price changes.
+  const selectedProductPrice =
+    products.find((p) => p.id === form.productId)?.priceToman ??
+    (Number(form.basePriceToman) || 0);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,7 +185,10 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
       slug: form.slug.trim() || `campaign-${Date.now()}`,
       status: form.status as CampaignStatus,
       goalToman: Number(form.goalToman) || 0,
-      basePriceToman: Number(form.basePriceToman) || 0,
+      // `basePriceToman` is deliberately NOT sent: a campaign's base price is
+      // the linked product's price, and the API pins it on every write. The
+      // order charges the product price for a campaign line without a tier, so
+      // letting the two drift apart showed buyers a price nothing charged.
       minimumOrder: Number(form.minimumOrder) || 1,
       installmentSupported: form.installmentSupported,
       tiers: cleanTiers(),
@@ -350,7 +360,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
                     <option value="">انتخاب محصول…</option>
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.titleFa}
+                        {p.titleFa} — {formatToman(p.priceToman)}
                       </option>
                     ))}
                   </select>
@@ -423,15 +433,18 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
               />
             </div>
             <div>
-              <label className={labelCls}>قیمت پایه (تومان) *</label>
+              <label className={labelCls}>قیمت پایه (تومان)</label>
               <input
-                required
                 type="number"
-                min="0"
-                value={form.basePriceToman}
-                onChange={(e) => setField("basePriceToman", e.target.value)}
-                className={inputCls}
+                value={selectedProductPrice}
+                readOnly
+                disabled
+                className={`${inputCls} bg-slate-100`}
               />
+              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                قیمت پایه همیشه همان قیمت محصول انتخاب‌شده است؛ برای تغییر آن، قیمت محصول را ویرایش
+                کنید.
+              </p>
             </div>
             <div>
               <label className={labelCls}>قیمت زودهنگام</label>

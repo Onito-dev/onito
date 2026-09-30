@@ -193,10 +193,47 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     if (!route.campaignSlug) return null;
     return campaigns.find((campaign) => campaign.slug === route.campaignSlug || campaign.id === route.campaignSlug)?.id || null;
   }, [campaigns, route.campaignSlug]);
+  // A product whose campaign is LIVE is not in the ready-product list (it is
+  // sold as its pre-order), so a direct link to its page cannot be resolved
+  // from `games`. It is fetched on demand and kept in its own slot: appending it
+  // to `games` would put it back into the shop grid, which is exactly what a
+  // live pre-order must not do.
+  const [directGame, setDirectGame] = useState<BoardGame | null>(null);
+  useEffect(() => {
+    if (!route.gameSlug || isLoading) return;
+    const inList = games.some(
+      (game) => game.slug === route.gameSlug || game.id === route.gameSlug
+    );
+    if (inList) {
+      setDirectGame(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/games/${encodeURIComponent(route.gameSlug)}`)
+      .then((res) => res.json())
+      .then((res) => {
+        if (cancelled) return;
+        setDirectGame(res?.success && res.data ? (res.data as BoardGame) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setDirectGame(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [route.gameSlug, games, isLoading]);
+
   const selectedGameId = useMemo(() => {
     if (!route.gameSlug) return null;
-    return games.find((game) => game.slug === route.gameSlug || game.id === route.gameSlug)?.id || null;
-  }, [games, route.gameSlug]);
+    const listed = games.find(
+      (game) => game.slug === route.gameSlug || game.id === route.gameSlug
+    );
+    if (listed) return listed.id;
+    return directGame &&
+      (directGame.slug === route.gameSlug || directGame.id === route.gameSlug)
+      ? directGame.id
+      : null;
+  }, [games, directGame, route.gameSlug]);
   const selectedVendorId = useMemo(() => {
     if (!route.vendorSlug) return null;
     return vendors.find((vendor) => vendor.slug === route.vendorSlug || vendor.id === route.vendorSlug)?.id || null;
@@ -402,7 +439,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   ) => {
     const newItem: CartItem = {
       id: `pledge_${Date.now()}`,
-      gameId: campaign.game?.id || campaign.gameId || campaign.id,
+      // The line must carry the LINKED PRODUCT's id, not the campaign's: the
+      // order, the stock and the coupon engine all resolve an item through the
+      // product. A campaign id here made any discount code reject the whole
+      // cart («محصول نامعتبر») and pointed the order at a non-existent product.
+      // The public campaign payload now always embeds the product (`game`) and
+      // its id (`productId`), so the fallback chain ends at the campaign id only
+      // for a legacy payload.
+      gameId: campaign.productId || campaign.game?.id || campaign.gameId || campaign.id,
       gameTitleFa: campaign.titleFa,
       gameTitleEn: campaign.titleEn,
       coverImage: tier.thumbnail || campaign.heroBanner,
@@ -445,7 +489,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
     const newItem: CartItem = {
       id: `preorder_${campaign.id}_${Date.now()}`,
-      gameId: campaign.gameId || campaign.id,
+      // Same rule as a tier pledge: the product id identifies the line.
+      gameId: campaign.productId || campaign.game?.id || campaign.gameId || campaign.id,
       gameTitleFa: campaign.titleFa,
       gameTitleEn: campaign.titleEn,
       coverImage: campaign.heroBanner,
@@ -929,7 +974,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         ) : selectedGameId ? (
           /* VIEW 3: Single Board Game Specs View */
           (() => {
-            const gm = games.find(g => g.id === selectedGameId || g.slug === selectedGameId);
+            const gm = games.find(g => g.id === selectedGameId || g.slug === selectedGameId)
+              ?? (directGame && (directGame.id === selectedGameId || directGame.slug === selectedGameId) ? directGame : undefined);
             if (!gm) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">

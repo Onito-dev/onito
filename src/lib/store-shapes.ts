@@ -175,8 +175,49 @@ export function normalizeVendor(raw: RawRecord): RawRecord {
   };
 }
 
-/** Coerce any backend campaign row into the store's campaign shape. */
+/**
+ * Coerce any backend campaign row into the store's campaign shape.
+ *
+ * A pre-order and the product it pre-sells are ONE thing in the store: the
+ * campaign page reads the product's price and, unless the publisher uploaded
+ * campaign-specific art, the product's images. The public catalog already pins
+ * those (it embeds the product as `game` and derives the base price from it);
+ * these fallbacks guarantee the same result for a payload-shaped record — an
+ * older cached response, or the store's own seed data — so a campaign can never
+ * advertise a price the order does not charge or an empty hero image while its
+ * product has a cover.
+ */
 export function normalizeCampaign(raw: RawRecord): RawRecord {
+  const game =
+    raw.game && typeof raw.game === "object"
+      ? normalizeGame(raw.game as RawRecord)
+      : undefined;
+  const gameImages = (game?.images ?? {}) as RawRecord;
+  const gameGallery = asStringArray(gameImages.gallery);
+
+  // Empty string, not `undefined`: every consumer renders the hero as an <img>
+  // src, and a campaign with no art of its own and no product cover must still
+  // render a placeholder instead of a broken image.
+  const heroBanner =
+    asString(raw.heroBanner) ||
+    asString(raw.heroBannerUrl) ||
+    asString(gameImages.cover) ||
+    "/placeholder-game.svg";
+
+  const ownPrototypes = asStringArray(raw.prototypeImages);
+  const ownPrototypeUrls = asStringArray(raw.prototypeUrls);
+  const prototypeImages = ownPrototypes.length
+    ? ownPrototypes
+    : ownPrototypeUrls.length
+      ? ownPrototypeUrls
+      : gameGallery;
+
+  // The linked product's id — the cart, the order and the coupon engine all
+  // key a pre-order line on it.
+  const linkedProductId =
+    asString(raw.productId) || asString(raw.gameId) || asString(game?.id);
+  const basePriceToman = asNumber(raw.basePriceToman) || asNumber(game?.priceToman);
+
   return {
     ...raw,
     id: asString(raw.id),
@@ -190,11 +231,12 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     stretchGoals: Array.isArray(raw.stretchGoals) ? raw.stretchGoals : [],
     updates: Array.isArray(raw.updates) ? raw.updates : [],
     faqs: Array.isArray(raw.faqs) ? raw.faqs : [],
-    prototypeImages: asStringArray(raw.prototypeImages),
+    heroBanner,
+    prototypeImages,
+    basePriceToman,
+    ...(linkedProductId ? { productId: linkedProductId, gameId: linkedProductId } : {}),
     // Nested game/vendor, when the payload embeds them, get the same defense.
-    ...(raw.game && typeof raw.game === "object"
-      ? { game: normalizeGame(raw.game as RawRecord) }
-      : {}),
+    ...(game ? { game } : {}),
     ...(raw.vendor && typeof raw.vendor === "object"
       ? { vendor: normalizeVendor(raw.vendor as RawRecord) }
       : {}),
