@@ -1,7 +1,20 @@
+/** Parse a positive integer env value, falling back when it is absent/invalid. */
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const parsed = parseInt(raw ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export const configuration = () => {
   const rawPort = parseInt(process.env.PORT || "4200", 10);
   return {
     port: Number.isFinite(rawPort) && rawPort > 0 ? rawPort : 4200,
+  // Requests allowed per client IP per window (see main.ts). Configurable
+  // because the storefront reaches this API through its own server-side proxy:
+  // every storefront visitor then arrives from one IP and shares this single
+  // bucket, so a limit tuned for direct API traffic silently caps the whole
+  // site. Raise it without a rebuild when the storefront proxies here.
+  rateLimitMax: positiveInt(process.env.RATE_LIMIT_MAX, 600),
+  rateLimitWindow: process.env.RATE_LIMIT_WINDOW || "1 minute",
   nodeEnv: process.env.NODE_ENV || "development",
   databaseUrl: process.env.DATABASE_URL || "",
   jwtSecret: process.env.JWT_SECRET || "change-me-in-production",

@@ -24,7 +24,12 @@ async function bootstrap() {
   await raw.register(cookie as never, { secret: configuration().cookieSecret });
   // Generous limit: the three panels + storefront + test suites all share
   // one dev machine/IP; 100 req/min is too tight for concurrent dev usage.
-  await raw.register(rateLimit as never, { max: 600, timeWindow: "1 minute" });
+  // Overridable (RATE_LIMIT_MAX / RATE_LIMIT_WINDOW) because the storefront
+  // proxies to this API server-side, so all of its visitors share one bucket.
+  await raw.register(rateLimit as never, {
+    max: configuration().rateLimitMax,
+    timeWindow: configuration().rateLimitWindow,
+  });
   // Image uploads arrive as RAW bytes (`Content-Type: image/*`), which Fastify
   // rejects with 415 out of the box. Collecting them as a Buffer here is what
   // lets the upload route stay dependency-free — no multipart plugin. The

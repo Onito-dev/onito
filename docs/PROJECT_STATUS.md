@@ -1175,6 +1175,34 @@ became light.
   pale emerald tint, and the profile wallet card resolved to amber-700 (both readable); in
   dark mode the profile card still resolves to the pale amber it had before.
 
+## 4o. Throttled requests were reported as 500 instead of 429 (2026-09-30, ninth pass)
+
+A load test of the storefront surfaced this: once the backend's rate limiter kicked in,
+every rejected request came back as a **500 Internal Server Error** instead of the correct
+429.
+
+`@fastify/rate-limit` does not raise a Nest `HttpException`; it throws a plain `Error`
+carrying `statusCode = 429` (`node_modules/@fastify/rate-limit/index.js:32`).
+`AllExceptionsFilter` only checked `instanceof HttpException`, so it stamped throttle
+rejections as `INTERNAL_SERVER_ERROR`. Clients could not tell "slow down" from "broken", the
+monitor's error stream filled with fake 500s, and no `Retry-After` reached the client.
+
+Fixed in `apps/backend/src/common/filters/all-exceptions.filter.ts`: read `statusCode` /
+`status` off the thrown value when it is not an `HttpException`, keep it when it is a valid
+4xx/5xx, and give 429 a Persian message plus a `TOO_MANY_REQUESTS` code. Verified by sending
+700 requests from one IP: 599 × 200 + 101 × 429, zero 500s, `Retry-After: 56`,
+`x-ratelimit-*` present, and the log line is now a WARN instead of an ERROR.
+
+### The limit is now tunable
+
+`RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW` are read in `configuration.ts` and used by `main.ts`.
+The defaults stay 600 / "1 minute", so production behaviour is unchanged. This exists because
+of an architecture detail worth remembering: `src/lib/backend-proxy.ts` calls the API
+server-to-server **without forwarding the visitor's IP**, so every storefront visitor arrives
+from the same address and shares the single 600 req/min bucket (~10 req/s for the whole
+site). The limit is therefore reached long before the application is under real strain.
+Raising it is a stopgap only — the real fix is forwarding the end-user IP.
+
 ---
 
 ## 5. What remains (next steps)
