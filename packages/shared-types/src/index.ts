@@ -1698,6 +1698,8 @@ export const productInstallmentReportSchema = z.object({
       installmentCount: z.number().int().nonnegative(),
       installmentPlanTitle: z.string().optional(),
       paidInstallmentCount: z.number().int().nonnegative(),
+      /** «اقساطی» = the line has a schedule; «نقدی» = bought in full with none. */
+      paymentMode: z.enum(["installment", "cash"]),
       /** Per-stage chips: green = paid, white = not paid. */
       stages: z.array(
         z.object({
@@ -1729,6 +1731,10 @@ export const productInstallmentReportSchema = z.object({
     remainingToman: tomans(),
     stagesTotal: z.number().int().nonnegative(),
     stagesPaid: z.number().int().nonnegative(),
+    /** Buyers who paid in full with no installment schedule (نقدی). */
+    cashBuyers: z.number().int().nonnegative(),
+    /** Money received on those cash lines (read from the payment ledger). */
+    cashPaidToman: tomans(),
   }),
 });
 export type ProductInstallmentReport = z.infer<typeof productInstallmentReportSchema>;

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Banknote,
   CalendarClock,
   Check,
   ChevronDown,
@@ -253,6 +254,7 @@ export default function InstallmentsPage() {
       "قیمت",
       "تخفیف",
       "قیمت نهایی",
+      "نوع خرید",
       "پرداختی",
       "باقی‌مانده",
       "طرح اقساط",
@@ -263,17 +265,20 @@ export default function InstallmentsPage() {
       "یادداشت مشتری",
     ];
     const rows = filteredRows.map((r, idx) => {
-      const stageDetails = r.stages
-        .map(
-          (s) =>
-            `قسط ${formatNumberFa(s.installmentNumber)}: ${stageStatusFa(s.status)}` +
-            (s.status === "paid" && s.paidAt
-              ? ` (${formatDateFa(s.paidAt)})`
-              : s.dueAt
-                ? ` (سررسید ${formatDateFa(s.dueAt)})`
-                : "")
-        )
-        .join(" | ");
+      const stageDetails =
+        r.paymentMode === "cash"
+          ? "نقدی — بدون قسط"
+          : r.stages
+              .map(
+                (s) =>
+                  `قسط ${formatNumberFa(s.installmentNumber)}: ${stageStatusFa(s.status)}` +
+                  (s.status === "paid" && s.paidAt
+                    ? ` (${formatDateFa(s.paidAt)})`
+                    : s.dueAt
+                      ? ` (سررسید ${formatDateFa(s.dueAt)})`
+                      : "")
+              )
+              .join(" | ");
       return [
         idx + 1,
         r.orderNumber,
@@ -287,6 +292,7 @@ export default function InstallmentsPage() {
         r.grossToman,
         r.discountToman,
         r.finalToman,
+        r.paymentMode === "cash" ? "نقدی" : "اقساطی",
         r.paidToman,
         r.remainingToman,
         r.installmentPlanTitle ?? "",
@@ -381,10 +387,13 @@ export default function InstallmentsPage() {
         <td style="text-align:left;color:#047857;">${money(r.paidToman)}</td>
         <td style="text-align:left;color:#be123c;">${money(r.remainingToman)}</td>
         <td>
-          <div class="chips">${r.stages.map(stageChip).join("")}</div>
-          <div class="sub" style="text-align:center;">${fmt(r.paidInstallmentCount)} از ${fmt(
-            r.installmentCount
-          )} قسط</div>
+          ${
+            r.paymentMode === "cash"
+              ? `<div class="chips"><span class="chip chip-paid">نقدی</span></div><div class="sub" style="text-align:center;">بدون قسط</div>`
+              : `<div class="chips">${r.stages.map(stageChip).join("")}</div><div class="sub" style="text-align:center;">${fmt(
+                  r.paidInstallmentCount
+                )} از ${fmt(r.installmentCount)} قسط</div>`
+          }
         </td>
         <td style="font-size:9px;">${formatDateFa(r.createdAt)}</td>
       </tr>`
@@ -417,7 +426,7 @@ export default function InstallmentsPage() {
     .header-title h1 { margin: 0; font-size: 18px; font-weight: 900; color: #075985; }
     .header-title p { margin: 3px 0 0 0; font-size: 12px; color: #64748b; }
     .header-meta { text-align: left; font-size: 10px; color: #475569; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px; }
     .kpi-card { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 8px; padding: 8px 10px; text-align: center; }
     .kpi-card .label { font-size: 10px; color: #475569; font-weight: 600; margin-bottom: 2px; }
     .kpi-card .value { font-size: 13px; font-weight: 900; color: #0f172a; }
@@ -464,7 +473,12 @@ export default function InstallmentsPage() {
   <div class="kpi-grid">
     <div class="kpi-card"><div class="label">خریداران</div><div class="value">${fmt(filteredRows.length)}</div></div>
     <div class="kpi-card"><div class="label">قیمت نهایی کل</div><div class="value">${money(totalsFinal)}</div></div>
-    <div class="kpi-card green"><div class="label">وصول‌شده</div><div class="value">${money(totalsPaid)}</div></div>
+    <div class="kpi-card green"><div class="label">وصول‌شده (اقساط + نقدی)</div><div class="value">${money(totalsPaid)}</div></div>
+    <div class="kpi-card"><div class="label">نقدی (بدون قسط)</div><div class="value">${fmt(
+      filteredRows.filter((r) => r.paymentMode === "cash").length
+    )} خریدار — ${money(
+      filteredRows.filter((r) => r.paymentMode === "cash").reduce((s, r) => s + r.paidToman, 0)
+    )}</div></div>
     <div class="kpi-card rose"><div class="label">باقی‌مانده</div><div class="value">${money(totalsRemaining)}</div></div>
     <div class="kpi-card rose"><div class="label">اقساط معوق</div><div class="value">${fmt(overdue.count)} قسط — ${money(overdue.toman)}</div></div>
   </div>
@@ -505,7 +519,7 @@ export default function InstallmentsPage() {
 
   <div class="footer">
     <span>سامانه مدیریت و گزارش‌گیری اختصاصی ناشران اونیتو</span>
-    <span>سبز: پرداخت‌شده | آبی: در انتظار بررسی | قرمز: معوق | خاکستری: پرداخت‌نشده</span>
+    <span>سبز: پرداخت‌شده | آبی: در انتظار بررسی | قرمز: معوق | خاکستری: پرداخت‌نشده | «نقدی»: خرید بدون قسط</span>
   </div>
 
   <script>
@@ -632,11 +646,22 @@ export default function InstallmentsPage() {
       ) : report ? (
         <>
           {/* Totals bar */}
-          <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 lg:grid-cols-7">
+          <div className="mb-4 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3 lg:grid-cols-8">
             <TotalCell label="خریداران" value={formatNumberFa(report.totals.buyers)} />
             <TotalCell label="قیمت نهایی کل" value={formatToman(report.totals.finalToman)} tone="slate" />
             <TotalCell label="تخفیف کل" value={formatToman(report.totals.discountToman)} tone="amber" />
-            <TotalCell label="اقساط وصول‌شده" value={formatToman(report.totals.paidToman)} tone="green" />
+            <TotalCell
+              label="وصول‌شده (اقساط + نقدی)"
+              value={formatToman(report.totals.paidToman)}
+              tone="green"
+            />
+            <TotalCell
+              label="نقدی (بدون قسط)"
+              value={`${formatNumberFa(report.totals.cashBuyers)} خریدار — ${formatToman(
+                report.totals.cashPaidToman
+              )}`}
+              tone="green"
+            />
             <TotalCell label="باقی‌مانده" value={formatToman(report.totals.remainingToman)} tone="rose" />
             <TotalCell
               label="اقساط پرداخت‌شده"
@@ -759,8 +784,8 @@ export default function InstallmentsPage() {
           {/* Spreadsheet */}
           {filteredRows.length === 0 ? (
             <EmptyState
-              title="خریداری با اقساط یافت نشد"
-              description="این بازی هنوز خرید اقساطی (غیرلغوشده) ندارد یا فیلترها خیلی محدودکننده‌اند."
+              title="خریداری یافت نشد"
+              description="این بازی هنوز خرید غیرلغوشده (اقساطی یا نقدی) ندارد یا فیلترها خیلی محدودکننده‌اند."
             />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -886,8 +911,19 @@ export default function InstallmentsPage() {
                           ) : null}
                         </div>
 
-                        {/* installment chips */}
+                        {/* installment chips (a cash line has no stage to show) */}
                         <div>
+                          {r.paymentMode === "cash" ? (
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              <span
+                                title="خرید نقدی — کل مبلغ پرداخت شده و قسطی ندارد"
+                                className="inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-[11px] font-bold text-emerald-700"
+                              >
+                                <Banknote className="h-3.5 w-3.5" />
+                                نقدی
+                              </span>
+                            </div>
+                          ) : (
                           <div className="flex flex-wrap items-center justify-center gap-1">
                             {r.stages.map((s) => {
                               const paid = s.status === "paid";
@@ -916,6 +952,7 @@ export default function InstallmentsPage() {
                               );
                             })}
                           </div>
+                          )}
                           <div className="mt-0.5 text-center text-[10px] tabular-nums text-slate-400">
                             {formatToman(r.paidToman)} پرداختی از {formatToman(r.finalToman)}
                           </div>
@@ -932,7 +969,12 @@ export default function InstallmentsPage() {
                             <span className="font-bold text-slate-700">
                               زمان‌بندی اقساط — {r.customerName} ({r.orderNumber})
                             </span>
-                            {r.installmentPlanTitle ? (
+                            {r.paymentMode === "cash" ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
+                                <Banknote className="h-3 w-3" />
+                                نقدی — بدون طرح اقساط
+                              </span>
+                            ) : r.installmentPlanTitle ? (
                               <span>طرح: {r.installmentPlanTitle}</span>
                             ) : null}
                             <span>
@@ -943,6 +985,12 @@ export default function InstallmentsPage() {
                             </span>
                             {r.customerPhone ? <span dir="ltr">{r.customerPhone}</span> : null}
                           </div>
+                          {r.paymentMode === "cash" ? (
+                            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
+                              این خرید نقدی است و قسط‌بندی ندارد؛ مبلغ وصول‌شده از دفتر
+                              پرداخت‌های نقدی خوانده می‌شود (نه از اقساط).
+                            </div>
+                          ) : (
                           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
                             <table className="w-full text-xs">
                               <thead>
@@ -997,6 +1045,7 @@ export default function InstallmentsPage() {
                               </tbody>
                             </table>
                           </div>
+                          )}
                         </div>
                       ) : null}
                     </React.Fragment>
@@ -1054,6 +1103,13 @@ export default function InstallmentsPage() {
                 <Minus className="h-3 w-3" />
               </span>
               سررسید گذشته (معوق)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-flex h-6 items-center justify-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 font-bold text-emerald-700">
+                <Banknote className="h-3 w-3" />
+                نقدی
+              </span>
+              خرید نقدی (بدون قسط)
             </span>
           </div>
         </>

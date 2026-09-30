@@ -22,8 +22,8 @@ import { formatToman } from '../lib/utils';
 import { useTheme } from '../context/ThemeContext';
 
 interface NavbarProps {
-  activeTab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'music';
-  setActiveTab?: (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'music') => void;
+  activeTab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile';
+  setActiveTab?: (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile') => void;
   onNavigate?: (tab: any) => void;
   cartCount: number;
   openCart?: () => void;
@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const { mode, toggleMode, setIsThemePickerOpen } = useTheme();
 
-  const handleTabChange = (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'music') => {
+  const handleTabChange = (tab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile') => {
     if (setActiveTab) setActiveTab(tab);
     if (onNavigate) onNavigate(tab);
     setMobileMenuOpen(false);

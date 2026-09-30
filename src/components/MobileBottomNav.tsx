@@ -12,7 +12,7 @@ import {
 import { User } from '../types';
 
 interface MobileBottomNavProps {
-  activeTab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'music';
+  activeTab: 'home' | 'kickstarter' | 'shop' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile';
   onNavigate: (tab: any) => void;
   user: User;
 }

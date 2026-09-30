@@ -65,7 +65,6 @@ import { VendorAdminDashboard } from './components/VendorAdminDashboard';
 import { UserProfileDashboard } from './components/UserProfileDashboard';
 import { AuthForm } from './components/AuthForm';
 import { HomeGraphicGrid } from './components/HomeGraphicGrid';
-import { MusicAtmosphereView } from './components/MusicAtmosphereView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { StorefrontLoading, StorefrontNavProgress } from './components/StorefrontLoading';
@@ -79,7 +78,6 @@ export type StorefrontView =
   | 'orders'
   | 'admin'
   | 'profile'
-  | 'music'
   | 'checkout';
 
 export interface StorefrontRoute {
@@ -764,7 +762,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
   // App Router navigation. Each destination has a matching app/**/page.tsx
   // file, so URLs, refreshes, and browser history all resolve correctly.
-  const handleNavClick = (tab: 'kickstarter' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'shop' | 'home' | 'music') => {
+  const handleNavClick = (tab: 'kickstarter' | 'games' | 'vendors' | 'orders' | 'admin' | 'profile' | 'shop' | 'home') => {
     const paths = {
       home: '/',
       kickstarter: '/kickstarter',
@@ -774,7 +772,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       orders: '/orders',
       admin: '/admin',
       profile: '/profile',
-      music: '/music',
     } as const;
 
     push(paths[tab]);
@@ -1259,9 +1256,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             )}
 
           </div>
-        ) : activeTab === 'music' ? (
-          /* VIEW 9: Board Game Music & Atmosphere Ambient Soundscape Hub */
-          <MusicAtmosphereView />
         ) : activeTab === 'kickstarter' ? (
           /* VIEW 10: Dedicated Kickstarter Campaigns Page */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 animate-in fade-in py-6">
@@ -1359,7 +1353,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 { name: 'همه بازی‌ها', tab: 'games' },
                 { name: 'پیش‌خریدها', tab: 'kickstarter' },
                 { name: 'ناشران', tab: 'vendors' },
-                { name: 'موسیقی زمینه', tab: 'music' },
               ].map((item, idx) => (
                 <button
                   key={idx}
@@ -1455,10 +1448,15 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         onApplyCoupon={handleApplyCoupon}
       />
 
-      {/* Comprehensive Footer */}
+      {/* Comprehensive Footer — every number and link comes from the live
+          catalog, so it can never advertise a campaign that no longer exists. */}
       <Footer
         onNavigate={handleNavClick}
         onSelectCampaign={handleSelectCampaign}
+        campaigns={campaigns}
+        gamesCount={games.length}
+        vendorsCount={vendors.length}
+        isAuthenticated={isAuthenticated}
       />
 
       {/* Fixed Mobile Bottom Navigation Bar (5 Items: خانه - پیش‌خرید - پنل کاربری - فروشگاه - ناشران) */}

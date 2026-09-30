@@ -161,5 +161,8 @@ configuration in `src/context/ThemeContext.tsx` follows the same palette.
 
 The storefront now has real Next.js routes for `/`, `/kickstarter`,
 `/kickstarter/[slug]`, `/shop`, `/shop/[slug]`, `/vendors`,
-`/vendors/[slug]`, `/profile`, `/orders`, `/admin`, `/music`, and `/checkout`.
+`/vendors/[slug]`, `/profile`, `/orders`, `/admin`, and `/checkout`.
 The legacy `/games` and `/games/[slug]` URLs are also supported.
+
+The `/music` hub was removed: the ambient-music page was incomplete and is
+gone from the routes, navigation, home hub grid and footer until it is rebuilt.
