@@ -848,10 +848,13 @@ export class ReportsService {
   }
 
   /**
-   * گزارش اقساط یک محصول — buyer-by-buyer installment ledger for ONE product.
-   * Every non-cancelled order line that has an installment plan shows up with
-   * its price, discount, final total and per-stage paid/pending chips so the
-   * whole ledger fits one spreadsheet-style screen.
+   * گزارش اقساط یک محصول — buyer-by-buyer ledger for ONE product.
+   * Every non-cancelled order line shows up with its price, discount, final
+   * total and per-stage paid/pending chips so the whole ledger fits one
+   * spreadsheet-style screen. CASH lines (bought in full with no schedule) are
+   * part of that list: they carry `paymentMode: "cash"` and their «پرداختی» is
+   * read from the payment ledger instead of a schedule, which would otherwise
+   * print «۰ تومان پرداختی» for a fully paid purchase.
    * Publisher callers are scoped to their own products server-side.
    */
   async productInstallments(user: AuthUser, query: Record<string, unknown>) {
@@ -1039,6 +1042,20 @@ export class ReportsService {
       orderAgg.map((g) => [g.orderId, Number(g._sum.lineTotalToman ?? 0n)])
     );
 
+    // Money RECEIVED per order, read from the ledger — the same source the
+    // dashboard uses. A cash purchase has no installment stage to sum, so this
+    // is the only place its paid amount can come from.
+    const payAgg = orderIds.length
+      ? await this.prisma.payment.groupBy({
+          by: ["orderId"],
+          where: { orderId: { in: orderIds }, status: "succeeded" },
+          _sum: { amountToman: true },
+        })
+      : [];
+    const receivedByOrder = new Map(
+      payAgg.map((g) => [g.orderId, Number(g._sum.amountToman ?? 0n)])
+    );
+
     const rows = items.map((it) => {
       const lineSum = orderLineSum.get(it.orderId) ?? Number(it.lineTotalToman);
       const orderDiscount = Number(it.order.discountToman ?? 0n);
@@ -1050,7 +1067,30 @@ export class ReportsService {
       const finalLine = Math.max(0, grossLine - lineDiscount);
 
       const paidStages = it.installments.filter((i) => i.status === "paid");
-      const paidToman = paidStages.reduce((s, i) => s + Number(i.amountToman), 0);
+      const planPaidToman = paidStages.reduce(
+        (s, i) => s + Number(i.amountToman),
+        0
+      );
+      // A line WITH a schedule reports the plan's own ledger (its stages).
+      // A line WITHOUT one has no stage to sum — summing them prints «۰ تومان
+      // پرداختی» for a fully paid purchase — so it reports the order's succeeded
+      // payments instead, split across the order's lines by line share when the
+      // order holds more than one product. A settled order with no ledger row at
+      // all (legacy import / finance-marked) still counts as fully paid.
+      const hasSchedule = it.installments.length > 0;
+      // A line carrying an item-level plan whose schedule rows are missing is
+      // still an installment purchase — it must not be labelled «نقدی».
+      const isCash = !hasSchedule && !it.installmentPlanId;
+      const lineShare = lineSum > 0 ? Number(it.lineTotalToman) / lineSum : 1;
+      const orderPaidToman = receivedByOrder.get(it.orderId) ?? 0;
+      const ledgerPaidToman = Math.round(orderPaidToman * lineShare);
+      const settled = SETTLED_PAYMENT_STATUSES.includes(it.order.paymentStatus);
+      const paidToman = hasSchedule
+        ? planPaidToman
+        : Math.min(
+            finalLine,
+            ledgerPaidToman > 0 ? ledgerPaidToman : settled ? finalLine : 0
+          );
 
       return {
         orderItemId: it.id,
@@ -1081,6 +1121,8 @@ export class ReportsService {
         installmentCount: it.installmentPlan?.installmentCount ?? it.installments.length,
         installmentPlanTitle: it.installmentPlan?.nameFa ?? undefined,
         paidInstallmentCount: paidStages.length,
+        /** «اقساطی» = has a schedule; «نقدی» = paid in full, no schedule. */
+        paymentMode: isCash ? ("cash" as const) : ("installment" as const),
         stages: it.installments.map((i) => ({
           id: i.id,
           installmentNumber: i.installmentNumber,
@@ -1110,6 +1152,9 @@ export class ReportsService {
         remainingToman: acc.remainingToman + r.remainingToman,
         stagesTotal: acc.stagesTotal + r.stages.length,
         stagesPaid: acc.stagesPaid + r.paidInstallmentCount,
+        cashBuyers: acc.cashBuyers + (r.paymentMode === "cash" ? 1 : 0),
+        cashPaidToman:
+          acc.cashPaidToman + (r.paymentMode === "cash" ? r.paidToman : 0),
       }),
       {
         buyers: 0,
@@ -1120,6 +1165,8 @@ export class ReportsService {
         remainingToman: 0,
         stagesTotal: 0,
         stagesPaid: 0,
+        cashBuyers: 0,
+        cashPaidToman: 0,
       }
     );
 
