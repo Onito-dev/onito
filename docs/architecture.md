@@ -27,11 +27,11 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 | Integrations | Gemini (unused) |
 | UI | `src/App.tsx` single client component holding **all** state + business logic |
 
-### Pages (14)
+### Pages (13)
 
 `/`, `/kickstarter`, `/kickstarter/[slug]`, `/shop`, `/shop/[slug]`,
 `/vendors`, `/vendors/[slug]`, `/profile`, `/orders`, `/admin`, `/checkout`,
-`/music`, plus legacy `/games` + `/games/[slug]`.
+plus legacy `/games` + `/games/[slug]`.
 
 ### API routes (16)
 
@@ -49,7 +49,7 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 - Catalog browsing, campaign detail, game detail, vendor profiles.
 - Cart (localStorage), checkout, per-line installment selection, card-to-card
   receipt upload + review flow, wallet, orders tracking.
-- SEO (metadata + JSON-LD), music/atmosphere hub, sleeve calculator.
+- SEO (metadata + JSON-LD) and the sleeve calculator.
 
 ### 1b. Remaining backend/integration work
 

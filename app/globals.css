@@ -316,3 +316,7 @@ a[class^="from-purple-"] *, a[class*=" from-purple-"] * {
   .onito-skeleton { animation: none !important; }
   .onito-float { animation: none !important; }
 }
+
+/* Decorative SVG art in the home hub cards — slower drift than the loader
+   (7s vs 3s) so it reads as ambient, plus a soft hover lift via Tailwind. */
+.onito-float { animation: onito-float 7s ease-in-out infinite; }
