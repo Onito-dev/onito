@@ -822,6 +822,12 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 {orders.map((order) => {
                   const isInstallmentOrder = order.paymentMethod === 'installments' || (order.installmentStages && order.installmentStages.length > 0) || (order.installmentSchedule && order.installmentSchedule.length > 0);
                   const payableAmount = order.finalPayableToman || order.totalAmountToman || 0;
+                  // The installments that actually belong to THIS order. A cash order
+                  // carries none (the mapper omits `installmentStages` entirely), yet
+                  // the payment button used to render for every order alike — inviting
+                  // the customer to pay installments that do not exist.
+                  const orderInstallments = allInstallments.filter(item => item.orderId === order.id);
+                  const hasPayableInstallment = orderInstallments.some(item => item.stage.status === 'pending');
 
                   return (
                     <div
@@ -886,15 +892,19 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {/* Dedicated Installment Payment Button for the Order */}
-                          <button
-                            id={`pay-installments-btn-${order.id}`}
-                            onClick={() => setSelectedOrderForInstallments(order)}
-                            className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
-                          >
-                            <Calendar className="w-3.5 h-3.5 text-black" />
-                            <span>پرداخت اقساط</span>
-                          </button>
+                          {/* Only an order that really has installments offers them.
+                              When every one of them is already paid or under review the
+                              same button becomes a plain "view the schedule" action. */}
+                          {orderInstallments.length > 0 && (
+                            <button
+                              id={`pay-installments-btn-${order.id}`}
+                              onClick={() => setSelectedOrderForInstallments(order)}
+                              className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
+                            >
+                              <Calendar className="w-3.5 h-3.5 text-black" />
+                              <span>{hasPayableInstallment ? 'پرداخت اقساط' : 'مشاهده اقساط'}</span>
+                            </button>
+                          )}
 
                           {order.bankReceipt && (
                             <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl">

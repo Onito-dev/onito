@@ -25,6 +25,13 @@ import { Permissions } from "../common/decorators/permissions.decorator";
  * only ever upload one file at a time. `X-File-Name` is an optional hint used
  * for logging; the real format is decided by sniffing the bytes.
  *
+ * `POST /v1/uploads/receipts` takes a CARD-TO-CARD RECEIPT from a customer. It
+ * shares the same raw-bytes contract and the same on-disk storage, but needs no
+ * panel permission — every logged-in customer must be able to upload the
+ * receipt for their own order. Before this existed the storefront kept receipts
+ * as base64 data URLs in `receipt_image_url`, so a receipt lived in the database
+ * (and in every API response that carried it) instead of on the disk.
+ *
  * `GET /v1/uploads/:file` is public: the storefront and the panels load these
  * images from <img> tags, which cannot carry an Authorization header.
  */
@@ -46,6 +53,24 @@ export class UploadsController {
       // content type (see the parser registered in main.ts). Anything else —
       // typically a JSON body from a stale client — is a bad request, not a
       // server error.
+      throw new BadRequestException(
+        "بدنه درخواست باید داده خام تصویر با Content-Type درست باشد."
+      );
+    }
+
+    const data = await this.uploads.save(body, requestOrigin(req), fileName);
+    return { success: true, data };
+  }
+
+  @Post("receipts")
+  @HttpCode(201)
+  @UseGuards(AuthGuard)
+  async uploadReceipt(
+    @Req() req: FastifyRequest,
+    @Headers("x-file-name") fileName?: string
+  ) {
+    const body = req.body;
+    if (!Buffer.isBuffer(body)) {
       throw new BadRequestException(
         "بدنه درخواست باید داده خام تصویر با Content-Type درست باشد."
       );

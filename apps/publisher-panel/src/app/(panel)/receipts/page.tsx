@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Archive,
   Inbox,
+  X,
 } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -83,6 +84,15 @@ export default function ReceiptsPage() {
 
   const [tab, setTab] = useState<Tab>("pending");
   const [page, setPage] = useState(1);
+
+  /**
+   * URL of the receipt being previewed. Receipts used to be reachable only
+   * through a bare `target="_blank"` link, which shows nothing at all when the
+   * stored value is a base64 data URL (browsers refuse top-level data: URL
+   * navigation). Rendering the image in place is what lets a publisher actually
+   * read the receipt before approving it.
+   */
+  const [previewReceipt, setPreviewReceipt] = useState<string | null>(null);
 
   const [rows, setRows] = useState<PendingReceiptRow[]>([]);
   const [archived, setArchived] = useState<ArchivedReceiptRow[]>([]);
@@ -297,15 +307,21 @@ export default function ReceiptsPage() {
                             ) : null}
                           </div>
                           {p.receiptImageUrl ? (
-                            <a
-                              href={p.receiptImageUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                            <button
+                              type="button"
+                              onClick={() => setPreviewReceipt(p.receiptImageUrl ?? null)}
+                              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 pl-0 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
                             >
-                              <ReceiptText className="h-3.5 w-3.5" />
-                              مشاهده رسید
-                            </a>
+                              <img
+                                src={p.receiptImageUrl}
+                                alt="رسید واریزی"
+                                className="h-9 w-9 rounded-l-lg border-r border-slate-100 object-cover"
+                              />
+                              <span className="inline-flex items-center gap-1 pr-2.5">
+                                <ReceiptText className="h-3.5 w-3.5" />
+                                مشاهده رسید
+                              </span>
+                            </button>
                           ) : null}
                         </div>
                       ))}
@@ -452,15 +468,21 @@ export default function ReceiptsPage() {
                       </td>
                       <td className="px-4 py-3">
                         {r.receiptImageUrl ? (
-                          <a
-                            href={r.receiptImageUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+                          <button
+                            type="button"
+                            onClick={() => setPreviewReceipt(r.receiptImageUrl ?? null)}
+                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 pl-0 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
                           >
-                            <ReceiptText className="h-3.5 w-3.5" />
-                            مشاهده
-                          </a>
+                            <img
+                              src={r.receiptImageUrl}
+                              alt="رسید واریزی"
+                              className="h-8 w-8 rounded-l-lg border-r border-slate-100 object-cover"
+                            />
+                            <span className="inline-flex items-center gap-1 pr-2.5">
+                              <ReceiptText className="h-3.5 w-3.5" />
+                              مشاهده
+                            </span>
+                          </button>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}
@@ -480,6 +502,49 @@ export default function ReceiptsPage() {
           </div>
         </>
       )}
+
+      {/* Receipt preview — the publisher reads the receipt here, then decides. */}
+      {previewReceipt ? (
+        <div
+          onClick={() => setPreviewReceipt(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl bg-white p-4 shadow-xl"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <ReceiptText className="h-4 w-4 text-sky-600" />
+                تصویر رسید واریز
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewReceipt(null)}
+                aria-label="بستن"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="max-h-[75vh] overflow-auto rounded-xl border border-slate-200 bg-slate-50">
+              <img src={previewReceipt} alt="رسید واریز" className="h-auto w-full" />
+            </div>
+
+            <div className="mt-3 text-left">
+              <a
+                href={previewReceipt}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-medium text-sky-700 hover:underline"
+              >
+                باز کردن تصویر در تب جدید
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

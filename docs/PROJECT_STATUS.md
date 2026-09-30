@@ -1203,6 +1203,82 @@ from the same address and shares the single 600 req/min bucket (~10 req/s for th
 site). The limit is therefore reached long before the application is under real strain.
 Raising it is a stopgap only — the real fix is forwarding the end-user IP.
 
+## 4p. Receipts on disk, publisher-side receipt preview, and the phantom installment button (2026-09-30, tenth pass)
+
+Three reports from the store owner, all in the card-to-card receipt path.
+
+### 1. Receipts were stored in the database, not on the server's disk
+
+`ReceiptImageUploader` read the chosen photo with `FileReader.readAsDataURL`, downscaled it on
+a canvas and handed the resulting **base64 data URL** up the tree. That string is what
+`POST /v1/orders/:id/receipt` and `POST /v1/installments/:id/pay` wrote into
+`receipt_image_url`. So whole images lived in Postgres rows, every order/installment response
+that mentioned a receipt carried hundreds of kilobytes of base64, and the file existed nowhere
+an operator could reach.
+
+Receipts now take the same on-disk path product media already used:
+
+* `POST /v1/uploads/receipts` (`uploads.controller.ts`) stores the raw image bytes through
+  `UploadsService.save` — i.e. into `UPLOAD_DIR` under a random name — and answers with the
+  public URL. It is guarded by `AuthGuard` only: every logged-in customer uploads the receipt
+  for their own order, so it needs no panel permission.
+* `app/api/uploads/receipts/route.ts` is the storefront proxy. It requires a bearer token,
+  rejects any non-`image/*` body, and forwards the bytes unchanged — no multipart on either
+  side, matching the backend's raw-bytes contract.
+* `ReceiptImageUploader` compresses to a JPEG blob (`canvas.toBlob`, 1200 px long edge, q0.85 —
+  phone photos arrive at 3–8 MB and the backend refuses anything over 5 MB) and uploads it,
+  reporting the returned URL through the same `onImageChange` prop, so its four callers are
+  unchanged. A failed upload now clears the selection and shows the server's message instead
+  of quietly keeping a receipt the server never received; with no session it asks the customer
+  to log in first.
+
+Verified against a real login: `POST /api/uploads/receipts` → 201 with a
+`…/api/v1/uploads/20260930-….png` URL, the file present in `apps/backend/uploads/`, and a
+`GET` of that URL byte-identical to what was uploaded. Unauthenticated → 401, non-image body
+→ 400.
+
+**Operational note:** the returned URL is built from `UPLOAD_PUBLIC_BASE_URL` when set,
+otherwise from the calling host. In production that variable must name the public API origin,
+because a browser cannot fetch `http://localhost:4000`. Product images already had the same
+requirement.
+
+### 2. A publisher could not actually look at a receipt
+
+`apps/publisher-panel/src/app/(panel)/receipts/page.tsx` rendered each receipt as a bare
+`<a href={receiptImageUrl} target="_blank">`. Against the base64 values above that link opens
+nothing at all — browsers refuse top-level navigation to `data:` URLs — so a publisher was
+being asked to approve a receipt they could not see.
+
+Both the pending queue and the reviewed archive now render a **thumbnail inside the button**,
+and clicking it opens a modal showing the receipt at full size, alongside the existing
+approve/reject actions (the “open in a new tab” link stays, and now works for real URLs).
+
+### 3. Cash orders offered a “پرداخت اقساط” button
+
+In `src/components/UserProfileDashboard.tsx` the order card's installment button was rendered
+for **every** order; only the badge above it was conditional. A cash order — one with no
+installments at all — therefore showed “پرداخت اقساط” and opened the installments modal on an
+empty schedule, inviting the customer to pay installments that do not exist.
+
+The button now renders only when the order really has installments
+(`allInstallments.filter(item => item.orderId === order.id)`), and when none of them is still
+`pending` its label becomes “مشاهده اقساط” rather than “پرداخت اقساط”. `order-mapper.ts`
+omits `installmentStages` entirely for cash orders, which is what makes the check reliable.
+`OrdersTrackerView` already gated on the same data and needed no change.
+
+Verified in the browser as the seeded customer who owns 9 orders: `ON-1001` and `ON-1005`
+(zero installments) show no button, while the seven orders carrying a 3-stage schedule keep
+it.
+
+### Verification
+
+* `npx tsc --noEmit` clean for the storefront, `apps/publisher-panel` and `apps/backend`.
+* `npm run test:smoke` — **18/18 suites**, including `test-uploads.mjs` and
+  `test-publisher-receipts.mjs`.
+* `next build` for both front-ends, then browser checks: the publisher receipts page shows a
+  thumbnail and opens the full image for order `ON-1002`; the customer's order list hides the
+  installment button for the two orders that have no installments.
+
 ---
 
 ## 5. What remains (next steps)
