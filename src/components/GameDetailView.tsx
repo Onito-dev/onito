@@ -72,9 +72,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // lib/payment-plans.ts). Buying a game in installments used to be impossible:
   // the product's own plan payload was never surfaced here and never reached the
   // order payload.
+  //
+  // The catalog is gated on the product's own «قابل خرید اقساطی» flag: without
+  // it a page must NOT offer any installment plan, no matter how many active
+  // plans the backend has. Previously every product listed every active plan,
+  // so the admin's per-product setting had no effect on the storefront.
   const planCatalog: InstallmentPlanConfig[] = useMemo(
-    () => buildPlanCatalog(paymentPlans ?? []),
-    [paymentPlans]
+    () => buildPlanCatalog(game.installmentSupported ? paymentPlans ?? [] : []),
+    [paymentPlans, game.installmentSupported]
   );
   const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;

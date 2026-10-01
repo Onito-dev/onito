@@ -117,9 +117,16 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   // ids the orders API validates and the EQUAL split it actually creates, so a
   // payload copy of the plans can no longer promise amounts the schedule won't
   // contain (see lib/payment-plans.ts). Cash is always first.
+  //
+  // A pre-order is the linked PRODUCT's sale, so the plans offered here follow
+  // that product's «قابل خرید اقساطی» flag — the campaign's own switch is the
+  // fallback for older records. Previously the campaign page listed every active
+  // backend plan regardless of either flag.
+  const supportsInstallments =
+    campaign.game?.installmentSupported ?? campaign.installmentSupported;
   const installmentPlans: InstallmentPlanConfig[] = useMemo(
-    () => buildPlanCatalog(paymentPlans ?? []),
-    [paymentPlans]
+    () => buildPlanCatalog(supportsInstallments ? paymentPlans ?? [] : []),
+    [paymentPlans, supportsInstallments]
   );
 
   // Selected Installment Plan — defaults to the first real installment plan once
