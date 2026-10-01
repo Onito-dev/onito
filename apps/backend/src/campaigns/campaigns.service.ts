@@ -26,6 +26,9 @@ const CAMPAIGN_UPDATE_FIELDS = [
   "earlyBirdPriceToman", "earlyBirdLimit", "minimumOrder", "maximumCapacity",
   "targetQuotaCount", "startDate", "endDate", "estimatedDelivery", "status",
   "installmentSupported", "minAdvanceDepositPercent", "risksFa",
+  // Per-product cashback mirror — accepted in the whitelist but ALWAYS
+  // overwritten from the linked product below, never taken from the body.
+  "cashbackPercent",
   // Pre-order page copy (نحوه سفارش / روند تولید)
   "orderingGuideFa", "productionProcessFa",
 ] as const;
@@ -183,7 +186,7 @@ export class CampaignsService {
     // its pre-order page would sell an item whose money belongs to someone else.
     const product = await this.prisma.product.findUnique({
       where: { id: body.productId },
-      select: { id: true, publisherId: true, priceToman: true },
+      select: { id: true, publisherId: true, priceToman: true, cashbackPercent: true },
     });
     if (!product) {
       throw new BadRequestException("محصول انتخاب‌شده برای کمپین یافت نشد.");
@@ -205,6 +208,9 @@ export class CampaignsService {
     // charges. The product's price is the single source of truth; tiers stay
     // free to carry their own (higher) prices because the order honors them.
     data.basePriceToman = product.priceToman;
+    // Cashback parity too: the pre-order page advertises the product's own
+    // cashback rate, so the campaign can never promise a different one.
+    data.cashbackPercent = product.cashbackPercent;
 
     if (body.tiers?.length) {
       data.tiers = { create: body.tiers.map((t) => pick<Prisma.CampaignTierCreateWithoutCampaignInput>(t as unknown as Record<string, unknown>, ["titleFa", "titleEn", "priceToman", "pledgeAmountToman", "originalPriceToman", "descriptionFa", "includesFa", "estimatedDelivery", "limitCount", "isFeatured", "sortOrder"])) };
@@ -245,7 +251,7 @@ export class CampaignsService {
         stretchGoals: { select: { id: true } },
         updates: { select: { id: true } },
         faqs: { select: { id: true } },
-        product: { select: { priceToman: true } },
+        product: { select: { priceToman: true, cashbackPercent: true } },
       },
     });
     if (!existing) throw new NotFoundException("کمپین یافت نشد.");
@@ -260,8 +266,10 @@ export class CampaignsService {
       CAMPAIGN_UPDATE_FIELDS
     );
     // Same price parity as create: the campaign's base price is always the
-    // linked product's price, so the pre-order page and the order agree.
+    // linked product's price, so the pre-order page and the order agree — and
+    // the cashback mirror always follows the product's own rate.
     data.basePriceToman = existing.product.priceToman;
+    data.cashbackPercent = existing.product.cashbackPercent;
 
     // Nested relations: each list is synced in place by id (see syncNested).
     const rows = (list: unknown) => list as ReadonlyArray<Record<string, unknown>>;

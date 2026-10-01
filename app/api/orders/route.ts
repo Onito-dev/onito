@@ -82,6 +82,12 @@ export async function POST(request: Request) {
       addressId: body.user?.address?.id || body.addressId,
       customerNotes: body.notes || body.customerNotes,
       paymentMethod: body.paymentMethod === "wallet" ? "wallet" : "card_to_card",
+      // Wallet paying the FIRST installment of an installment order. This
+      // whitelist silently dropped the flag, so the order was created with
+      // every installment pending and no wallet debit — the customer saw
+      // "paid from wallet" on the way in and an unpaid order afterwards.
+      walletFirstInstallment:
+        body.walletFirstInstallment === true ? true : undefined,
     };
 
     const result = (await backendFetch("/api/v1/orders", {

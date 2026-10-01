@@ -21,7 +21,7 @@ import {
   Vendor
 } from '../types';
 import { formatNumberFa, formatToman } from '../lib/utils';
-import { buildCartLines, summarizeCart } from '../lib/pricing';
+import { buildCartLines, cartCashback, cartSavedToman, lineDiscountPercent, summarizeCart } from '../lib/pricing';
 import {
   planToConfig,
   resolveBackendPlan,
@@ -228,24 +228,58 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const shippingFee = selectedMethod ? Number(selectedMethod.baseCostToman) || 0 : 0;
 
   const totals = summarizeCart(lines, discountAmount, shippingFee);
+  // What the wallet receives as these payments are approved — the exact per-line
+  // rates the API snapshots when it creates the order.
+  const checkoutCashback = cartCashback(lines, discountAmount);
+  // The PRODUCT discounts inside the prices above — informational, never a
+  // second subtraction (the units are already net of them).
+  const checkoutSavedToman = cartSavedToman(lines);
   const itemsTotal = totals.itemsTotalToman;
   const hasInstallmentItems = totals.hasInstallments;
   const installmentCommitment = totals.commitmentToman;
   const totalInterest = totals.financingToman;
 
-  // The backend can pay an order IN FULL from the wallet and never mixes wallet
-  // payment with an installment schedule. Partial wallet credit is therefore not
-  // offered: it would show a smaller "pay today" number while the server charged
-  // (and financed) the full price.
+  // The wallet has exactly two jobs, and the server enforces both:
+  //  · a NON-installment order can be settled IN FULL from it, and
+  //  · an installment order can have its FIRST installment («پیش‌پرداخت») paid
+  //    from it — never a later one, which stays card-to-card.
+  // Partial wallet credit anywhere else is not offered: it would show a smaller
+  // "pay today" number while the server charged (and financed) the full price.
   //
   // `payableTodayToman` is the coupon-correct figure: the first (reduced)
   // installment of every plan line + the amount owed outside the schedule
-  // (cash lines + shipping). It matches the sum of what the API will record.
+  // (cash lines + shipping). `advanceToman` is its installment half — exactly
+  // what the server debits when we ask it to settle the advance.
   const cardPayable = totals.payableTodayToman;
+  const advanceToman = totals.advanceToman;
   const walletCoversAll =
     !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
-  const walletApplied = walletCoversAll && payWithWallet ? cardPayable : 0;
+  const walletCoversAdvance =
+    hasInstallmentItems && advanceToman > 0 && walletBalance >= advanceToman;
+  const walletApplied = payWithWallet
+    ? walletCoversAll
+      ? cardPayable
+      : walletCoversAdvance
+        ? advanceToman
+        : 0
+    : 0;
+  // The wallet is paying the advance, not the whole order: the rest of the
+  // first installment… and every later one is still card-to-card with a receipt.
+  const walletPaysAdvance = walletApplied > 0 && !walletCoversAll;
   const finalPayable = Math.max(0, cardPayable - walletApplied);
+  // The wallet covers everything due TODAY (a cash order in full, or the first
+  // installment of an installment order). Nothing is transferred card-to-card
+  // now, so the receipt prompts must not pretend otherwise — only the LATER
+  // installments stay card-to-card, and they are not part of this payment.
+  const nothingDueToday = cardPayable > 0 && finalPayable === 0;
+  // The button names what pressing it actually does.
+  const submitLabel = nothingDueToday
+    ? walletPaysAdvance
+      ? 'ثبت سفارش و پرداخت قسط اول از کیف پول'
+      : 'ثبت سفارش و پرداخت کامل از کیف پول'
+    : hasInstallmentItems
+      ? 'ثبت سفارش و ارسال رسید قسط اول'
+      : 'ثبت سفارش و ارسال رسید';
   // The address is optional only until the order is submitted: a FAKE id used
   // to be sent here (`checkout-address`), which the orders API rejects as an
   // invalid uuid — so a customer with no saved address could not order at all.
@@ -373,7 +407,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           })),
           shippingMethodId: selectedMethodId,
           couponCode,
-          paymentMethod: walletApplied > 0 && walletApplied === cardPayable ? 'wallet' : 'card_to_card',
+          // `'wallet'` means the wallet settles this order IN FULL, which the
+          // backend only allows on a non-installment cart. On an installment
+          // cart the applied amount happens to equal today's payable (it IS the
+          // advance), so comparing those two numbers sent `'wallet'` and the
+          // order was refused with "full wallet payment is not available for
+          // installment orders". The flag below is the honest test.
+          paymentMethod: walletCoversAll && walletApplied > 0 ? 'wallet' : 'card_to_card',
+          // The wallet pays the advance of an installment order; the server
+          // settles exactly the first installment of each plan line (never a
+          // later one) and computes the amount itself.
+          walletFirstInstallment: walletPaysAdvance || undefined,
           // The address owns who receives the parcel — the buyer may ship to
           // someone else — so the recipient comes from the address, not the
           // signed-in account.
@@ -431,9 +475,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         // A first installment fully covered by the coupon is already settled
         // server-side — uploading a receipt for 0 toman would open a pointless
         // review and could never be approved into "paid".
+        // An advance the wallet already settled needs no receipt: the server
+        // marked those installments paid when it created the order, and paying
+        // them again here would open a review nobody could approve.
         const firstInstallments = (created.installmentSchedule ?? [])
           .filter(inst => inst.installmentNumber === 1 && inst.id && (inst.amountToman ?? 0) > 0);
-        if (hasInstallmentItems && firstInstallments.length > 0) {
+        if (hasInstallmentItems && !walletPaysAdvance && firstInstallments.length > 0) {
           // One installment per plan line: the first one of each line.
           await Promise.all(
             firstInstallments.map(inst =>
@@ -642,17 +689,32 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>شرایط پرداخت انتخاب‌شده</span>
             </h3>
-            {/* Wallet credit only when it covers the WHOLE order: the backend has no
-                partial-wallet flow and never mixes wallet with an installment plan. */}
+            {/* Wallet credit: the WHOLE order (cash carts), or the first
+                installment (قسط اول / پیش‌پرداخت) of an installment order. */}
             {walletCoversAll && (
               <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
                 <span>پرداخت کامل این سفارش از موجودی کیف پول ({formatToman(walletBalance)})</span>
               </label>
             )}
-            {walletBalance > 0 && !walletCoversAll && (
+            {walletCoversAdvance && (
+              <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-3 cursor-pointer">
+                <input className="mt-0.5" type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
+                <span>
+                  <strong className="block font-black">پرداخت قسط اول ({formatToman(advanceToman)}) از موجودی کیف پول</strong>
+                  <span className="block text-[10px] mt-0.5 leading-relaxed">
+                    موجودی شما {formatToman(walletBalance)} است. فقط قسط اول قابل پرداخت از کیف پول است؛ بقیهٔ اقساط
+                    {finalPayable > 0 ? ` و ${formatToman(finalPayable)} باقی‌مانده امروز ` : ' '}
+                    فقط با کارت‌به‌کارت و ارسال رسید پرداخت می‌شوند.
+                  </span>
+                </span>
+              </label>
+            )}
+            {walletBalance > 0 && !walletCoversAll && !walletCoversAdvance && (
               <p className="text-[10px] text-[var(--cs-text-muted)]">
-                موجودی کیف پول ({formatToman(walletBalance)}) برای تسویه کامل این سفارش کافی نیست، یا این سفارش اقساطی است؛ کیف پول فقط برای تسویه کامل قابل استفاده است.
+                {hasInstallmentItems
+                  ? `موجودی کیف پول (${formatToman(walletBalance)}) برای قسط اول (${formatToman(advanceToman)}) کافی نیست؛ قسط اول و بقیه را کارت‌به‌کارت پرداخت کنید.`
+                  : `موجودی کیف پول (${formatToman(walletBalance)}) برای تسویه کامل این سفارش کافی نیست؛ کیف پول یا کل سفارش را می‌پردازد یا (در سفارش اقساطی) فقط قسط اول را.`}
               </p>
             )}
             <div className="p-3.5 rounded-2xl border border-violet-500/40 bg-violet-500/10 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
@@ -687,7 +749,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             {hasInstallmentItems && (
               <div className="bg-purple-500/5 border border-violet-500/20 rounded-xl p-3 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
                 <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
-                <span>برای قسط اول همه محصولات اقساطی، یک رسید کارت‌به‌کارت در بخش زیر ارسال می‌شود و تا تایید مالی هیچ قسطی پرداخت‌شده محسوب نمی‌شود.</span>
+                <span>
+                  {walletPaysAdvance
+                    ? 'قسط اول این سفارش هنگام ثبت، از موجودی کیف پول پرداخت می‌شود؛ بقیهٔ اقساط را در سررسید کارت‌به‌کارت واریز می‌کنید.'
+                    : 'برای قسط اول همه محصولات اقساطی، یک رسید کارت‌به‌کارت در بخش زیر ارسال می‌شود و تا تایید مالی هیچ قسطی پرداخت‌شده محسوب نمی‌شود.'}
+                </span>
               </div>
             )}
           </div>
@@ -740,7 +806,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-4">
             <div className="flex items-center gap-2 text-xs text-violet-600 dark:text-violet-400 font-bold">
               <Building2 className="w-4 h-4" />
-              <span>{walletApplied === cardPayable && cardPayable > 0 ? 'پرداخت کامل از کیف پول' : `پرداخت کارت‌به‌کارت و ارسال رسید${hasInstallmentItems ? ' قسط اول' : ''}`}</span>
+              <span>
+                {/* Order matters: on an installment cart the wallet-applied sum
+                    EQUALS today's payable (it IS the advance), so testing
+                    "covers everything" first would claim the whole order was
+                    paid from the wallet. Only a cash cart settles in full. */}
+                {walletApplied <= 0
+                  ? `پرداخت کارت‌به‌کارت و ارسال رسید${hasInstallmentItems ? ' قسط اول' : ''}`
+                  : walletPaysAdvance
+                    ? `قسط اول از کیف پول${finalPayable > 0 ? ` + رسید کارت‌به‌کارت برای ${formatToman(finalPayable)}` : ''}`
+                    : 'پرداخت کامل از کیف پول'}
+              </span>
             </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -777,6 +853,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 </div>
               </div>
 
+              {nothingDueToday ? (
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold leading-relaxed pt-2 border-t border-[var(--cs-border-subtle)]">
+                  {walletPaysAdvance
+                    ? 'قسط اول امروز از کیف پول پرداخت می‌شود؛ قسط‌های بعدی را کارت‌به‌کارت به همین کارت واریز کنید.'
+                    : 'کل مبلغ این سفارش امروز از کیف پول پرداخت می‌شود و واریز کارت‌به‌کارت لازم نیست.'}
+                </p>
+              ) : (
               <div className="space-y-3 pt-2 border-t border-[var(--cs-border-subtle)]">
                 <div>
                   <label className="text-[10px] text-[var(--cs-text-muted)] block mb-1">ساعت واریز:</label>
@@ -795,6 +878,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   label="تصویر رسید یا اسکرین‌شات واریز (الزامی)"
                 />
               </div>
+              )}
             </div>
 
           <div className="bg-[var(--cs-surface-deep)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] space-y-1.5">
@@ -823,6 +907,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     <div className="min-w-0">
                       <span className="text-[var(--cs-text-secondary)] truncate block">{line.item.gameTitleFa}</span>
                       <span className="text-[10px] text-violet-600 dark:text-violet-400 truncate block">{line.plan.title}</span>
+                      {lineDiscountPercent(line.item) > 0 && (
+                        <span className="text-[10px] text-emerald-700 dark:text-emerald-300 truncate block">
+                          ٪{formatNumberFa(lineDiscountPercent(line.item))} تخفیف محصول
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="text-violet-600 dark:text-violet-400 font-bold shrink-0">{formatToman(line.breakdown.baseAmountToman)}</span>
@@ -837,7 +926,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               </div>
               {walletApplied > 0 && (
                 <div className="flex justify-between gap-3 text-emerald-600 dark:text-emerald-400 font-bold">
-                  <span>اعتبار کیف پول:</span><span className="shrink-0">- {formatToman(walletApplied)}</span>
+                  <span>{walletPaysAdvance ? 'قسط اول از اعتبار کیف پول:' : 'اعتبار کیف پول:'}</span>
+                  <span className="shrink-0">- {formatToman(walletApplied)}</span>
                 </div>
               )}
               {discountAmount > 0 && (
@@ -856,6 +946,18 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   <span className="shrink-0">+ {formatToman(totalInterest)}</span>
                 </div>
               )}
+              {checkoutSavedToman > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-300 font-bold">
+                  <span>سود شما نسبت به قیمت قبلی محصولات:</span>
+                  <span className="shrink-0">{formatToman(checkoutSavedToman)}</span>
+                </div>
+              )}
+              {checkoutCashback.totalToman > 0 && (
+                <div className="flex justify-between gap-3 text-emerald-600 dark:text-emerald-400 font-bold">
+                  <span>🎁 کشبک این سفارش:</span>
+                  <span className="shrink-0">+ {formatToman(checkoutCashback.totalToman)}</span>
+                </div>
+              )}
               <div className="flex justify-between gap-3 text-sm sm:text-base font-black text-[var(--cs-text)] pt-2.5 border-t border-[var(--cs-border-subtle)]">
                 <span>مبلغ قابل پرداخت امروز:</span>
                 <span className="text-violet-600 dark:text-violet-400 font-mono text-base sm:text-lg shrink-0">{formatToman(finalPayable)}</span>
@@ -864,6 +966,17 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <div className="bg-violet-500/10 p-2.5 rounded-xl border border-violet-500/20 text-xs text-violet-600 dark:text-violet-300 flex justify-between gap-2 items-center mt-2">
                   <span>مجموع تعهد اقساط:</span>
                   <strong className="text-xs sm:text-sm font-black shrink-0">{formatToman(installmentCommitment)}</strong>
+                </div>
+              )}
+              {checkoutCashback.totalToman > 0 && (
+                <div className="bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/25 text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-300 mt-2">
+                  <strong className="block font-black">
+                    🎁 {formatToman(checkoutCashback.totalToman)} کشبک به کیف پول شما برمی‌گردد
+                  </strong>
+                  <span>
+                    به‌ازای هر پرداخت تأییدشده (رسید سفارش یا هر قسط) واریز می‌شود؛ هزینهٔ ارسال و سود/کارمزد اقساط
+                    در محاسبهٔ کشبک حساب نمی‌شوند.
+                  </span>
                 </div>
               )}
             </div>
@@ -904,7 +1017,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{hasInstallmentItems ? 'ثبت سفارش و ارسال رسید قسط اول' : 'ثبت سفارش و ارسال رسید'}</span>
+                  <span>{submitLabel}</span>
                 </>
               )}
             </button>

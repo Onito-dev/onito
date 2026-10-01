@@ -7,9 +7,11 @@ import { PrismaService } from "../prisma/prisma.service";
 export const CASHBACK_SETTING_KEY = "cashback";
 
 /**
- * An absent setting means cashback is OFF — enabling it is an explicit act
+ * An absent setting means the DEFAULT is off — enabling it is an explicit act
  * (PUT /v1/content/settings/cashback) so a deploy can never start paying
- * customers by accident.
+ * customers by accident. `isActive` gates the default rate only: a product
+ * with its own `cashbackPercent` (an equally explicit act) is paid at that
+ * rate regardless, and the storefront advertises exactly what will be paid.
  */
 export const DEFAULT_CASHBACK_POLICY: CashbackPolicy = {
   ratePercent: 0,
@@ -31,6 +33,57 @@ function percentOf(amountToman: bigint, ratePercent: number): bigint {
   // Two decimal places of a percent: 3.25% → 325 / 10000.
   const basis = BigInt(Math.round(ratePercent * 100));
   return (amountToman * basis + 5000n) / 10000n;
+}
+
+/** A rate is an integer 0–100; anything else (`null`, junk) is "not set". */
+export function normalizeCashbackPercent(
+  value: number | null | undefined
+): number | null {
+  if (value == null || !Number.isFinite(value)) return null;
+  return Math.min(Math.max(Math.round(value), 0), 100);
+}
+
+/**
+ * The rate a line actually earns: an explicit per-product rate wins, otherwise
+ * the global policy applies — and only while its master switch is on. The same
+ * function decides what the storefront may advertise, so the promise on the
+ * product page is exactly what a later payment approval credits.
+ *
+ * `0` (or `null` under an inactive policy) means this line earns nothing.
+ */
+export function effectiveCashbackPercent(
+  productCashbackPercent: number | null | undefined,
+  policy: CashbackPolicy
+): number {
+  const own = normalizeCashbackPercent(productCashbackPercent);
+  if (own != null) return own;
+  return policy.isActive ? policy.ratePercent : 0;
+}
+
+/**
+ * The goods share of each line after an order-level coupon, distributed in
+ * proportion to line totals. The last line absorbs the rounding remainder, so
+ * the parts always add up to `eligibleToman` and the rates are applied to the
+ * same money the invoice charges.
+ */
+function splitEligibleByLine(
+  lineTotals: bigint[],
+  eligibleToman: bigint,
+  totalItemsToman: bigint
+): bigint[] {
+  if (totalItemsToman <= 0n || lineTotals.length === 0) return [];
+  const shares: bigint[] = [];
+  let assigned = 0n;
+  for (let i = 0; i < lineTotals.length; i++) {
+    const isLast = i === lineTotals.length - 1;
+    const part = isLast
+      ? eligibleToman - assigned
+      : (lineTotals[i] * eligibleToman + totalItemsToman / 2n) / totalItemsToman;
+    const clamped = part > 0n ? part : 0n;
+    shares.push(clamped);
+    assigned += clamped;
+  }
+  return shares;
 }
 
 function clampZero(value: bigint): bigint {
@@ -65,8 +118,14 @@ export function normalizeCashbackPolicy(value: unknown): CashbackPolicy {
 /**
  * System cashback (کش‌بک).
  *
- * Money is credited to the customer's wallet as their payments are APPROVED,
- * and the base is deliberately narrow:
+ * Money is credited to the customer's wallet as their payments are APPROVED.
+ * The RATE is per line: each product may carry its own `cashbackPercent`
+ * (کشبک اختصاصی هر محصول), snapshotted onto the order item at checkout so a
+ * later edit cannot change what the order promised; without one the global
+ * `cashback` policy rate applies. A campaign inherits its linked product's
+ * rate, exactly like its price.
+ *
+ * The base is deliberately narrow:
  *
  *   eligible base = Σ line totals − order discount        (goods, AFTER coupon)
  *   payable total = finalPayableToman + (Σ installments − eligible)
@@ -123,8 +182,12 @@ export class CashbackService {
   ): Promise<bigint> {
     if (input.receivedToman <= 0n) return 0n;
 
+    // No blanket `isActive` gate: an explicit per-product rate is its own
+    // enablement (the storefront advertises it and the customer bought at it),
+    // while the global policy — switch and rate — governs only the lines whose
+    // product has no rate of its own. With no per-product rates anywhere the
+    // behaviour is exactly the old one: off ⇒ nothing credits.
     const policy = await this.policy(tx);
-    if (!policy.isActive || policy.ratePercent <= 0) return 0n;
 
     const order = await tx.order.findUnique({
       where: { id: input.orderId },
@@ -161,10 +224,53 @@ export class CashbackService {
     const payableToman = order.finalPayableToman + interestAndFeesToman;
     if (payableToman <= 0n) return 0n;
 
-    // The goods share of this payment, then the rate, then the per-order cap.
+    // The goods share of this payment, then the rate(s), then the per-order cap.
+    //
+    // Per-product cashback: every line carries the effective rate it was sold
+    // with (`order_items.cashback_percent`, snapshotted at checkout from the
+    // product's override — or the policy rate when the product has none). A
+    // single-rate order keeps the exact, long-standing formula; a MIXED order
+    // weights each line's own rate on its own goods share (coupon spread
+    // proportionally), so a 0% line never earns and a 10% line earns more than
+    // a 3% one from the same invoice.
+    const items = await tx.orderItem.findMany({
+      where: { orderId: input.orderId },
+      select: { lineTotalToman: true, cashbackPercent: true },
+    });
+    const rates = items.map((item) =>
+      effectiveCashbackPercent(item.cashbackPercent, policy)
+    );
+    const uniformRate =
+      rates.length === 0 || rates.every((r) => r === rates[0]);
+
     const shareToman =
       (input.receivedToman * eligibleToman + payableToman / 2n) / payableToman;
-    const earnedToman = percentOf(shareToman, policy.ratePercent);
+
+    let earnedToman: bigint;
+    let orderCapToman: bigint;
+    let rateLabel: number | null;
+    if (uniformRate) {
+      const rate = rates[0] ?? effectiveCashbackPercent(null, policy);
+      if (rate <= 0) return 0n;
+      earnedToman = percentOf(shareToman, rate);
+      orderCapToman = percentOf(eligibleToman, rate);
+      rateLabel = rate;
+    } else {
+      const lineEligibles = splitEligibleByLine(
+        items.map((i) => i.lineTotalToman),
+        eligibleToman,
+        order.totalItemsToman
+      );
+      if (lineEligibles.length !== rates.length) return 0n;
+      let potential = 0n;
+      for (let i = 0; i < rates.length; i++) {
+        if (rates[i] > 0) potential += percentOf(lineEligibles[i], rates[i]);
+      }
+      if (potential <= 0n) return 0n;
+      earnedToman = (shareToman * potential + eligibleToman / 2n) / eligibleToman;
+      orderCapToman = potential;
+      rateLabel = null;
+    }
     if (earnedToman <= 0n) return 0n;
 
     const granted = await tx.walletTransaction.aggregate({
@@ -176,8 +282,7 @@ export class CashbackService {
       _sum: { amountToman: true },
     });
     const remainingCapToman = clampZero(
-      percentOf(eligibleToman, policy.ratePercent) -
-        (granted._sum.amountToman ?? 0n)
+      orderCapToman - (granted._sum.amountToman ?? 0n)
     );
     const amountToman =
       earnedToman < remainingCapToman ? earnedToman : remainingCapToman;
@@ -190,7 +295,12 @@ export class CashbackService {
           type: "cashback",
           amountToman,
           status: "succeeded",
-          titleFa: `کش‌بک ${formatRate(policy.ratePercent)}٪ سفارش ${order.orderNumber}`,
+          // A mixed-rate order has no single percentage to name — the ledger row
+          // still links the order, and its amount is the exact credit.
+          titleFa:
+            rateLabel != null
+              ? `کش‌بک ${formatRate(rateLabel)}٪ سفارش ${order.orderNumber}`
+              : `کش‌بک سفارش ${order.orderNumber}`,
           relatedOrderId: input.orderId,
           sourceKey: input.sourceKey,
         },

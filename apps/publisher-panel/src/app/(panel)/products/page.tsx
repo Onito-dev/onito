@@ -302,6 +302,14 @@ export default function ProductsPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-900">
                       {formatToman(row.priceToman)}
+                      {row.cashbackPercent != null ? (
+                        <span
+                          title="کش‌بک اختصاصی این محصول"
+                          className="ms-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"
+                        >
+                          ٪{formatNumberFa(row.cashbackPercent)} کش‌بک
+                        </span>
+                      ) : null}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-500">
                       {formatDateFa(row.createdAt)}

@@ -145,6 +145,12 @@ export interface BoardGame {
   yearPublished: number;
   priceToman: number;
   originalPriceToman?: number;
+  /**
+   * Effective cashback rate (%) the backend will actually credit for this
+   * product — its own override, else the global policy rate, and 0 while the
+   * policy is off. The detail page advertises exactly this number.
+   */
+  cashbackPercent?: number;
   inStock: boolean;
   /**
    * Sellable units, or `undefined` when the product is UNTRACKED (it has no
@@ -244,6 +250,8 @@ export interface KickstarterCampaign {
   // Base Game Price & Target Quota Workflow
   daysRemaining?: number;
   basePriceToman: number;
+  /** Effective cashback rate — the linked product's, pinned by the backend. */
+  cashbackPercent?: number;
   targetQuotaCount: number;
   currentPreordersCount: number;
   minAdvanceDepositPercentage?: number;
@@ -306,6 +314,25 @@ export interface CartItem {
   }[];
   // The plan belongs to this cart line, never to the cart as a whole.
   installmentPlan?: InstallmentPlanConfig;
+
+  /**
+   * Effective cashback rate (%) this line carries — the product's own rate (or
+   * the policy default) exactly as the public catalog exposed it. Shown as a
+   * toman estimate in the cart and at checkout; the server re-resolves it at
+   * order time and snapshots it on the line.
+   */
+  cashbackPercent?: number;
+
+  /**
+   * The price this line was discounted FROM — the product's (or the chosen
+   * campaign tier's) original price at the moment it was added, and on an order
+   * line the value the server snapshotted at checkout.
+   *
+   * Undefined means "no known discount": a legacy line, or a product with no
+   * original price. The live catalog's original price must never be substituted,
+   * or an admin editing it would rewrite what a past order saved.
+   */
+  originalUnitPriceToman?: number;
 }
 
 export interface UserAddress {
@@ -373,6 +400,25 @@ export interface Order {
   couponCode?: string;
   shippingFeeToman: number;
   finalPayableToman: number;
+  /**
+   * Cashback this order earns across its approved payments — computed from each
+   * line's snapshotted rate on its goods (after its share of the coupon), the
+   * same math the backend credits with. `undefined`/0 when cashback is off.
+   */
+  cashbackEarnedToman?: number;
+  /**
+   * Toman the PRODUCT discounts on this order's lines saved (`originalUnitPrice`
+   * − the sold unit price, per unit), read from each line's SNAPSHOT. 0/undefined
+   * when the order carried no discount or predates the snapshot — the checkout's
+   * coupon discount is a separate, order-level figure (`discountAmountToman`).
+   */
+  savedToman?: number;
+  /**
+   * The uniform product-discount percentage behind `savedToman`; omitted when the
+   * order's discounted lines were sold at different rates (a mixed cart), where a
+   * single percentage would be a lie.
+   */
+  savedPercent?: number;
 
   paymentMethod: 'online_gateway' | 'card_to_card' | 'installments' | 'wallet';
   shippingMethodId?: string;

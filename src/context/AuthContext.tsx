@@ -71,12 +71,32 @@ function loadTokens(): AuthTokens | null {
   }
 }
 
+/**
+ * Token changes are broadcast so session-dependent caches can invalidate
+ * themselves. The installment-plan catalog is fetched from an authenticated
+ * backend route, and the app shell requests it once on boot — without this
+ * signal a customer who signed in later would keep seeing "cash only".
+ */
+export const AUTH_CHANGED_EVENT = 'onito:auth-changed';
+
 function saveTokens(tokens: AuthTokens | null) {
   if (typeof window === 'undefined') return;
   if (tokens) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
   } else {
     localStorage.removeItem(STORAGE_KEY);
+  }
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+/** Read the persisted access token outside React (see AUTH_CHANGED_EVENT). */
+export function readStoredAccessToken(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AuthTokens).accessToken : undefined;
+  } catch {
+    return undefined;
   }
 }
 

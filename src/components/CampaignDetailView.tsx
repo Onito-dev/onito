@@ -146,6 +146,33 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const totalAddonsPrice = selectedAddonsList.reduce((sum, a) => sum + a.priceToman, 0);
   const singleUnitTotalNominal = basePriceToman + totalAddonsPrice;
 
+  // ── Advertising: the discount and the cashback, in TOMAN ─────────────
+  // The cashback rate is the linked PRODUCT's (pinned by the backend; a
+  // campaign inherits it like its price), so the badge states exactly what the
+  // wallet will receive as payments are approved. Add-ons are goods too, so the
+  // amount follows the current selection.
+  const originalBasePriceToman =
+    (campaign.game?.originalPriceToman && campaign.game.originalPriceToman > basePriceToman
+      ? campaign.game.originalPriceToman
+      : 0) ||
+    (campaign.tiers?.[0]?.originalPriceToman &&
+    (campaign.tiers?.[0]?.originalPriceToman ?? 0) > basePriceToman
+      ? campaign.tiers?.[0]?.originalPriceToman ?? 0
+      : 0);
+  const discountToman = originalBasePriceToman
+    ? originalBasePriceToman - basePriceToman
+    : 0;
+  const discountPercent = originalBasePriceToman
+    ? Math.round((discountToman / originalBasePriceToman) * 100)
+    : 0;
+  const cashbackPercent =
+    campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0;
+  const cashbackToman =
+    cashbackPercent > 0
+      ? Math.round((singleUnitTotalNominal * cashbackPercent) / 100)
+      : 0;
+  const hasPromo = discountToman > 0 || cashbackToman > 0;
+
   // Breakdown calculation for installments
   const breakdown = calculateInstallmentBreakdown(singleUnitTotalNominal, currentPlan);
   const payableTodayPerUnit = breakdown.advancePayableTodayToman;
@@ -429,7 +456,50 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   قیمت مصوب تولید
                 </span>
               </div>
+              {originalBasePriceToman > 0 && (
+                <span className="text-xs text-[var(--cs-text-muted)] block mt-1 font-mono line-through">
+                  {formatToman(originalBasePriceToman)}
+                </span>
+              )}
             </div>
+
+            {/* Advertising block — loud on purpose: the discount and the
+                cashback are the first numbers under the base price. */}
+            {hasPromo && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {discountToman > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-rose-600 to-red-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-rose-600/30">
+                      ٪{formatNumberFa(discountPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-rose-700 dark:text-rose-300">
+                        تخفیف پیش‌خرید
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(discountToman)} کمتر از قیمت اصلی
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                {cashbackToman > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
+                      ٪{formatNumberFa(cashbackPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                        کش‌بک نقدی
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(cashbackToman)} به کیف پول شما برمی‌گردد
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Step 2: Optional Add-ons Checkboxes — real product_addons rows */}
             {(availableAddons.length > 0 || !addonsLoaded) && (

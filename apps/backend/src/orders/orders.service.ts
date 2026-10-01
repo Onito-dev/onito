@@ -16,6 +16,7 @@ import { NotificationsService } from "../notifications/notifications.service";
 import {
   CashbackService,
   cashbackPaymentSourceKey,
+  effectiveCashbackPercent,
 } from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
@@ -23,6 +24,23 @@ import { buildPaginated, contains, parsePagination } from "../common/utils/pagin
 /** True when the caller is a publisher role bound to a publisher account. */
 function isPublisher(user: AuthUser): boolean {
   return Boolean(user.publisherId && user.roles.includes("publisher"));
+}
+
+/**
+ * The pre-discount unit price to SNAPSHOT on an order line.
+ *
+ * Returns the original price only when it is a real discount against the price
+ * actually charged — a missing value, or one at/below the sold price (an admin
+ * raised the price later, or cleared the original), is not a discount and is
+ * stored as NULL so nothing can advertise a saving that never existed. The
+ * value comes from the same source as the unit price (the chosen campaign tier
+ * when there is one), so the two can never describe different offers.
+ */
+function discountBaseToman(
+  original: bigint | null | undefined,
+  soldUnitPrice: bigint,
+): bigint | null {
+  return original && original > soldUnitPrice ? original : null;
 }
 
 /** A resolved purchased-addon line to attach to an order item. */
@@ -574,6 +592,12 @@ export class OrdersService {
               quantity: true,
               addonsTotalToman: true,
               lineTotalToman: true,
+              // The rate the line was SOLD with; the storefront's order views price
+              // their «کشبک این سفارش» promise from it.
+              cashbackPercent: true,
+              // The discount the line was SOLD with — never re-read from the
+              // product, whose original price stays editable.
+              originalUnitPriceToman: true,
               campaignId: true,
               campaignTierId: true,
               installmentPlanId: true,
@@ -649,6 +673,12 @@ export class OrdersService {
       shippingFeeToman?: number;
       shippingMethodId?: string;
       paymentMethod?: "card_to_card" | "wallet";
+      /**
+       * Settle the FIRST installment of every plan line from the wallet — the
+       * only part of an installment order the wallet may ever pay. Refused when
+       * no line carries a plan (that case is `paymentMethod: "wallet"`).
+       */
+      walletFirstInstallment?: boolean;
       couponCode?: string;
       recipientName?: string;
       recipientPhone?: string;
@@ -676,8 +706,22 @@ export class OrdersService {
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds }, status: "active" },
-      select: { id: true, titleFa: true, priceToman: true, publisherId: true },
+      select: {
+        id: true,
+        titleFa: true,
+        priceToman: true,
+        // The pre-discount price is snapshotted onto the line too: the product
+        // row stays editable, so an order must keep the offer it was sold with.
+        originalPriceToman: true,
+        publisherId: true,
+        // The per-product cashback rate is snapshotted onto the order item so
+        // the rate the customer bought at is the rate the grant uses later.
+        cashbackPercent: true,
+      },
     });
+    // Effective rates are resolved ONCE, at checkout: an explicit per-product
+    // rate wins, otherwise the global policy applies (and only while active).
+    const cashbackPolicy = await this.cashback.policy();
     const productById = new Map(products.map((p) => [p.id, p]));
 
     // A cart saved by an older storefront build can carry the CAMPAIGN id in
@@ -697,7 +741,9 @@ export class OrdersService {
               id: true,
               titleFa: true,
               priceToman: true,
+              originalPriceToman: true,
               publisherId: true,
+              cashbackPercent: true,
               status: true,
             },
           },
@@ -710,7 +756,9 @@ export class OrdersService {
           id: c.product.id,
           titleFa: c.product.titleFa,
           priceToman: c.product.priceToman,
+          originalPriceToman: c.product.originalPriceToman,
           publisherId: c.product.publisherId,
+          cashbackPercent: c.product.cashbackPercent,
         });
       }
     }
@@ -723,11 +771,19 @@ export class OrdersService {
     const tierIds = [...new Set(
       body.items.map((i) => i.campaignTierId).filter((id): id is string => Boolean(id))
     )];
-    const tierById = new Map<string, { campaignId: string; priceToman: bigint }>();
+    const tierById = new Map<
+      string,
+      { campaignId: string; priceToman: bigint; originalPriceToman: bigint | null }
+    >();
     if (tierIds.length) {
       const tiers = await this.prisma.campaignTier.findMany({
         where: { id: { in: tierIds } },
-        select: { id: true, campaignId: true, priceToman: true },
+        select: {
+          id: true,
+          campaignId: true,
+          priceToman: true,
+          originalPriceToman: true,
+        },
       });
       if (tiers.length !== tierIds.length) {
         throw new BadRequestException("تیِر کمپین نامعتبر است.");
@@ -779,6 +835,10 @@ export class OrdersService {
       unitPriceToman: bigint;
       addonsTotalToman: bigint;
       lineTotalToman: bigint;
+      /** Pre-discount unit price at sale, or null when there was no discount. */
+      originalUnitPriceToman: bigint | null;
+      /** Effective cashback rate (%) this line is sold with. */
+      cashbackPercent: number;
       addonLines: ResolvedAddonLine[];
     }> = [];
     for (const i of body.items) {
@@ -787,6 +847,8 @@ export class OrdersService {
         throw new BadRequestException("محصول نامعتبر است.");
       }
       let unitPriceToman = product.priceToman;
+      // The discount snapshot comes from whichever price the line is sold at.
+      let originalPriceToman = product.originalPriceToman;
       if (i.campaignId) {
         const campaign = campaignById.get(i.campaignId);
         if (!campaign || campaign.productId !== product.id) {
@@ -802,6 +864,7 @@ export class OrdersService {
           throw new BadRequestException("تیِر به این کمپین تعلق ندارد.");
         }
         unitPriceToman = tier.priceToman;
+        originalPriceToman = tier.originalPriceToman;
       }
       const { lines: addonLines, total: addonsTotalToman } =
         await this.resolveAddonLines(product.id, i.addons, this.prisma);
@@ -819,6 +882,11 @@ export class OrdersService {
         addonsTotalToman,
         lineTotalToman:
           unitPriceToman * BigInt(i.quantity) + addonsTotalToman,
+        originalUnitPriceToman: discountBaseToman(originalPriceToman, unitPriceToman),
+        cashbackPercent: effectiveCashbackPercent(
+          product.cashbackPercent,
+          cashbackPolicy
+        ),
         addonLines,
       });
     }
@@ -886,7 +954,17 @@ export class OrdersService {
       // a schedule that is still owed.
       if (paymentMethod === "wallet" && resolvedItems.some((i) => i.installmentPlanId)) {
         throw new BadRequestException(
-          "پرداخت کامل با کیف پول برای سفارش‌های اقساطی امکان‌پذیر نیست؛ پرداخت کارت‌به‌کارت را انتخاب کنید.",
+          "پرداخت کامل با کیف پول برای سفارش‌های اقساطی امکان‌پذیر نیست؛ قسط اول را با گزینهٔ کیف پول بپردازید و بقیه را کارت‌به‌کارت.",
+        );
+      }
+      // The wallet may pay the FIRST installment of an installment order, but
+      // that flag means nothing on a cart with no plan line — there the wallet
+      // is the full-settlement path above, and silently ignoring the flag would
+      // look like the wallet had paid something.
+      const walletFirstInstallment = Boolean(body.walletFirstInstallment);
+      if (walletFirstInstallment && !resolvedItems.some((i) => i.installmentPlanId)) {
+        throw new BadRequestException(
+          "این سفارش قسطی نیست؛ برای پرداخت کامل از کیف پول، گزینهٔ پرداخت با کیف پول را انتخاب کنید.",
         );
       }
       if (paymentMethod === "wallet") {
@@ -926,6 +1004,8 @@ export class OrdersService {
               quantity: i.quantity,
               addonsTotalToman: i.addonsTotalToman,
               lineTotalToman: i.lineTotalToman,
+              originalUnitPriceToman: i.originalUnitPriceToman,
+              cashbackPercent: i.cashbackPercent,
               hasAddons: i.addonLines.length > 0,
               campaignId: i.campaignId,
               campaignTierId: i.campaignTierId,
@@ -1022,6 +1102,14 @@ export class OrdersService {
       // The coupon must reduce the schedule itself, not just the order's
       // headline total — otherwise an installment order never receives it.
       await this.installments.applyDiscountToSchedule(o.id, discount, tx);
+
+      // The wallet closes the advance («پیش‌پرداخت») of every plan line. It runs
+      // here, AFTER the schedule exists and carries the coupon, so the amount
+      // debited is exactly the first installment the checkout showed — and never
+      // a later one, which stays card-to-card.
+      if (walletFirstInstallment) {
+        await this.installments.settleAdvanceFromWallet(o.id, customer.id, user.id, tx);
+      }
 
       // Create the shipment record when a shipping method was chosen.
       let shipment: { id: string } | null = null;
@@ -1254,26 +1342,44 @@ export class OrdersService {
 
     const product = await this.prisma.product.findUnique({
       where: { id: body.productId },
-      select: { id: true, publisherId: true, titleFa: true, priceToman: true, status: true },
+      select: {
+        id: true,
+        publisherId: true,
+        titleFa: true,
+        priceToman: true,
+        originalPriceToman: true,
+        cashbackPercent: true,
+        status: true,
+      },
     });
     if (!product || product.status !== "active") {
       throw new BadRequestException("محصول نامعتبر یا غیرفعال است.");
     }
+    // Same snapshot rule as create: the line keeps the rate it is added at.
+    const cashbackPolicy = await this.cashback.policy();
     if (isPublisher(user) && product.publisherId !== user.publisherId) {
       throw new ForbiddenException("فقط می‌توانید محصول خودتان را اضافه کنید.");
     }
 
     let unitPriceToman = product.priceToman;
+    // Same discount snapshot rule as create: the offer at add time is kept.
+    let originalPriceToman = product.originalPriceToman;
     if (body.campaignTierId) {
       const tier = await this.prisma.campaignTier.findUnique({
         where: { id: body.campaignTierId },
-        select: { id: true, campaignId: true, priceToman: true },
+        select: {
+          id: true,
+          campaignId: true,
+          priceToman: true,
+          originalPriceToman: true,
+        },
       });
       if (!tier) throw new BadRequestException("تیِر کمپین نامعتبر است.");
       if (body.campaignId && tier.campaignId !== body.campaignId) {
         throw new BadRequestException("تیِر به این کمپین تعلق ندارد.");
       }
       unitPriceToman = tier.priceToman;
+      originalPriceToman = tier.originalPriceToman;
     }
     if (body.campaignId) {
       const campaign = await this.prisma.campaign.findFirst({
@@ -1307,6 +1413,11 @@ export class OrdersService {
           quantity: body.quantity,
           addonsTotalToman,
           lineTotalToman,
+          originalUnitPriceToman: discountBaseToman(originalPriceToman, unitPriceToman),
+          cashbackPercent: effectiveCashbackPercent(
+            product.cashbackPercent,
+            cashbackPolicy
+          ),
           hasAddons: addonLines.length > 0,
           campaignId: body.campaignId,
           campaignTierId: body.campaignTierId,

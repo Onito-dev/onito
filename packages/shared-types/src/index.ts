@@ -555,6 +555,8 @@ export const productSchema = z.object({
   installmentSupported: z.boolean(),
   targetQuotaCount: z.number().int().optional(),
   minAdvanceDepositPercent: z.number().int().optional(),
+  /** Per-product cashback override; null = the global cashback policy rate. */
+  cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });
@@ -596,6 +598,8 @@ export const campaignSchema = z.object({
   status: campaignStatusEnum,
   installmentSupported: z.boolean(),
   minAdvanceDepositPercent: z.number().int().optional(),
+  /** Mirror of the linked product's cashback override (read-only here). */
+  cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
   risksFa: z.string().optional(),
   // Storefront copy for the pre-order page — editable from both panels.
   orderingGuideFa: z.string().optional(),
@@ -731,6 +735,14 @@ export const orderItemSchema = z.object({
   lineTotalToman: tomans(),
   installmentPlanId: uuid().optional(),
   hasAddons: z.boolean().optional(),
+  /** Effective cashback rate (%) this line was sold with; null on legacy rows. */
+  cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
+  /**
+   * Pre-discount unit price at sale, or null when the line carried no discount.
+   * A snapshot: `products.originalPriceToman` stays editable, so a saving claim
+   * must be read from here and never from the live product row.
+   */
+  originalUnitPriceToman: tomans().nullable().optional(),
   addons: z.array(orderItemAddonSchema),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
@@ -764,6 +776,13 @@ export type Order = z.infer<typeof orderSchema>;
 // campaign tier / installment plan) and how many.
 export const createOrderBodySchema = z.object({
   paymentMethod: z.enum(["card_to_card", "wallet"]).default("card_to_card"),
+  /**
+   * Settle the FIRST installment («پیش‌پرداخت») of every plan line from the
+   * wallet balance instead of a card-to-card receipt. Later installments are
+   * card-to-card only, and a cart with no installment plan must use
+   * `paymentMethod: "wallet"` (which settles it in full) instead of this flag.
+   */
+  walletFirstInstallment: z.boolean().optional(),
   items: z
     .array(
       z.object({
@@ -968,11 +987,17 @@ export type WalletTransaction = z.infer<typeof walletTransactionSchema>;
 /**
  * System cashback policy (the `cashback` key in content settings).
  *
- * `ratePercent` is applied to the order's GOODS — after any coupon, and
- * deliberately NOT counting the shipping fee or an installment plan's interest
- * and per-installment fees. It is credited to the wallet as the customer's
- * money is approved (per receipt, per installment, or at wallet settlement),
- * so a partially-paid or installment order earns proportionally.
+ * `ratePercent` is the DEFAULT rate: a product may override it per product
+ * (`product.cashbackPercent`), and a campaign mirrors its product's rate. The
+ * rate is applied to the order's GOODS — after any coupon, and deliberately NOT
+ * counting the shipping fee or an installment plan's interest and
+ * per-installment fees. It is credited to the wallet as the customer's money is
+ * approved (per receipt, per installment, or at wallet settlement), so a
+ * partially-paid or installment order earns proportionally.
+ *
+ * `isActive` gates only that DEFAULT: a product with its own
+ * `cashbackPercent` is paid at that rate regardless, and the storefront
+ * advertises exactly what will be paid.
  *
  * Cashback lands in the wallet, and a wallet balance can only settle a NEW
  * order in full: it can never pay an installment — not one of the order the

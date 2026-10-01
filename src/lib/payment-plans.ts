@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { InstallmentPlanConfig } from '../types';
+import { AUTH_CHANGED_EVENT, readStoredAccessToken } from '../context/AuthContext';
 
 /**
  * The BACKEND is the only source of truth for installment plans.
@@ -59,21 +60,38 @@ function normalizePlan(raw: unknown): PublicPaymentPlan | null {
 }
 
 // One fetch per browser session — the plan catalog rarely changes and every
-// product/campaign page plus checkout reads it.
+// product/campaign page plus checkout reads it. An EMPTY answer is never cached
+// (it usually means "not signed in yet"), so the next signed-in mount retries.
 let cache: PublicPaymentPlan[] | null = null;
 let inflight: Promise<PublicPaymentPlan[]> | null = null;
+
+/**
+ * The backend serves the plan catalog only to authenticated callers, so the
+ * session token has to travel with the request; otherwise the pickers render
+ * "cash only" and no installment order can ever be placed.
+ */
+function authHeader(): Record<string, string> | undefined {
+  const token = readStoredAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+}
+
+/** Drop the memoized catalog so the next read is a fresh, authenticated one. */
+export function invalidatePaymentPlans(): void {
+  cache = null;
+  inflight = null;
+}
 
 export function fetchPaymentPlans(): Promise<PublicPaymentPlan[]> {
   if (cache) return Promise.resolve(cache);
   if (!inflight) {
-    inflight = fetch('/api/payment-plans')
+    inflight = fetch('/api/payment-plans', { headers: authHeader() })
       .then((res) => res.json())
       .then((body: unknown) => {
         const data = (body as { data?: unknown } | null)?.data;
         const list = Array.isArray(data)
           ? data.map(normalizePlan).filter((p): p is PublicPaymentPlan => p !== null)
           : [];
-        cache = list;
+        if (list.length > 0) cache = list;
         return list;
       })
       .catch(() => [] as PublicPaymentPlan[])
@@ -90,19 +108,34 @@ export function usePaymentPlans(): { plans: PublicPaymentPlan[]; loading: boolea
   const [loading, setLoading] = useState(cache === null);
 
   useEffect(() => {
+    let alive = true;
+
+    // Sign-in/sign-out: the catalog is per-session, so re-read it as soon as the
+    // token appears or disappears.
+    const onAuthChanged = () => {
+      invalidatePaymentPlans();
+      fetchPaymentPlans().then((list) => {
+        if (!alive) return;
+        setPlans(list);
+        setLoading(false);
+      });
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+
     if (cache) {
       setPlans(cache);
       setLoading(false);
-      return;
+    } else {
+      fetchPaymentPlans().then((list) => {
+        if (!alive) return;
+        setPlans(list);
+        setLoading(false);
+      });
     }
-    let alive = true;
-    fetchPaymentPlans().then((list) => {
-      if (!alive) return;
-      setPlans(list);
-      setLoading(false);
-    });
+
     return () => {
       alive = false;
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
     };
   }, []);
 

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { CartItem } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
-import { buildCartLines, lineBaseToman, summarizeCart } from '../lib/pricing';
+import { buildCartLines, cartCashback, cartSavedToman, lineBaseToman, lineDiscountPercent, summarizeCart } from '../lib/pricing';
 import { planToConfig, resolveBackendPlan, type PublicPaymentPlan } from '../lib/payment-plans';
 import { useAuth } from '../context/AuthContext';
 
@@ -65,6 +65,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const totals = summarizeCart(lines, discountAmount, 0);
   const itemsTotal = totals.itemsTotalToman;
   const finalPayableToday = totals.payableTodayToman;
+  // The cashback this cart will earn as its payments are approved — priced with
+  // the same per-line rates the server snapshots at order time.
+  const cashback = cartCashback(lines, discountAmount);
+  // The PRODUCT discounts carried by the lines, priced from each line's own
+  // stamped original price — separate from the coupon (`discountAmount`).
+  const savedToman = cartSavedToman(lines);
 
   // Coupon codes are validated by the BACKEND against this exact cart; the
   // discount shown is the server-computed amount the order will actually apply.
@@ -183,6 +189,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               items.map((item) => {
                 const line = lines.find(l => l.item.id === item.id);
                 const isInstallment = (line?.plan?.installmentCount ?? 1) > 1;
+                // The product discount this line was added with (0 = none).
+                const lineDiscount = lineDiscountPercent(item);
                 const totalItemCost = line ? line.breakdown.totalPayableToman : lineBaseToman(item);
                 const advanceItemCost = line ? line.breakdown.advancePayableTodayToman : totalItemCost;
 
@@ -262,8 +270,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             </span>
                           </div>
                         ) : (
-                          <span className="text-xs font-extrabold text-violet-600 dark:text-violet-400 font-mono">
-                            {formatToman(totalItemCost)}
+                          <span className="flex flex-wrap items-baseline gap-1.5">
+                            <span className="text-xs font-extrabold text-violet-600 dark:text-violet-400 font-mono">
+                              {formatToman(totalItemCost)}
+                            </span>
+                            {/* The offer this line was added with: the struck-through
+                                original price, read from the line itself. */}
+                            {lineDiscount > 0 && (
+                              <>
+                                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-1.5 py-0.5">
+                                  ٪{formatNumberFa(lineDiscount)} تخفیف
+                                </span>
+                                <span className="text-[10px] text-[var(--cs-text-muted)] line-through font-mono">
+                                  {formatToman((item.originalUnitPriceToman ?? 0) * item.quantity)}
+                                </span>
+                              </>
+                            )}
                           </span>
                         )}
                       </div>
@@ -288,6 +310,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       </div>
                     </div>
+
+                    {/* Per-line cashback, so a mixed cart shows which line pays what. */}
+                    {(cashback.byItemId[item.id] ?? 0) > 0 && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" />
+                          {item.cashbackPercent ? `کشبک ٪${formatNumberFa(item.cashbackPercent)}:` : 'کشبک:'}
+                        </span>
+                        <span className="font-mono">+{formatToman(cashback.byItemId[item.id])}</span>
+                      </div>
+                    )}
 
                   </div>
                 );
@@ -342,6 +375,39 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span className="text-violet-600 dark:text-violet-400 text-base font-mono">{formatToman(finalPayableToday)}</span>
                 </div>
               </div>
+
+              {/* The product discounts the lines were added with. Purely the
+                  saving already inside the prices above (never subtracted a
+                  second time), read from each line's own original price. */}
+              {savedToman > 0 && (
+                <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5">
+                  <span className="shrink-0 rounded-xl bg-emerald-600/20 px-2.5 py-1.5 text-sm font-black text-emerald-700 dark:text-emerald-300">
+                    ٪
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                      میزان تخفیف و سود شما از این خرید: {formatToman(savedToman)}
+                    </strong>
+                  </span>
+                </div>
+              )}
+
+              {/* The cashback promise, carried from the product page to checkout. */}
+              {cashback.totalToman > 0 && (
+                <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-3.5 py-3">
+                  <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
+                    🎁
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                      کشبک این سفارش: {formatToman(cashback.totalToman)}
+                    </strong>
+                    <span className="block text-[10px] font-bold text-[var(--cs-text-secondary)] mt-0.5 leading-relaxed">
+                      پس از تأیید هر پرداخت، همین مبلغ به کیف پول شما برمی‌گردد.
+                    </span>
+                  </span>
+                </div>
+              )}
 
               {/* Proceed to Checkout CTA */}
               <button

@@ -188,6 +188,184 @@ export class InstallmentsService {
     }
   }
 
+  /**
+   * Recompute an order's payment/order status from its installments, move its
+   * stock to match, and write the audit trail's order event.
+   *
+   * Shared by `verify()` (an approved/rejected receipt) and
+   * `settleAdvanceFromWallet()` (the wallet paying the first installment at
+   * checkout) so a wallet-paid advance leaves the order in exactly the state an
+   * approved receipt would have — instead of two slightly different rules.
+   *
+   * `promote` moves a not-yet-processed order to `processing`: money really
+   * arrived. `untouchedPaymentStatus` is what the order keeps when NOTHING is
+   * approved yet (its order-level receipt state) rather than pretending money
+   * arrived.
+   */
+  private async recomputeOrderState(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    opts: {
+      promote: boolean;
+      untouchedPaymentStatus: string;
+      actorId: string;
+      event: { fromStatus: string | null; toStatus: string; note: string };
+    }
+  ): Promise<{ paymentStatus: string; orderStatus: string }> {
+    const [order, all] = await Promise.all([
+      tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { orderStatus: true },
+      }),
+      tx.paymentInstallment.findMany({
+        where: { orderId },
+        select: { status: true },
+      }),
+    ]);
+
+    const paidCount = all.filter((i) => i.status === "paid").length;
+    const allPaid = all.length > 0 && paidCount === all.length;
+    const paymentStatus = allPaid
+      ? "paid"
+      : paidCount > 0
+        ? "partially_paid"
+        : opts.untouchedPaymentStatus;
+    const orderStatus =
+      opts.promote &&
+      (order.orderStatus === "pending_payment" || order.orderStatus === "in_review")
+        ? "processing"
+        : order.orderStatus;
+
+    await tx.order.update({
+      where: { id: orderId },
+      data: { paymentStatus, orderStatus },
+    });
+
+    // Stock follows the schedule: only a FULLY settled order sells its units.
+    await this.inventory.syncOrderStock(
+      tx,
+      orderId,
+      paymentStatus === "paid" ? "sold" : "held",
+      opts.actorId
+    );
+
+    await tx.orderEvent.create({
+      data: {
+        orderId,
+        actorId: opts.actorId,
+        fromStatus: opts.event.fromStatus,
+        toStatus: opts.event.toStatus,
+        note: opts.event.note,
+      },
+    });
+
+    return { paymentStatus, orderStatus };
+  }
+
+  /**
+   * Settle the FIRST installment («پیش‌پرداخت») of every plan line from the
+   * customer's wallet — the ONE part of an installment order the wallet may pay.
+   *
+   * Runs inside the order-creation transaction, right after the schedule exists
+   * and the coupon has been spread over it, so the amount charged is exactly the
+   * advance the checkout displayed. Each settled installment gets a real
+   * `payments` row with method "wallet" and its cashback grant, so finance, the
+   * refunds path and the storefront all see money that actually moved (a wallet
+   * that quietly reduced a schedule would leave an installment nobody could ever
+   * collect).
+   *
+   * Returns the total debited; 0n when there is nothing to settle (for example a
+   * coupon that already covered the advance).
+   */
+  async settleAdvanceFromWallet(
+    orderId: string,
+    customerId: string,
+    actorId: string,
+    tx: Prisma.TransactionClient
+  ): Promise<bigint> {
+    const firsts = await tx.paymentInstallment.findMany({
+      where: {
+        orderId,
+        installmentNumber: 1,
+        status: { in: ["pending", "overdue"] },
+        amountToman: { gt: 0n },
+      },
+      orderBy: { dueAt: "asc" },
+      select: { id: true, amountToman: true },
+    });
+    if (!firsts.length) return 0n;
+
+    const total = firsts.reduce((sum, i) => sum + i.amountToman, 0n);
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { orderNumber: true },
+    });
+    const wallet = await tx.wallet.findUnique({ where: { customerId } });
+    if (!wallet || wallet.balanceToman < total) {
+      throw new BadRequestException(
+        "موجودی کیف پول برای پرداخت قسط اول این سفارش کافی نیست."
+      );
+    }
+
+    await tx.wallet.update({
+      where: { customerId },
+      data: { balanceToman: { decrement: total } },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        customerId,
+        type: "order_pay",
+        amountToman: total,
+        status: "succeeded",
+        titleFa: `پیش‌پرداخت سفارش ${order.orderNumber} از کیف پول`,
+        relatedOrderId: orderId,
+      },
+    });
+
+    for (const installment of firsts) {
+      const payment = await tx.payment.create({
+        data: {
+          orderId,
+          customerId,
+          amountToman: installment.amountToman,
+          method: "wallet",
+          status: "succeeded",
+        },
+      });
+      await tx.paymentInstallment.update({
+        where: { id: installment.id },
+        data: { status: "paid", paidAt: new Date(), paymentId: payment.id },
+      });
+      // The money is in the instant the wallet is debited, so this installment
+      // earns its cashback here — keyed by the installment id, hence idempotent.
+      await this.cashback.grant(
+        {
+          sourceKey: cashbackInstallmentSourceKey(installment.id),
+          orderId,
+          receivedToman: installment.amountToman,
+        },
+        tx
+      );
+    }
+
+    const lines = firsts.length;
+    await this.recomputeOrderState(tx, orderId, {
+      promote: true,
+      untouchedPaymentStatus: "pending",
+      actorId,
+      event: {
+        fromStatus: "pending_payment",
+        toStatus: "partially_paid",
+        note:
+          lines === 1
+            ? "قسط اول سفارش از کیف پول پرداخت شد"
+            : `قسط اول ${lines} خط این سفارش از کیف پول پرداخت شد`,
+      },
+    });
+
+    return total;
+  }
+
   /** Batch-mark pending installments whose due date has passed as overdue. */
   async markOverdue(tx?: Prisma.TransactionClient): Promise<number> {
     const db = tx ?? this.prisma;
@@ -581,8 +759,13 @@ export class InstallmentsService {
         "فقط قسط‌های در انتظار، معوق یا ردشده قابل پرداخت هستند."
       );
     }
+    // The wallet only ever pays the FIRST installment, and only while the order
+    // is being placed (see OrdersService.create + settleAdvanceFromWallet). Every
+    // later installment is card-to-card: there is no wallet path on this route.
     if (body.paymentMethod === "wallet") {
-      throw new BadRequestException("پرداخت قسط با کیف پول از این مسیر پشتیبانی نمی‌شود؛ رسید کارت‌به‌کارت ارسال کنید.");
+      throw new BadRequestException(
+        "پرداخت قسط با کیف پول ممکن نیست؛ فقط قسط اول (پیش‌پرداخت) هنگام ثبت سفارش می‌تواند از کیف پول پرداخت شود. برای این قسط رسید کارت‌به‌کارت ارسال کنید."
+      );
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -721,53 +904,19 @@ export class InstallmentsService {
         );
       }
 
-      // Recompute the order's payment status from all of its installments.
-      const all = await tx.paymentInstallment.findMany({
-        where: { orderId },
-        select: { status: true },
-      });
-      const paidCount = all.filter((i) => i.status === "paid").length;
-      const allPaid = all.length > 0 && paidCount === all.length;
-      // The order's payment status follows what was actually APPROVED. A
-      // rejected receipt used to leave the order "partially_paid" with zero
-      // paid installments; with nothing approved yet the order keeps its
-      // order-level receipt state (a card-to-card receipt may still be under
-      // review) instead of pretending money arrived.
-      const nextPaymentStatus = allPaid
-        ? "paid"
-        : paidCount > 0
-          ? "partially_paid"
-          : installment.order.paymentStatus === "receipt_uploaded"
+      // Recompute the order's payment status from all of its installments. A
+      // rejected receipt used to leave the order "partially_paid" with zero paid
+      // installments; with nothing approved yet the order keeps its order-level
+      // receipt state (a card-to-card receipt may still be under review) instead
+      // of pretending money arrived.
+      const order = await this.recomputeOrderState(tx, orderId, {
+        promote: approve,
+        untouchedPaymentStatus:
+          installment.order.paymentStatus === "receipt_uploaded"
             ? "receipt_uploaded"
-            : "pending";
-      const nextOrderStatus =
-        approve &&
-        (installment.order.orderStatus === "pending_payment" ||
-          installment.order.orderStatus === "in_review")
-          ? "processing"
-          : installment.order.orderStatus;
-
-      const order = await tx.order.update({
-        where: { id: orderId },
-        data: {
-          paymentStatus: nextPaymentStatus,
-          orderStatus: nextOrderStatus,
-        },
-        select: { paymentStatus: true, orderStatus: true },
-      });
-
-      // Stock follows the schedule: only a FULLY settled order sells its units.
-      await this.inventory.syncOrderStock(
-        tx,
-        orderId,
-        order.paymentStatus === "paid" ? "sold" : "held",
-        user.id
-      );
-
-      await tx.orderEvent.create({
-        data: {
-          orderId,
-          actorId: user.id,
+            : "pending",
+        actorId: user.id,
+        event: {
           fromStatus: installment.status,
           toStatus: updated.status,
           note: approve

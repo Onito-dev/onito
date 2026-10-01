@@ -1425,6 +1425,290 @@ The report: «الان کد تخفیف فقط روی محصولات آماده �
 
 ---
 
+## 4s. Per-product cashback + discount/cashback advertising on the detail pages (2026-09-30, thirteenth pass)
+
+The report: «کش‌بک درست کار نمی‌کند / اصلا به حساب کاربر برنمی‌گردد / برای هر محصول باید کش‌بک جداگانه تعریف کرد»
+— and: the discount and the cashback must be shown prominently on the PRODUCT and CAMPAIGN detail pages.
+
+### What was actually wrong
+
+* Cashback existed as ONE global rate (`cashback` content setting). No product could carry its own rate, so
+  «برای هر محصول جداگانه» was impossible.
+* The default is seeded OFF (`db:seed` writes `isActive:false`), and no screen said so. With no per-product
+  rate there was no other way to make a product pay — so on a freshly seeded database nothing ever credited,
+  which is exactly the reported «به حساب کاربر برنمی‌گردد». The money path itself was verified END-TO-END
+  first (a real order → receipt → admin approval → wallet + ledger; the suites below cover it): the ledger
+  write, the idempotent `source_key` and the reversal all work. The gaps were the missing per-product
+  control and the total invisibility of the offer in the storefront.
+* `originalPriceToman` was already stored on products and tiers, but only the card grid used it — the detail
+  pages never stated a discount.
+
+### The rule now
+
+* Migration `20260930180000_per_product_cashback` (additive, nullable): `products.cashback_percent` (NULL =
+  use the default, 0 = this product earns nothing), `campaigns.cashback_percent` (a MIRROR of the product,
+  like `base_price_toman`), `order_items.cashback_percent` (the effective rate **at checkout**).
+* Effective rate = the product's own rate, else the policy rate while the policy is on, else 0. An explicit
+  per-product rate is its OWN enablement: it is advertised and credited even while the default switch is
+  off — the switch now reads «نرخ پیش‌فرض برای محصولات بدون نرخ اختصاصی فعال باشد». The `grant` blanket
+  `isActive` gate was removed accordingly; with no per-product rates anywhere the old behaviour is
+  unchanged (off ⇒ nothing credits).
+* Campaign parity: `campaigns.service` pins the linked product's rate on create/update (a posted value is
+  ignored) and `products.service.update` re-syncs the mirror on every change; the public
+  `presentCampaign` pins `cashbackPercent` from the product and injects it into the embedded `game` too,
+  applied LAST like the price and the pre-order flag.
+* Snapshot: `orders.create` / `orders.addItem` resolve the effective rate once and store it on the order
+  item; `grant` reads the snapshot, so an admin editing the product afterwards cannot change what an order
+  already promised. Legacy NULL rows fall back to the policy rate.
+* Grant math stays exact for a single rate; a MIXED-rate order weights each line's rate on its own eligible
+  goods share (the coupon is spread over the lines proportionally, the last line absorbing the remainder),
+  with the per-order cap = Σ line potential. The ledger title names the rate when uniform and just the
+  order number otherwise.
+* Public catalog: `/catalog/products` (+ detail) expose the effective `cashbackPercent` (DB truth applied
+  after the payload merge); `/catalog/campaigns` pins the product's value. The storefront normalizers
+  (`src/lib/store-shapes.ts`) coerce it, and `BoardGame`/`KickstarterCampaign` carry it.
+* Panels: the admin product form has «کش‌بک اختصاصی این محصول (٪)» (empty = default, 0 = none); the admin
+  and publisher product lists show a «٪X کش‌بک» badge; both campaign forms show the linked product's rate
+  read-only (like its price); the cashback settings card is now labelled "default rate" and explains the
+  per-product override and its independence from the switch.
+* Storefront advertising: the product page and the campaign page render prominent gradient chips next to
+  the price — «٪X تخفیف» with the toman saved (from `originalPriceToman`) and «٪X کش‌بک» with the exact
+  toman that will reach the wallet — plus the struck-through original price. The advertised cashback amount
+  is computed with the same rate the server snapshots, so the badge cannot over-promise.
+
+### Verification
+
+* NEW `scripts/test-product-cashback.mjs` — **37 checks, 0 failures**: per-product rate via the admin API,
+  explicit 0%, campaign mirror (DB + public payload), catalog advertising (explicit / fallback / detail),
+  order-item snapshot, single-rate credit at the product rate (5%, NOT the 7% default), 0% product leaves no
+  ledger row and moves no money, a MIXED order credits only the 5% line, an order placed while the default
+  was on keeps its snapshotted 7% after the switch is turned off, an explicit 5% product still credits while
+  the default is off, and the report rows sum to the exact credits. All fixtures (orders, wallet numbers,
+  product rates, campaign mirrors, the setting) are restored at the end.
+* `scripts/test-cashback.mjs` — unchanged, ALL checks still pass (the single-rate path keeps the exact legacy
+  formula and wording, including «کش‌بک 10٪ سفارش …»).
+* `npm run typecheck:all` and the backend/storefront/panel builds are clean. NOTE: a stale `.next/dev/types`
+  artifact from the removed music page broke `next build` until the generated `.next/dev` + `.next/types`
+  directories were deleted — that was build cache, not source.
+* `npm run test:smoke` — **20/20 suites** (the new suite is registered right after `test-cashback.mjs`).
+* Browser: `/shop/catan` showed «٪۱۲ تخفیف ویژه — ۲۵۰٬۰۰۰ تومان سود شما نسبت به قیمت قبلی» next to «٪۳ کشبک نقدی —
+  ۵۵٬۵۰۰ تومان به کیف پول شما برمی‌گردد» with the struck-through ۲٬۱۰۰٬۰۰۰ under the ۱٬۸۵۰٬۰۰۰ price, and
+  `/kickstarter/persian-premier` showed the cashback chip (۴۵٬۰۰۰ تومان) under its base price. Then the real panel
+  path was exercised: the admin product form (`/products/<id>/edit`) was used to set «کش‌بک اختصاصی این محصول» to 8
+  on Catan, the storefront page immediately advertised «٪۸ کشبک — ۱۴۸٬۰۰۰ تومان» (and the public catalog returned
+  `cashbackPercent: 8`), and the value was set back to empty (NULL) afterwards.
+
+---
+
+## 4t. The cashback promise stays visible: product page → cart → checkout → tracker → profile (2026-10-01, fourteenth pass)
+
+§4s made the per-product rate real and advertised it on the product and campaign detail pages. It then
+vanished: the drawer, the invoice, the order tracker and the profile said nothing about it. The offer was
+made at the top of the funnel and never mentioned again — and nothing told a buyer WHY the wallet state
+changed, which is what «به حساب کاربر برنمی‌گردد» partly was. This pass carries the SAME number all the way
+down to the order card.
+
+### One formula, three places
+
+* `src/lib/pricing.ts` gained `cartCashback(lines, discountToman)` → `{ totalToman, byItemId }`. It mirrors
+  the server grant exactly: the coupon is spread over the goods lines proportionally (the last line absorbs
+  the rounding remainder), each line's snapshotted rate applies to its own eligible share, and
+  `Math.round(eligible × rate / 100)` is summed. Shipping, installment interest and fees are excluded, as
+  they are server-side.
+* `src/lib/order-mapper.ts` gained the private `orderCashbackToman(itemsRaw, totalItemsToman, discountToman)`
+  for a PLACED order: it reads the rate snapshotted on each `order_item` (not the product's rate today), so
+  the tracker can never disagree with what the server granted. It is exposed as `Order.cashbackEarnedToman`
+  and each item's `cashbackPercent` travels too.
+* `CartItem.cashbackPercent`, `BoardGame.cashbackPercent` and `KickstarterCampaign.cashbackPercent` were added
+  to `src/types.ts`.
+
+### Where the rate comes from now
+
+* Adding a product to the cart stamps the game's effective rate; a campaign line stamps
+  `campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0` (both the cash and the installment
+  branch). A cart is therefore self-describing — pricing never has to re-fetch the catalog.
+* Carts persisted by an older build (no rate on the line) are BACKFILLED in `App.tsx` from the fetched
+  catalog once it arrives, and they follow later catalog changes. Without this, every cart that predated
+  this pass would silently show nothing.
+* `apps/backend/src/orders/orders.service.ts`: the `myOrders` list select was missing `cashbackPercent` on
+  its items, so the list endpoint dropped the snapshot and every order read as «no cashback» even when the
+  grant had happened. It is now selected alongside `lineTotalToman` (`get()` already used a full include).
+
+### The surfaces
+
+* **Cart drawer** — a per-line «کشبک ٪X این قلم: +Y تومان» chip (Sparkles) and a total row «🎁 کشبک این سفارش:
+  X تومان» with the explainer «پس از تأیید هر پرداخت … (بدون هزینهٔ ارسال و کارمزد اقساط)».
+* **Checkout** — the invoice summary carries a «🎁 کشبک این سفارش» row and a notice box restating the toman
+  amount and the per-approved-payment rule, so the number survives the last click before paying.
+* **Order tracker** — «🎁 کشبک این سفارش: +X تومان» beside the invoice total of each order card.
+* **Profile** — the order-card footer shows the same badge; the wallet benefits list no longer hides cashback
+  when the default policy is off (it names the default rate, or falls back to «کشبک نقدی روی سفارشها», and
+  points at the product page and the invoice for the per-product rate).
+* Deliberate omission: a legacy order whose items predate the snapshot (or that simply earned 0) renders NO
+  badge at all — the mapper returns 0 and the UI stays silent rather than inventing a number.
+* Scope note: the tracker/profile figure is the PROMISE (gross, as of checkout). The wallet ledger stays the
+  place where real credits and reversals are visible.
+
+### Verification
+
+* `npm run typecheck:all` clean (storefront, backend, shared-types, api-client, both panels, monitor).
+* `npm run test:smoke` — **20/20 suites**; `scripts/test-product-cashback.mjs` (37 checks),
+  `scripts/test-cashback.mjs` and `scripts/test-coupons.mjs` (52) unchanged and green after the display layer
+  landed. The suites confirm the server math the storefront now mirrors line for line.
+* Browser, signed in as `09121111111` (13 pre-existing orders), with the default policy at 3%:
+  * A cart restored from an older build was backfilled — Persian Premier (۱٬۵۰۰٬۰۰۰) showed «کشبک ٪۳ این قلم:
+    +۴۵٬۰۰۰ تومان» with a ۴۵٬۰۰۰ total.
+  * A mixed cart with Catan (۱٬۸۵۰٬۰۰۰, a discounted line) showed ۴۵٬۰۰۰ + ۵۵٬۵۰۰ = «کشبک این سفارش: ۱۰۰٬۵۰۰
+    تومان»; the checkout invoice showed the same ۱۰۰٬۵۰۰ in its summary row and its notice box.
+  * A real order (ON-MUONED2P, ۳٬۳۵۰٬۰۰۰) was then placed through `/api/orders`; `/api/orders` returned
+    `cashbackEarnedToman: 100500` with `cashback_percent: 3` on both items, the tracker rendered
+    «🎁 کشبک این سفارش: +۱۰۰٬۵۰۰ تومان», and the profile's orders tab showed the same badge on that card.
+  * Every one of the 13 legacy orders showed NO cashback badge (they predate the snapshot and map to 0), and
+    the profile displayed «۳٪ نرخ پیشفرض کشبک نقدی … نرخ اختصاصی هر محصول در صفحهٔ آن و در فاکتور سفارش» in
+    the wallet benefits list.
+
+---
+
+## 4u. The discount is a snapshot too: an order keeps the offer it was sold with (2026-10-01, fifteenth pass)
+
+§4s/§4t snapshotted the CASHBACK rate on the order line. The discount was not: `order_items` stored
+`unit_price_toman` (what the buyer pays — correct and already frozen) but nothing recorded what that price
+was discounted FROM. `products.original_price_toman` is live and an admin can edit or clear it at any time,
+so any "you saved X" claim read from it would silently rewrite history for every past order. The rule the
+brief restated — «باید نرخ همان لحظه حساب شود و با تغییر کش‌بک تغییری نکند؛ تخفیف هم همین‌طور است» — is now
+enforced for both numbers, and both are shown.
+
+### The rule now
+
+* Migration `20261001090000_order_discount_snapshot` (additive, nullable) adds
+  `order_items.original_unit_price_toman`. Like `cashback_percent`, it is written ONCE at sale and never
+  re-read from the product afterwards. NULL = the line carried no known discount (a legacy row, or a
+  product with no original price) → advertise nothing, never the product's current discount.
+* `discountBaseToman(original, soldUnitPrice)` in `orders.service` only keeps a value that is a REAL
+  discount (`original > soldUnitPrice`); anything else is stored as NULL. The value comes from the SAME
+  source as the price it is paired with — the chosen campaign tier's `originalPriceToman` when the line is
+  priced from a tier, the product's otherwise — so the two can never describe different offers. Both
+  pricing paths (create ~843 and add-item ~1340) snapshot it, and the `myOrders` list select returns it.
+* `packages/shared-types` `orderItemSchema` gained `originalUnitPriceToman` (nullable tomans).
+* Storefront: `CartItem.originalUnitPriceToman` is stamped when a line is added (together with the unit
+  price, so the pair is from one moment) and backfilled for legacy carts only when the catalog's original
+  price is still ABOVE that line's stored unit price. `cartSavedToman()` and `lineDiscountPercent()` in
+  `lib/pricing.ts` price the saving; the order mapper derives `Order.savedToman` / `savedPercent` from each
+  line's SNAPSHOT, and — importantly — omits the percentage on a mixed order (two lines at different rates
+  have no single rate; only the toman sum is reported).
+* Surfaces: the cart drawer shows a per-line «٪X تخفیف» chip with the struck-through original price plus a
+  «Y تومان سود شما نسبت به قیمت قبلی» notice; the checkout repeats both (per line and in the invoice
+  summary); the order tracker and the profile order card carry «🎯 سود شما از تخفیف (٪X): Y تومان» beside
+  the cashback badge. The saving is informational — the unit prices are already net of it — so it is never
+  subtracted a second time anywhere.
+
+### Verification
+
+* NEW `scripts/test-order-price-snapshot.mjs` — **26 checks, 0 failures**, registered in the smoke runner
+  (21/21 suites now). It drives the real admin API to set a discount, places real orders and asserts: the
+  line snapshots both prices; the storefront mapping reports the saving and the uniform 20%; **the
+  invariance** — after the admin raises the price and removes the discount, the backend order AND the
+  storefront's mapped saving are unchanged (۵۰۰٬۰۰۰ / ۲۰٪); a product with no discount and a legacy row with
+  a NULL snapshot both claim nothing while the product IS discounted; a mixed order (۲۰٪ + ۱۰٪) reports the
+  exact ۳۵۰٬۰۰۰ toman and no percentage; and a tier line prices from the tier and snapshots the TIER's
+  ۱٬۶۰۰٬۰۰۰ original, surviving a later tier edit. All fixtures (prices, discounts, the tier, the orders,
+  the wallet) are restored.
+* `npm run typecheck:all` clean; `npm run test:smoke` — **21/21 suites**.
+* Browser (customer `09121111111`, Catan at ۱٬۸۵۰٬۰۰۰ from ۲٬۱۰۰٬۰۰۰): the drawer showed «٪۱۲ تخفیف» with the
+  struck-through ۲٬۱۰۰٬۰۰۰ (a cart line restored from the previous build was backfilled), «۲۵۰٬۰۰۰ تومان سود
+  شما نسبت به قیمت قبلی» and «کشبک این سفارش: ۱۰۰٬۵۰۰ تومان»; the checkout showed «٪۱۲ تخفیف محصول» on the row
+  and the saving in the summary; a real order (ON-MUOOI39L) then mapped to `savedToman: 250000`,
+  `savedPercent: 12`, `cashbackEarnedToman: 100500`, and its tracker row and profile card rendered
+  «🎯 سود شما از تخفیف (٪۱۲): ۲۵۰٬۰۰۰ تومان» next to «🎁 کشبک این سفارش: ۱۰۰٬۵۰۰ تومان».
+* Fixed in passing: the cashback and saving banners in the drawer and the checkout notice printed
+  «تومان» twice (`formatToman` already appends it).
+
+---
+
+## 4v. The wallet pays the FIRST installment only — and the plan catalog finally reaches the storefront (2026-10-01, sixteenth pass)
+
+**Request (fa):** «اگر سفارش اقساطی بود باید بشود برای قسط اول هم از کیف پول یا کش‌بک استفاده کرد ولی برای بقیه اقساط نمی‌شود»
+
+The wallet has exactly TWO jobs, and nothing else:
+
+1. **A non-installment (cash) order can be settled IN FULL** from it — the old `paymentMethod: "wallet"` path.
+2. **An installment order can have its FIRST installment (پیش‌پرداخت) paid from it**, at order creation, via the new
+   `createOrderBodySchema.walletFirstInstallment: boolean`. Every later installment stays card-to-card with a receipt.
+   There is deliberately NO wallet option for installment #2…n anywhere in the UI, and the API refuses it.
+
+### Backend
+
+* `installments.service.ts`: new **public** `settleAdvanceFromWallet(orderId, customerId, actorId?, tx?)`. It settles exactly the
+  `installmentNumber === 1` rows of the order's plan lines: writes one `payments` row per installment (`method: "wallet"`,
+  `status: "succeeded"`), links it, marks the installment `paid` with `paidAt`, debits the wallet with a
+  `wallet_transactions` row (`type: "order_pay"`, «پیش‌پرداخت سفارش X از کیف پول»), grants cashback with
+  `cashbackInstallmentSourceKey(id)` and re-derives the order state. A short balance aborts the whole transaction — no
+  order, no debit («موجودی کیف پول برای پرداخت قسط اول این سفارش کافی نیست.»).
+* The state derivation is now shared: the private `recomputeOrderState(tx, orderId, { promote, untouchedPaymentStatus, actorId, event })`
+  is called by BOTH `verify()` (unchanged behaviour — the approved-receipt path) and `settleAdvanceFromWallet()`. Order
+  status `processing`, payment status `partially_paid` (`paid` when everything is settled), stock `held`.
+* `orders.service.ts`: `create()` accepts `walletFirstInstallment`; validation is explicit — the flag on a cart with no plan is
+  a 400 («این سفارش قسطی نیست؛ برای پرداخت کامل از کیف پول، گزینهٔ پرداخت با کیف پول را انتخاب کنید.») and full wallet
+  settlement of an installment order keeps its own 400 («پرداخت کامل با کیف پول برای سفارش‌های اقساطی امکان‌پذیر نیست؛
+  قسط اول را با گزینهٔ کیف پول بپردازید و بقیه را کارت‌به‌کارت.»). The advance is settled AFTER
+  `generateForOrderItems` + `applyDiscountToSchedule`, so the schedule it pays is the coupon-corrected one.
+* `installments.pay()`: a later installment now refuses the wallet by name — 400 «…فقط قسط اول (پیش‌پرداخت) هنگام ثبت سفارش
+  می‌تواند از کیف پول پرداخت شود…». Cashback fires for a wallet-paid advance exactly as for an approved receipt.
+
+### Storefront
+
+* `src/lib/pricing.ts`: `CartTotals.advanceToman` (the coupon-corrected first installment) — documented as the ONLY
+  wallet-eligible part of an installment order; `payableTodayToman` = that advance + the amount owed outside the schedule.
+* `CheckoutView.tsx`: the wallet card offers «پرداخت کامل این سفارش از موجودی کیف پول» on a cash cart and
+  «پرداخت قسط اول (X) از موجودی کیف پول» on an installment cart (never both), with the balance and the rule spelled out;
+  the summary row becomes «قسط اول از اعتبار کیف پول:»; the payload sends `walletFirstInstallment: true`; the CTA reads
+  «ثبت سفارش و پرداخت قسط اول از کیف پول» when nothing is left to transfer today, and the receipt/deposit-time block is
+  hidden then (with a line saying the LATER installments are card-to-card to that same card). The first-installment receipt
+  upload is skipped for a wallet-paid advance — the server already marked those rows paid.
+* `UserProfileDashboard.tsx`: the wallet intro and benefits list now state that the first installment IS payable from the
+  wallet and that every later installment is card-to-card only.
+
+### Three silent-drop bugs found while verifying this in a browser (all fixed)
+
+1. **The plan catalog never reached the storefront.** `app/api/payment-plans/route.ts` called the backend's
+   authenticated `/api/v1/payment-plans` WITHOUT forwarding the caller's token (the route's own "public GET" comment assumed
+   an authenticated caller), and `src/lib/payment-plans.ts` never sent one. The proxy answered 401 → empty list → **every**
+   plan picker showed «پرداخت نقدی» only, so an installment order could not be placed at all. The proxy now forwards
+   `Authorization` (via `authHeader`), the client sends the stored session token, an EMPTY answer is no longer cached, and
+   `AuthContext.saveTokens` dispatches `onito:auth-changed` so the catalog is re-read the moment a customer signs in
+   (the app shell requests it once on boot, before login).
+2. **`paymentMethod: "wallet"` was sent for installment orders.** The checkout compared `walletApplied === cardPayable`,
+   which is TRUE on a pure-installment cart (today's payable IS the advance), so the order was refused with the
+   "full wallet payment is not available" 400. It now keys off the `walletCoversAll` flag (`!hasInstallmentItems`).
+3. **The orders proxy dropped the flag.** `app/api/orders/route.ts` builds an explicit field whitelist; `walletFirstInstallment`
+   was not in it, so the order was created with every installment pending and no wallet debit — the customer saw
+   "paid from the wallet" on the way in and an unpaid order afterwards.
+
+### Verification
+
+* NEW `scripts/test-wallet-advance.mjs` — **24 checks, 0 failures** (registered in the smoke runner). Live, against the real
+  backend: both refusals with their Persian text, the empty-wallet refusal, the advance settled on every plan line with
+  `paidAt`, later installments pending, order `partially_paid`, an `order_pay` ledger row and a wallet debit of EXACTLY the
+  advance (cashback credited back into the same wallet is accounted for), succeeded `method: "wallet"` payments, advance <
+  schedule total, a LATER installment refusing the wallet by name and then accepting a card-to-card receipt
+  (`under_review`), and cashback granted on the advance at the product's rate (24,667 on 616,666 at 4%). Fixtures restored.
+* `scripts/test-storefront-wiring.mjs` gained 7 checks for the two hops above: the plan catalog is served (and contains real
+  installment plans) THROUGH the storefront proxy, and an order placed through the proxy with `walletFirstInstallment` has its
+  installment #1 settled by a succeeded wallet payment, later ones pending, `partially_paid`, one ledgered `order_pay` equal
+  to the advance and a wallet drop of exactly that amount. Cleanup now also removes the wallet rows and restores the balance.
+  **36 checks, 0 failures.**
+* Browser (customer `09121111111`, Persian Premier campaign, ۳ قسطی = ۳×۵۰۰٬۰۰۰, wallet funded to ۵٬۰۰۰٬۰۰۰): the campaign
+  page showed the three real plans (it previously offered cash only); the checkout showed the advance checkbox, ticking it
+  flipped the summary to «قسط اول از اعتبار کیف پول: - ۵۰۰٬۰۰۰ تومان», «مبلغ قابل پرداخت امروز: ۰ تومان» and the CTA to
+  «ثبت سفارش و پرداخت قسط اول از کیف پول», and hid the receipt upload; the order came back `processing` /
+  `partially_paid` with installment #1 `paid`, a ۵۰۰٬۰۰۰ `wallet` payment, an `order_pay` ledger row and a wallet of
+  ۴٬۵۱۵٬۰۰۰ (۵٬۰۰۰٬۰۰۰ − ۵۰۰٬۰۰۰ + ۱۵٬۰۰۰ cashback); the tracker rendered «پیش‌پرداخت — پرداخت شده در ۱۴۰۵/۷/۹» for #1 and
+  «واریز / ارسال رسید» (no wallet option) for #2 and #3. The test order and its wallet rows were deleted and the wallet
+  restored to ۷۳۹٬۲۰۰.
+* `npm run typecheck:all` clean.
+
+---
+
 ## 5. What remains (next steps)
 
 Backend:

@@ -343,6 +343,11 @@ model Product {
   installmentSupported      Boolean  @default(false) @map("installment_supported")
   targetQuotaCount          Int?     @map("target_quota_count")
   minAdvanceDepositPercent  Int?     @map("min_advance_deposit_percent")
+  // Per-product cashback override (کشبک اختصاصی هر محصول). NULL = the global
+  // `cashback` policy rate applies; 0 = this product earns no cashback. The
+  // effective rate is snapshotted onto the order item at checkout, so a later
+  // edit can never change what an existing order already promised.
+  cashbackPercent           Int?     @map("cashback_percent")
   // Storefront payload — the store's rich product shape (editions, sleeves,
   // images, tags, …) kept verbatim for the public catalog endpoints.
   payload                   Json?
@@ -482,6 +487,10 @@ model Campaign {
   status                    String    @default("draft")
   installmentSupported      Boolean   @default(false) @map("installment_supported")
   minAdvanceDepositPercent  Int?      @map("min_advance_deposit_percent")
+  // Mirror of the linked product's cashback override: a campaign and its
+  // product are one thing, so the pre-order page advertises (and the orders
+  // earn) exactly the rate set on the product.
+  cashbackPercent           Int?      @map("cashback_percent")
   risksFa                   String?   @map("risks_fa")
   // Storefront copy for the pre-order page, editable from both panels.
   // NULL/empty falls back to the built-in default text in the UI.
@@ -623,6 +632,14 @@ model OrderItem {
   installmentPlanId  String? @map("installment_plan_id") @db.Uuid
   hasAddons          Boolean @default(false) @map("has_addons")
   addonsJson         Json    @default("[]") @map("addons_json")
+  // Effective cashback rate (%) this line was sold with. NULL on rows that
+  // predate per-product cashback → the policy rate applies at grant time.
+  cashbackPercent    Int?    @map("cashback_percent")
+  // Pre-discount unit price at sale (the product's, or the chosen campaign
+  // tier's). Snapshot like the cashback rate: `products.original_price_toman`
+  // is live and editable, so a saving claim must never be re-read from it.
+  // NULL = no known discount → advertise nothing.
+  originalUnitPriceToman BigInt? @map("original_unit_price_toman")
 
   order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product         Product          @relation(fields: [productId], references: [id])

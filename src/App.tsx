@@ -180,6 +180,55 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
   }, [cart, hasRestoredCart]);
 
+  // A cart persisted by an older build has no `cashbackPercent` on its lines,
+  // so the drawer and the checkout could show no cashback for it. Fill the rate
+  // in from the loaded catalog (products and campaigns both carry the effective
+  // rate the backend advertises) instead of dropping the customer's cart — and
+  // when the catalog itself changes the refreshed rate follows.
+  //
+  // The same pass fills the pre-discount price of a legacy line, but ONLY when
+  // the catalog still shows a discount against that line's own stored unit price:
+  // the unit price was frozen when the line was added, so pairing it with
+  // today's original price could advertise a saving the line never had.
+  useEffect(() => {
+    if (!hasRestoredCart) return;
+    setCart(prev => {
+      let changed = false;
+      const next = prev.map(item => {
+        const game = games.find(g => g.id === item.gameId);
+        const campaign = campaigns.find(
+          c => c.id === item.campaignId || c.productId === item.gameId
+        );
+        const patch: Partial<CartItem> = {};
+
+        if (item.cashbackPercent == null) {
+          const rate =
+            game?.cashbackPercent ??
+            campaign?.cashbackPercent ??
+            campaign?.game?.cashbackPercent;
+          if (rate != null) patch.cashbackPercent = rate;
+        }
+
+        if (item.originalUnitPriceToman == null) {
+          const original =
+            campaign?.game?.originalPriceToman ??
+            game?.originalPriceToman ??
+            (item.isKickstarter
+              ? campaign?.tiers?.find(t => t.id === item.tierId)?.originalPriceToman
+              : undefined);
+          if (original && original > item.unitPriceToman) {
+            patch.originalUnitPriceToman = original;
+          }
+        }
+
+        if (Object.keys(patch).length === 0) return item;
+        changed = true;
+        return { ...item, ...patch };
+      });
+      return changed ? next : prev;
+    });
+  }, [hasRestoredCart, games, campaigns]);
+
   // App Router is the source of truth for the active screen and detail pages.
   const routeView = route.view;
   const activeTab = (routeView === 'checkout'
@@ -408,6 +457,16 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         editionId: edition?.id,
         editionName: edition?.name,
         unitPriceToman: unitPrice,
+        // The rate comes from the public catalog, i.e. exactly what the server
+        // will snapshot for this line at order time.
+        cashbackPercent: game.cashbackPercent ?? 0,
+        // The price this line is discounted from — stamped together with the
+        // price above, so the advertised saving and the charge can never
+        // describe two different offers after the admin edits the product.
+        originalUnitPriceToman:
+          game.originalPriceToman && game.originalPriceToman > unitPrice
+            ? game.originalPriceToman
+            : undefined,
         quantity: 1,
         ...(isInstallment && selectedPlan && breakdown
           ? {
@@ -457,6 +516,16 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       // The orders API prices a tier line from `campaign_tiers.price_toman`, so
       // that is the number that must be shown (pledgeAmountToman is metadata).
       unitPriceToman: tier.priceToman || tier.pledgeAmountToman || 0,
+      // Cashback is the linked PRODUCT's rate, which the public payload pins.
+      cashbackPercent:
+        campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0,
+      // The tier's own original price: the server snapshots the tier's, not the
+      // product's, exactly as it prices the line from the tier.
+      originalUnitPriceToman: (() => {
+        const sold = tier.priceToman || tier.pledgeAmountToman || 0;
+        const original = tier.originalPriceToman ?? campaign.game?.originalPriceToman;
+        return original && original > sold ? original : undefined;
+      })(),
       quantity: 1
     };
 
@@ -505,6 +574,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       totalPayableToman: breakdown.totalPayableToman,
       installmentStages: breakdown.stages,
       installmentPlan: selectedPlan,
+      cashbackPercent:
+        campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0,
+      // Priced from the PRODUCT row, so the discount is the product's too.
+      originalUnitPriceToman:
+        campaign.game?.originalPriceToman && campaign.game.originalPriceToman > basePrice
+          ? campaign.game.originalPriceToman
+          : undefined,
       quantity
     };
 

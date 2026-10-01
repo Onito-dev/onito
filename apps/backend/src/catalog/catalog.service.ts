@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { CashbackPolicy } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
+import { CashbackService, effectiveCashbackPercent } from "../cashback/cashback.service";
 
 /**
  * Bank name from the card's BIN.
@@ -59,7 +61,27 @@ function bankNameFromCard(cardNumber: string): string {
  */
 @Injectable()
 export class CatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cashback: CashbackService
+  ) {}
+
+  /**
+   * The cashback rate a product page may advertise, pinned to the DATABASE:
+   * the product's own override when set, otherwise the global policy rate (and
+   * 0 while the policy is off). The same resolution runs at checkout, so the
+   * badge on the page is exactly what an approved payment later credits.
+   */
+  private withCashback(
+    record: Record<string, unknown>,
+    ownCashbackPercent: number | null | undefined,
+    policy: CashbackPolicy
+  ): Record<string, unknown> {
+    return {
+      ...record,
+      cashbackPercent: effectiveCashbackPercent(ownCashbackPercent, policy),
+    };
+  }
 
   /** JSON-safe record: BigInt → Number so payload merging can spread it. */
   private safe<T>(record: T): Record<string, unknown> {
@@ -168,12 +190,14 @@ export class CatalogService {
       orderBy: { createdAt: "desc" },
       include: { inventory: { select: { currentStock: true, reservedStock: true } } },
     });
+    const policy = await this.cashback.policy();
     return rows.map((r) => {
       const { payload, inventory, ...rest } = this.safe(r);
-      return this.withAvailability(
+      const product = this.withAvailability(
         { ...rest, ...this.publicPayload(payload) },
         (inventory as { currentStock: number; reservedStock: number } | null) ?? null
       );
+      return this.withCashback(product, r.cashbackPercent, policy);
     });
   }
 
@@ -222,7 +246,12 @@ export class CatalogService {
       merged.isKickstarter = false;
     }
 
-    return this.withAvailability(merged, inventory ?? null);
+    const policy = await this.cashback.policy();
+    return this.withCashback(
+      this.withAvailability(merged, inventory ?? null),
+      row.cashbackPercent,
+      policy
+    );
   }
 
   async listPublishers() {
@@ -272,12 +301,23 @@ export class CatalogService {
     row: Record<string, unknown>,
     product: Record<string, unknown> | null,
     publisher: Record<string, unknown> | null,
+    policy: CashbackPolicy,
   ): Record<string, unknown> {
     const { payload, product: _product, publisher: _publisher, ...rest } = row;
     const record: Record<string, unknown> = { ...rest, ...this.publicPayload(payload) };
     if (!product) return record;
 
-    const game = this.storefrontProduct(product);
+    // The cashback rate is the product's (a campaign has no separate rate), and
+    // it is pinned here like the price — a stale payload copy cannot advertise
+    // a different percentage than the product's orders will earn.
+    const cashbackPercent = effectiveCashbackPercent(
+      typeof product.cashbackPercent === "number" ? product.cashbackPercent : null,
+      policy
+    );
+    const game: Record<string, unknown> = {
+      ...this.storefrontProduct(product),
+      cashbackPercent,
+    };
     const gallery = Array.isArray(game.galleryUrls) ? (game.galleryUrls as string[]) : [];
     const recordHero = this.text(record.heroBannerUrl) || this.text(record.heroBanner);
     const heroBanner = recordHero || this.text(game.coverUrl);
@@ -293,6 +333,7 @@ export class CatalogService {
       gameId: game.id,
       productId: game.id,
       game,
+      cashbackPercent,
       basePriceToman: Number(game.priceToman ?? record.basePriceToman ?? 0),
       heroBanner,
       heroBannerUrl: heroBanner,
@@ -325,11 +366,12 @@ export class CatalogService {
       orderBy: { createdAt: "asc" },
       include: { product: true, publisher: true },
     });
+    const policy = await this.cashback.policy();
     return rows.map((r) => {
       const safe = this.safe(r) as Record<string, unknown>;
       const product = (safe.product ?? null) as Record<string, unknown> | null;
       const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
-      return this.presentCampaign(safe, product, publisher);
+      return this.presentCampaign(safe, product, publisher, policy);
     });
   }
 
@@ -389,6 +431,7 @@ export class CatalogService {
     const safe = this.safe(row) as Record<string, unknown>;
     const product = (safe.product ?? null) as Record<string, unknown> | null;
     const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
-    return this.presentCampaign(safe, product, publisher);
+    const policy = await this.cashback.policy();
+    return this.presentCampaign(safe, product, publisher, policy);
   }
 }

@@ -105,6 +105,9 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     priceToman: asNumber(raw.priceToman),
     originalPriceToman:
       raw.originalPriceToman == null ? undefined : asNumber(raw.originalPriceToman),
+    // The effective cashback rate the backend advertises (0 when the system is
+    // off). Kept as a plain number: every consumer treats `> 0` as "advertise".
+    cashbackPercent: asNumber(raw.cashbackPercent),
     inStock: raw.inStock !== undefined ? asBool(raw.inStock) : asString(raw.productType) !== "out_of_stock",
     // `null` means the product is untracked — keep that distinct from 0, which
     // means tracked and sold out.
@@ -217,6 +220,10 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
   const linkedProductId =
     asString(raw.productId) || asString(raw.gameId) || asString(game?.id);
   const basePriceToman = asNumber(raw.basePriceToman) || asNumber(game?.priceToman);
+  // The campaign's own pinned rate, falling back to its embedded product — a
+  // cached payload from before the pin still advertises the right number.
+  const cashbackPercent =
+    asNumber(raw.cashbackPercent) || asNumber(game?.cashbackPercent);
 
   return {
     ...raw,
@@ -234,6 +241,7 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     heroBanner,
     prototypeImages,
     basePriceToman,
+    cashbackPercent,
     ...(linkedProductId ? { productId: linkedProductId, gameId: linkedProductId } : {}),
     // Nested game/vendor, when the payload embeds them, get the same defense.
     ...(game ? { game } : {}),

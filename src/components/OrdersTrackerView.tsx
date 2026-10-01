@@ -548,6 +548,27 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between sm:justify-end gap-4">
+                        {/* The discount the order was SOLD with, read from its own
+                            snapshot — an admin editing the product later cannot
+                            change what this order saved. */}
+                        {order.savedToman ? (
+                          <div className="text-right sm:text-left">
+                            <span className="text-[10px] text-[var(--cs-text-muted)] block">
+                              🎯 سود شما از تخفیف{order.savedPercent ? ` (٪${formatNumberFa(order.savedPercent)})` : ''}:
+                            </span>
+                            <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                              +{formatToman(order.savedToman)}
+                            </span>
+                          </div>
+                        ) : null}
+                        {order.cashbackEarnedToman ? (
+                          <div className="text-right sm:text-left">
+                            <span className="text-[10px] text-[var(--cs-text-muted)] block">🎁 کشبک این سفارش:</span>
+                            <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                              +{formatToman(order.cashbackEarnedToman)}
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="text-right sm:text-left">
                           <span className="text-[10px] text-[var(--cs-text-muted)] block">مبلغ کل فاکتور:</span>
                           <span className="text-sm sm:text-base font-black text-violet-600 dark:text-violet-400 font-mono">

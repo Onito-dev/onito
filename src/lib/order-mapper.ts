@@ -112,6 +112,76 @@ function mapOrderStatus(status: string): Order['orderStatus'] {
   }
 }
 
+/**
+ * Cashback an order earns (or has earned) across its approved payments: each
+ * line's SNAPSHOTTED rate on its own goods — its line total minus its
+ * proportional share of the coupon. That is exactly the base
+ * `CashbackService.grant` uses; the shipping fee, an installment plan's interest
+ * and its per-installment fees are never part of it.
+ *
+ * The items endpoint sends `cashbackPercent` and `lineTotalToman` for every
+ * line, so this is the real rate the order was sold with. A legacy order (no
+ * snapshot) contributes nothing — the storefront must not promise a rate the
+ * order never carried.
+ */
+function orderCashbackToman(
+  itemsRaw: JsonObject[],
+  totalItemsToman: number,
+  discountToman: number
+): number {
+  let assignedCoupon = 0;
+  let total = 0;
+  itemsRaw.forEach((raw, index) => {
+    const lineTotal = toNumber(raw.lineTotalToman);
+    const rate = toNumber(raw.cashbackPercent);
+    // Same proportional coupon split the API performs: last line takes the rest.
+    const isLast = index === itemsRaw.length - 1;
+    const couponShare =
+      totalItemsToman > 0
+        ? isLast
+          ? discountToman - assignedCoupon
+          : Math.round((lineTotal * discountToman) / totalItemsToman)
+        : 0;
+    assignedCoupon += couponShare;
+    if (rate > 0) {
+      const eligible = Math.max(0, lineTotal - Math.max(0, couponShare));
+      total += Math.round((eligible * rate) / 100);
+    }
+  });
+  return total;
+}
+
+/**
+ * Toman the PRODUCT discounts on an order saved, from each line's SNAPSHOT of
+ * the pre-discount unit price — `products.original_price_toman` is live and
+ * editable, so reading it here would let an admin edit rewrite what every past
+ * order claims to have saved.
+ *
+ * The percentage is only reported when every discounted line shares it: a mixed
+ * cart has no single rate, and showing one would be a lie.
+ */
+function orderSavedToman(itemsRaw: JsonObject[]): {
+  savedToman: number;
+  savedPercent?: number;
+} {
+  let savedToman = 0;
+  let percent: number | null = null;
+  let mixed = false;
+
+  for (const raw of itemsRaw) {
+    const unit = toNumber(raw.unitPriceToman);
+    const original = toNumber(raw.originalUnitPriceToman);
+    if (original <= unit || unit <= 0) continue;
+    const quantity = Math.max(1, toNumber(raw.quantity) || 1);
+    savedToman += (original - unit) * quantity;
+    const linePercent = Math.round(((original - unit) / original) * 100);
+    if (percent === null) percent = linePercent;
+    else if (percent !== linePercent) mixed = true;
+  }
+
+  return { savedToman, savedPercent: mixed ? undefined : percent ?? undefined };
+}
+
 function mapAddress(raw?: JsonObject | null): UserAddress {
   if (!raw) {
     return {
@@ -178,6 +248,15 @@ export function mapBackendOrder(raw: JsonObject): Order {
         ? String(item.installmentPlanId)
         : undefined,
       selectedInstallmentPlanTitle: plan.nameFa ? String(plan.nameFa) : undefined,
+      // The rate this line was SOLD with (snapshotted at checkout) — the cart
+      // and the order views show the toman it earns.
+      cashbackPercent: toNumber(item.cashbackPercent),
+      // The discount this line was SOLD with (also snapshotted at checkout), or
+      // undefined when it carried none — never the product's current price.
+      originalUnitPriceToman:
+        item.originalUnitPriceToman == null
+          ? undefined
+          : toNumber(item.originalUnitPriceToman),
     };
   });
 
@@ -249,6 +328,15 @@ export function mapBackendOrder(raw: JsonObject): Order {
     couponCode: raw.couponCode ? String(raw.couponCode) : undefined,
     shippingFeeToman: toNumber(raw.shippingFeeToman),
     finalPayableToman: toNumber(raw.finalPayableToman),
+    cashbackEarnedToman: orderCashbackToman(
+      itemsRaw as JsonObject[],
+      toNumber(raw.totalItemsToman),
+      toNumber(raw.discountToman)
+    ),
+    ...(() => {
+      const { savedToman, savedPercent } = orderSavedToman(itemsRaw as JsonObject[]);
+      return savedToman > 0 ? { savedToman, savedPercent } : {};
+    })(),
     paymentMethod,
     paymentStatus: mapPaymentStatus(String(raw.paymentStatus ?? 'pending')),
     orderStatus: mapOrderStatus(String(raw.orderStatus ?? '')),

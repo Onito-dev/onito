@@ -37,6 +37,8 @@ const DB_URL = readDatabaseUrl();
 let passed = 0;
 let failed = 0;
 const createdOrderIds = [];
+/** Wallet as it was before this run funded it — restored during cleanup. */
+let walletBefore = null;
 
 function ok(name, cond, extra = "") {
   if (cond) {
@@ -108,6 +110,19 @@ async function main() {
   });
 
   ok("demo data present", !!(customer && kingdomino && catan && plan && postMethod && welcome));
+
+  // ── 0a) Installment plans reach the storefront ─────────────────────────
+  // The plans endpoint is behind the backend AuthGuard, so the proxy MUST
+  // forward the caller's token. When it did not, every plan picker silently
+  // fell back to "cash only" and no installment order could be placed at all.
+  const plansViaStore = await api("/api/payment-plans", { base: STORE, token });
+  const storePlans = plansViaStore.json?.data ?? [];
+  ok("installment plans are served through the storefront proxy",
+    plansViaStore.status === 200 && storePlans.length > 0,
+    `status=${plansViaStore.status} count=${storePlans.length}`);
+  ok("the catalog contains real installment plans (not just cash)",
+    storePlans.some((p) => p.installmentCount > 1),
+    `counts=${storePlans.map((p) => p.installmentCount).join(",")}`);
 
   // ── 0) Delivery address from the checkout ──────────────────────────────
   // The same endpoint + payload the checkout's inline form posts.
@@ -274,6 +289,83 @@ async function main() {
       `status=${payAgain.status}`);
   }
 
+  // ── 4b) The wallet settles the FIRST installment, through the proxy ────
+  // Two hops can drop this silently: the storefront's orders proxy (it builds
+  // an explicit field whitelist) and the payload itself. When either did, the
+  // order was created with every installment pending and no wallet debit — the
+  // customer saw "paid from the wallet" on the way in and an unpaid order after.
+  walletBefore = await prisma.wallet.findUnique({ where: { customerId: customer.id } });
+  const FUNDED = 5_000_000n;
+  await prisma.wallet.upsert({
+    where: { customerId: customer.id },
+    create: { customerId: customer.id, balanceToman: FUNDED, cashbackToman: 0n },
+    update: { balanceToman: FUNDED },
+  });
+
+  const advanceOrder = await api("/api/orders", {
+    method: "POST",
+    base: STORE,
+    token,
+    body: {
+      items: [{ productId: kingdomino.id, quantity: 1, selectedInstallmentPlanId: plan.id }],
+      shippingMethodId: postMethod.id,
+      recipientName: "علی محمدی",
+      recipientPhone: "09121111111",
+      walletFirstInstallment: true,
+    },
+  });
+  const advanceOrderId = advanceOrder.json?.data?.id;
+  createdOrderIds.push(advanceOrderId);
+  ok("installment order with walletFirstInstallment created via proxy", !!advanceOrderId,
+    `status=${advanceOrder.status} ${advanceOrder.text?.slice(0, 160)}`);
+
+  if (advanceOrderId) {
+    const schedule = await prisma.paymentInstallment.findMany({
+      where: { orderId: advanceOrderId },
+      orderBy: { installmentNumber: "asc" },
+    });
+    const firstInst = schedule[0];
+    ok("the advance (installment 1) is settled from the wallet",
+      firstInst?.status === "paid" && !!firstInst?.paidAt,
+      `status=${firstInst?.status} paidAt=${firstInst?.paidAt}`);
+    ok("every later installment stays pending — card-to-card only",
+      schedule.slice(1).length > 0 && schedule.slice(1).every((i) => i.status === "pending"),
+      `later=${schedule.slice(1).map((i) => i.status).join(",")}`);
+
+    const walletPayment = firstInst?.paymentId
+      ? await prisma.payment.findUnique({ where: { id: firstInst.paymentId } })
+      : null;
+    ok("the settlement is a succeeded wallet payment",
+      walletPayment?.method === "wallet" && walletPayment?.status === "succeeded",
+      `method=${walletPayment?.method} status=${walletPayment?.status}`);
+
+    const ledgerRow = await prisma.walletTransaction.findFirst({
+      where: { relatedOrderId: advanceOrderId, type: "order_pay" },
+    });
+    ok("the wallet debit is ledgered for exactly the advance",
+      !!ledgerRow && Number(ledgerRow.amountToman) === Number(firstInst?.amountToman),
+      `ledger=${ledgerRow?.amountToman} advance=${firstInst?.amountToman}`);
+
+    const orderRow = await prisma.order.findUnique({
+      where: { id: advanceOrderId },
+      select: { paymentStatus: true, orderStatus: true },
+    });
+    ok("the order reads partially_paid after the advance",
+      orderRow?.paymentStatus === "partially_paid",
+      `payment=${orderRow?.paymentStatus} status=${orderRow?.orderStatus}`);
+
+    // Cashback on the advance lands in the same wallet, so it has to be added
+    // back before comparing the drop to the advance itself.
+    const walletAfter = await prisma.wallet.findUnique({ where: { customerId: customer.id } });
+    const cashbackGranted = (await prisma.walletTransaction.findMany({
+      where: { relatedOrderId: advanceOrderId, type: "cashback" },
+      select: { amountToman: true },
+    })).reduce((sum, row) => sum + Number(row.amountToman), 0);
+    const debited = Number(FUNDED) - Number(walletAfter.balanceToman) + cashbackGranted;
+    ok("the wallet dropped by exactly the advance",
+      debited === Number(firstInst?.amountToman), `debited=${debited} advance=${firstInst?.amountToman}`);
+  }
+
   // ── 5) Reviews by slug ─────────────────────────────────────────────────
   // The reviews tab reads a product by ID, but a page (or a storefront payload)
   // may only know the SLUG — answering «شناسهٔ محصول لازم است» there was the
@@ -327,6 +419,25 @@ async function main() {
       }
     }
   }
+  // The wallet advance left a debit + a cashback credit behind, and this run
+  // funded the balance: undo both, or each smoke run would leave the demo
+  // wallet richer and its ledger full of rows pointing at deleted orders.
+  if (orderIds.length) {
+    await prisma.walletTransaction.deleteMany({
+      where: { relatedOrderId: { in: orderIds } },
+    });
+  }
+  if (walletBefore) {
+    await prisma.wallet.update({
+      where: { customerId: customer.id },
+      data: {
+        balanceToman: walletBefore.balanceToman,
+        cashbackToman: walletBefore.cashbackToman,
+        blockedToman: walletBefore.blockedToman,
+      },
+    });
+  }
+
   await prisma.$disconnect();
   console.log(`🧹 cleaned up ${createdOrderIds.filter(Boolean).length} test orders`);
 

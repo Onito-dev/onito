@@ -71,6 +71,11 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
   const selectedProductPrice =
     products.find((p) => p.id === form.productId)?.priceToman ??
     (Number(form.basePriceToman) || 0);
+  // The campaign mirrors the linked product's cashback rate (like its price):
+  // it is set on the PRODUCT, never here, so the two can never disagree.
+  const selectedProductCashback = products.find(
+    (p) => p.id === form.productId
+  )?.cashbackPercent;
 
   useEffect(() => {
     let cancelled = false;
@@ -423,6 +428,24 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
               <p className="mt-1 text-[11px] leading-5 text-slate-500">
                 قیمت پایه همیشه همان قیمت محصول انتخاب‌شده است؛ برای تغییر آن قیمت محصول را ویرایش
                 کنید.
+              </p>
+            </div>
+            <div>
+              <label className={labelCls}>کش‌بک محصول (٪)</label>
+              <input
+                type="text"
+                value={
+                  selectedProductCashback != null
+                    ? String(selectedProductCashback)
+                    : "پیش‌فرض سیستم"
+                }
+                readOnly
+                disabled
+                className={`${inputCls} bg-slate-100`}
+              />
+              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                کش‌بک هر محصول جداگانه تعریف می‌شود؛ کمپین همان نرخ محصول را دارد. برای تغییر،
+                محصول را ویرایش کنید.
               </p>
             </div>
             <div>

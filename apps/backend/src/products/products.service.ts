@@ -22,6 +22,7 @@ const PRODUCT_UPDATE_FIELDS = [
   "shortDescriptionFa", "descriptionFa", "featuresFa", "contentsListFa",
   "coverUrl", "galleryUrls", "videoUrl",
   "installmentSupported", "targetQuotaCount", "minAdvanceDepositPercent",
+  "cashbackPercent",
 ] as const;
 
 function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
@@ -172,6 +173,17 @@ export class ProductsService {
       });
     }
 
+    // The cashback override mirrors to the linked campaigns the same way: a
+    // campaign and its product are one thing, so the panels must never show a
+    // rate the product's orders do not earn. The public catalog pins the value
+    // from the product on read; this keeps the mirrored COLUMN in sync.
+    if (product.cashbackPercent !== existing.cashbackPercent) {
+      await this.prisma.campaign.updateMany({
+        where: { productId: id },
+        data: { cashbackPercent: product.cashbackPercent },
+      });
+    }
+
     await this.audit.write({
       actor,
       ip,
@@ -183,12 +195,14 @@ export class ProductsService {
         status: existing.status,
         titleFa: existing.titleFa,
         publisherId: existing.publisherId,
+        cashbackPercent: existing.cashbackPercent,
       },
       newValue: {
         priceToman: product.priceToman,
         status: product.status,
         titleFa: product.titleFa,
         publisherId: product.publisherId,
+        cashbackPercent: product.cashbackPercent,
       },
     });
     return product;

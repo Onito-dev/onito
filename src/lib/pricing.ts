@@ -53,6 +53,85 @@ export function buildCartLines(
   });
 }
 
+/**
+ * Cashback the CART will earn once its payments are approved, priced the way
+ * the backend credits it (`CashbackService.grant`): each line's effective rate
+ * applied to that line's GOODS after its share of the coupon — the coupon is
+ * spread over the lines in proportion to their totals, and shipping, interest
+ * and per-installment fees are never part of the base.
+ *
+ * A line with no rate (an old persisted cart, or a product the backend reports
+ * 0 for) contributes nothing. This is a display estimate: the order snapshots
+ * the real rate server-side when it is created.
+ */
+export interface CartCashback {
+  totalToman: number;
+  byItemId: Record<string, number>;
+}
+
+export function cartCashback(
+  lines: CartLine[],
+  discountToman: number,
+): CartCashback {
+  const itemsTotalToman = lines.reduce((sum, l) => sum + l.baseToman, 0);
+  const discount = Math.max(0, discountToman || 0);
+  const byItemId: Record<string, number> = {};
+  let totalToman = 0;
+  let assignedCoupon = 0;
+
+  lines.forEach((line, index) => {
+    // Same proportional split the API performs on bigints: the last line takes
+    // the rounding remainder, so the parts add up to the whole coupon.
+    const isLast = index === lines.length - 1;
+    const couponShare =
+      itemsTotalToman > 0
+        ? isLast
+          ? discount - assignedCoupon
+          : Math.round((line.baseToman * discount) / itemsTotalToman)
+        : 0;
+    assignedCoupon += couponShare;
+
+    const rate = line.item.cashbackPercent ?? 0;
+    const eligible = Math.max(0, line.baseToman - Math.max(0, couponShare));
+    const amount = rate > 0 ? Math.round((eligible * rate) / 100) : 0;
+    byItemId[line.item.id] = amount;
+    totalToman += amount;
+  });
+
+  return { totalToman, byItemId };
+}
+
+/**
+ * Toman the cart's PRODUCT discounts save: each line's pre-discount unit price
+ * minus the price actually charged (what the line was added with — the order
+ * snapshots the same pair server-side). The coupon is a separate, order-level
+ * discount and is NOT counted here, or the two would be double-shown.
+ *
+ * A line with no known original price contributes nothing; the saving is never
+ * re-derived from the live catalog, so an admin editing a product cannot rewrite
+ * what a cart or an order already states.
+ */
+export function cartSavedToman(lines: CartLine[]): number {
+  return lines.reduce((sum, l) => {
+    const original = l.item.originalUnitPriceToman;
+    const unit = l.item.unitPriceToman;
+    if (!original || !unit || original <= unit) return sum;
+    return sum + (original - unit) * l.item.quantity;
+  }, 0);
+}
+
+/**
+ * Discount percentage of one line's unit price, or 0 when it carries no known
+ * discount. Rounded to the nearest whole percent, matching how the detail pages
+ * advertise it.
+ */
+export function lineDiscountPercent(item: CartItem): number {
+  const original = item.originalUnitPriceToman;
+  const unit = item.unitPriceToman;
+  if (!original || !unit || original <= unit) return 0;
+  return Math.round(((original - unit) / original) * 100);
+}
+
 export interface CartTotals {
   /** Games + add-ons, before the coupon and before any financing cost. */
   itemsTotalToman: number;
@@ -78,6 +157,14 @@ export interface CartTotals {
    * schedule did not absorb.
    */
   externalDueToman: number;
+  /**
+   * The FIRST installment («پیش‌پرداخت») of every plan line, after the coupon —
+   * the only part of an installment order the wallet may settle. It is exactly
+   * `payableTodayToman − externalDueToman`, and it matches the server's schedule
+   * because the coupon is spread over the EARLIEST installments first on both
+   * sides.
+   */
+  advanceToman: number;
 }
 
 /**
@@ -146,5 +233,6 @@ export function summarizeCart(
     scheduleTotalToman,
     scheduleDiscountToman,
     externalDueToman,
+    advanceToman: advanceAfterCouponToman,
   };
 }

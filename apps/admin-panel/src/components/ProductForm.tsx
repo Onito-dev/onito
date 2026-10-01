@@ -41,6 +41,8 @@ type FormState = {
   productType: string;
   priceToman: string;
   originalPriceToman: string;
+  /** Per-product cashback override; empty means the global policy rate. */
+  cashbackPercent: string;
   sku: string;
   minPlayers: string;
   maxPlayers: string;
@@ -91,6 +93,8 @@ function toForm(p: ProductDetail | null): FormState {
     priceToman: p?.priceToman != null ? String(p.priceToman) : "",
     originalPriceToman:
       p?.originalPriceToman != null ? String(p.originalPriceToman) : "",
+    cashbackPercent:
+      p?.cashbackPercent != null ? String(p.cashbackPercent) : "",
     sku: p?.sku ?? "",
     minPlayers: p?.minPlayers != null ? String(p.minPlayers) : "",
     maxPlayers: p?.maxPlayers != null ? String(p.maxPlayers) : "",
@@ -227,6 +231,12 @@ export default function ProductForm({ productId }: { productId?: string }) {
       productType: form.productType,
       priceToman: numOrNull(form.priceToman) ?? 0,
       originalPriceToman: numOrNull(form.originalPriceToman),
+      // An emptied field clears the override (null = use the policy rate); a
+      // value of 0 explicitly means "this product earns no cashback".
+      cashbackPercent:
+        form.cashbackPercent.trim() === ""
+          ? null
+          : numOrNull(form.cashbackPercent) ?? null,
       sku: form.sku.trim() || undefined,
       minPlayers: numOrNull(form.minPlayers),
       maxPlayers: numOrNull(form.maxPlayers),
@@ -410,6 +420,24 @@ export default function ProductForm({ productId }: { productId?: string }) {
                 onChange={(e) => set({ originalPriceToman: e.target.value })}
                 placeholder="1500000"
               />
+            </Field>
+            <Field label="کش‌بک اختصاصی این محصول (٪)">
+              <input
+                dir="ltr"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                className={`${inputCls} tabular-nums`}
+                value={form.cashbackPercent}
+                onChange={(e) => set({ cashbackPercent: e.target.value })}
+                placeholder="خالی = نرخ پیش‌فرض سیستم"
+              />
+              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                هر محصول کش‌بک جداگانه دارد؛ خالی بگذارید تا نرخ پیش‌فرض تنظیمات کش‌بک اعمال شود و ۰
+                یعنی این محصول کش‌بک ندارد. نرخ روی مبلغ کالا (پس از تخفیف، بدون ارسال و کارمزد
+                اقساط) حساب می‌شود.
+              </p>
             </Field>
             <Field label="کد کالا (SKU)">
               <input

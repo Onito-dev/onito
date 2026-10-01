@@ -28,7 +28,8 @@ import {
   Eye,
   X,
   Sun,
-  Moon
+  Moon,
+  Tag
 } from 'lucide-react';
 import { User, Order, UserAddress, WalletTransaction } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
@@ -485,21 +486,29 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
-                </h3>                  <p className="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ ترکیب کیف پول با پرداخت اقساطی ممکن نیست.</p>
+                </h3>                  <p className="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ در سفارش‌های اقساطی هم تنها قسط اول (پیش‌پرداخت) از کیف پول قابل پرداخت است و بقیهٔ اقساط فقط با کارت‌به‌کارت.</p>
                 <ul className="text-xs text-[var(--cs-text-secondary)] space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>استفاده از موجودی اعتبار برای تسویه کامل سفارش‌های جدید، در صورت کافی بودن موجودی</span>
                   </li>
-                  {liveWallet.cashbackPolicy.isActive && liveWallet.cashbackPolicy.ratePercent > 0 ? (
-                    <li className="flex items-start gap-2">
-                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      <span>
-                        {formatNumberFa(liveWallet.cashbackPolicy.ratePercent)}٪ کش‌بک نقدی به موجودی کیف پول،
-                        به‌ازای هر پرداخت تأییدشده — بدون احتساب هزینهٔ ارسال و سود/کارمزد اقساط
-                      </span>
-                    </li>
-                  ) : null}
+                  <li className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>در سفارش‌های اقساطی، پرداخت قسط اول (پیش‌پرداخت) از موجودی — بقیهٔ اقساط فقط کارت‌به‌کارت</span>
+                  </li>
+                  {/* The default rate is only the fallback now: a product may carry its
+                      own override, so the wallet never hides the subject just because
+                      the store-wide default is off. */}
+                  <li className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      {liveWallet.cashbackPolicy.isActive && liveWallet.cashbackPolicy.ratePercent > 0
+                        ? `${formatNumberFa(liveWallet.cashbackPolicy.ratePercent)}٪ نرخ پیش‌فرض کش‌بک نقدی`
+                        : 'کش‌بک نقدی روی سفارش‌ها'}
+                      ، به‌ازای هر پرداخت تأییدشده — نرخ اختصاصی هر محصول در صفحهٔ آن و در فاکتور سفارش
+                      نمایش داده می‌شود؛ بدون احتساب هزینهٔ ارسال و سود/کارمزد اقساط
+                    </span>
+                  </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود</span>
@@ -525,8 +534,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 </h3>
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
               </div>                <span className="text-[11px] text-[var(--cs-text-muted)]">
-                  افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ موجودی فقط برای تسویهٔ کامل سفارش‌های
-                  جدید است و برای پرداخت اقساط (از جمله اقساط همان سفارش) قابل استفاده نیست.
+                  افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ موجودی برای تسویهٔ کامل سفارش‌های
+                  جدید و برای قسط اول سفارش‌های اقساطی قابل استفاده است — پرداخت قسط‌های بعدی فقط با کارت‌به‌کارت و ارسال رسید.
                 </span>
             </div>
 
@@ -880,15 +889,37 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
                       {/* Footer Info & Action Buttons */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)]">
-                        <div>
-                          <span>روش پرداخت: </span>
-                          <strong className="text-[var(--cs-text-secondary)]">
-                            {order.paymentMethod === 'installments'
-                              ? 'اقساط مستقیم به حساب فروشنده'
-                              : (order.paymentMethod === 'wallet'
-                                  ? 'کیف پول دیجیتال Onito'
-                                  : 'کارت به کارت مستقیم به حساب ناشر')}
-                          </strong>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <div>
+                            <span>روش پرداخت: </span>
+                            <strong className="text-[var(--cs-text-secondary)]">
+                              {order.paymentMethod === 'installments'
+                                ? 'اقساط مستقیم به حساب فروشنده'
+                                : (order.paymentMethod === 'wallet'
+                                    ? 'کیف پول دیجیتال Onito'
+                                    : 'کارت به کارت مستقیم به حساب ناشر')}
+                            </strong>
+                          </div>
+
+                          {/* The product discount this order was sold with, read
+                              from its own snapshot — never the live catalog, so
+                              an admin's later edit cannot rewrite it. */}
+                          {order.savedToman ? (
+                            <div className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
+                              <Tag className="w-3.5 h-3.5" />
+                              <span>
+                                سود شما از تخفیف{order.savedPercent ? ` (٪${formatNumberFa(order.savedPercent)})` : ''}: {formatToman(order.savedToman)}
+                              </span>
+                            </div>
+                          ) : null}
+                          {/* The cashback this order carries, priced from each line's
+                              snapshotted rate — the same promise the cart made. */}
+                          {order.cashbackEarnedToman ? (
+                            <div className="flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>کشبک این سفارش: {formatToman(order.cashbackEarnedToman)}</span>
+                            </div>
+                          ) : null}
                         </div>
 
                         <div className="flex items-center gap-2">
