@@ -191,6 +191,10 @@ export function normalizeVendor(raw: RawRecord): RawRecord {
  * product has a cover.
  */
 export function normalizeCampaign(raw: RawRecord): RawRecord {
+  // The legacy `currentPreordersCount` was a hand-written demo counter that no
+  // order flow ever updated; the live tally is `preordersCount`. It is dropped
+  // here so no component can read the stale number again.
+  const { currentPreordersCount: _staleCounter, ...rawRest } = raw;
   const game =
     raw.game && typeof raw.game === "object"
       ? normalizeGame(raw.game as RawRecord)
@@ -226,7 +230,7 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     asNumber(raw.cashbackPercent) || asNumber(game?.cashbackPercent);
 
   return {
-    ...raw,
+    ...rawRest,
     id: asString(raw.id),
     slug: asString(raw.slug),
     titleFa: asString(raw.titleFa, "کمپین بدون عنوان"),
@@ -234,6 +238,12 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     goalToman: asNumber(raw.goalToman),
     raisedToman: asNumber(raw.raisedToman),
     backersCount: asNumber(raw.backersCount),
+    // `undefined` (not 0) when the campaign declares no quota, so the UI can
+    // tell «no target announced» apart from «target of zero».
+    targetQuotaCount:
+      raw.targetQuotaCount == null ? undefined : asNumber(raw.targetQuotaCount),
+    preordersCount:
+      raw.preordersCount == null ? undefined : asNumber(raw.preordersCount),
     tiers: Array.isArray(raw.tiers) ? raw.tiers : [],
     stretchGoals: Array.isArray(raw.stretchGoals) ? raw.stretchGoals : [],
     updates: Array.isArray(raw.updates) ? raw.updates : [],

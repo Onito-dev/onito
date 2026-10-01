@@ -24,6 +24,7 @@ import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { RichText } from './RichText';
 import { ProductReviews } from './ProductReviews';
+import { SavingsCard } from './SavingsCard';
 
 type DetailTab = 'story' | 'features' | 'contents' | 'specs' | 'reviews';
 
@@ -79,24 +80,25 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;
   const planBreakdown = calculateInstallmentBreakdown(currentPrice, currentPlan);
 
-  // ── Advertising: the discount and the cashback, stated in TOMAN ──────
+  // ── What this purchase is WORTH to the customer, next to what it costs ──
   // Both numbers come from the same data the order uses: `originalPriceToman`
-  // is the pre-discount price the panels set, and `cashbackPercent` is the
-  // EFFECTIVE rate the backend pinned for this product (its own override, else
-  // the global policy; 0 while cashback is off), so the badge can never promise
-  // money the wallet will not receive.
-  const originalPriceToman =
-    game.originalPriceToman && game.originalPriceToman > currentPrice
-      ? game.originalPriceToman
-      : 0;
-  const discountToman = originalPriceToman ? originalPriceToman - currentPrice : 0;
-  const discountPercent = originalPriceToman
-    ? Math.round((discountToman / originalPriceToman) * 100)
+  // is the pre-discount price the panels set — the selected edition's own
+  // modifier moves both sides of the comparison together — and
+  // `cashbackPercent` is the EFFECTIVE rate the backend pinned for this
+  // product (its own override, else the global policy; 0 while cashback is
+  // off), so the card can never promise money the wallet will not receive.
+  const originalPriceToman = game.originalPriceToman
+    ? game.originalPriceToman + (selectedEdition?.priceModifierToman || 0)
     : 0;
+  const discountAmount =
+    originalPriceToman > currentPrice ? originalPriceToman - currentPrice : 0;
+  const discountPercent =
+    discountAmount > 0
+      ? Math.round((discountAmount / originalPriceToman) * 100)
+      : 0;
   const cashbackPercent = game.cashbackPercent ?? 0;
-  const cashbackToman =
+  const cashbackAmount =
     cashbackPercent > 0 ? Math.round((currentPrice * cashbackPercent) / 100) : 0;
-  const hasPromo = discountToman > 0 || cashbackToman > 0;
 
   const galleryImages = [
     game.images.cover,
@@ -497,44 +499,6 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </div>
             )}
 
-            {/* Advertising block — loud on purpose: the customer sees the
-                discount and the cashback in toman before the price line. */}
-            {hasPromo && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {discountToman > 0 && (
-                  <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
-                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-rose-600 to-red-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-rose-600/30">
-                      ٪{formatNumberFa(discountPercent)}
-                    </span>
-                    <span className="min-w-0">
-                      <strong className="block text-xs font-black text-rose-700 dark:text-rose-300">
-                        تخفیف ویژه
-                      </strong>
-                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
-                        {formatToman(discountToman)} سود شما نسبت به قیمت قبلی
-                      </span>
-                    </span>
-                  </div>
-                )}
-
-                {cashbackToman > 0 && (
-                  <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-4 py-3 shadow-sm">
-                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
-                      ٪{formatNumberFa(cashbackPercent)}
-                    </span>
-                    <span className="min-w-0">
-                      <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
-                        کش‌بک نقدی
-                      </strong>
-                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
-                        {formatToman(cashbackToman)} به کیف پول شما برمی‌گردد
-                      </span>
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-
             <div className="flex items-baseline justify-between">
               <div>
                 <span className="text-xs text-[var(--cs-text-muted)] block font-medium">
@@ -543,11 +507,21 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-400 font-mono mt-0.5">
                   {formatToman(isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice)}
                 </div>
-                {originalPriceToman > 0 && (
-                  <span className="text-xs text-[var(--cs-text-muted)] block mt-1 font-mono line-through">
-                    {formatToman(originalPriceToman)}
+                {/* The price BEFORE the discount, deliberately as big as the
+                    muted text around it — it is the proof the discount is real
+                    and it used to be missing here entirely. */}
+                {discountAmount > 0 && (
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <span className="text-[var(--cs-text-muted)] text-xs font-bold">قیمت بدون تخفیف:</span>
+                    <span className="text-base sm:text-lg font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
+                      {formatToman(originalPriceToman)}
+                    </span>
+                    <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                      {formatNumberFa(discountPercent)}٪ تخفیف
+                    </span>
                   </span>
                 )}
+
                 {isInstallment && (
                   <span className="text-[11px] text-[var(--cs-text-muted)] block mt-1 font-mono">
                     مجموع تعهد: {formatToman(planBreakdown.totalPayableToman)} • {formatNumberFa(currentPlan.installmentCount)} قسط
@@ -568,6 +542,16 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 </strong>
               </div>
             </div>
+
+            {/* One gold card under the price and payment terms: the discount
+                and the cashback added up, then the breakdown in parentheses. */}
+            <SavingsCard
+              priceToman={currentPrice}
+              originalPriceToman={discountAmount > 0 ? originalPriceToman : undefined}
+              cashbackToman={cashbackAmount}
+              cashbackRatePercent={cashbackPercent}
+              priceLabel={isInstallment ? 'قیمت کالا' : 'قیمت'}
+            />
 
             {isPreorder && (
               <div className="rounded-2xl border border-purple-500/30 bg-purple-500/10 p-3 text-xs text-purple-800 dark:text-purple-200 flex items-start gap-2">

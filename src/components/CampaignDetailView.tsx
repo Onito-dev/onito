@@ -31,6 +31,7 @@ import { KickstarterCampaign, GameAddon, SelectedAddon, InstallmentPlanConfig, B
 import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, calculateInstallmentBreakdown, imageSrcSet } from '../lib/utils';
 import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { SavingsCard } from './SavingsCard';
 
 interface CampaignDetailViewProps {
   campaign: KickstarterCampaign;
@@ -146,11 +147,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const totalAddonsPrice = selectedAddonsList.reduce((sum, a) => sum + a.priceToman, 0);
   const singleUnitTotalNominal = basePriceToman + totalAddonsPrice;
 
-  // ── Advertising: the discount and the cashback, in TOMAN ─────────────
+  // ── What this pre-order is WORTH to the customer, in TOMAN ───────────
   // The cashback rate is the linked PRODUCT's (pinned by the backend; a
-  // campaign inherits it like its price), so the badge states exactly what the
+  // campaign inherits it like its price), so the card states exactly what the
   // wallet will receive as payments are approved. Add-ons are goods too, so the
-  // amount follows the current selection.
+  // amount follows the current selection — and everything is multiplied by the
+  // chosen quantity, because the discount and the cashback are both earned per
+  // unit that ships.
   const originalBasePriceToman =
     (campaign.game?.originalPriceToman && campaign.game.originalPriceToman > basePriceToman
       ? campaign.game.originalPriceToman
@@ -159,19 +162,23 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     (campaign.tiers?.[0]?.originalPriceToman ?? 0) > basePriceToman
       ? campaign.tiers?.[0]?.originalPriceToman ?? 0
       : 0);
-  const discountToman = originalBasePriceToman
+  const discountPerUnitToman = originalBasePriceToman
     ? originalBasePriceToman - basePriceToman
     : 0;
+  const discountAmount = discountPerUnitToman * quantity;
   const discountPercent = originalBasePriceToman
-    ? Math.round((discountToman / originalBasePriceToman) * 100)
+    ? Math.round((discountPerUnitToman / originalBasePriceToman) * 100)
     : 0;
   const cashbackPercent =
     campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0;
-  const cashbackToman =
+  const cashbackAmount =
     cashbackPercent > 0
-      ? Math.round((singleUnitTotalNominal * cashbackPercent) / 100)
+      ? Math.round((singleUnitTotalNominal * quantity * cashbackPercent) / 100)
       : 0;
-  const hasPromo = discountToman > 0 || cashbackToman > 0;
+  // The whole selection before the campaign discount (game + add-ons, × qty).
+  const originalTotalToman = originalBasePriceToman
+    ? (originalBasePriceToman + totalAddonsPrice) * quantity
+    : undefined;
 
   // Breakdown calculation for installments
   const breakdown = calculateInstallmentBreakdown(singleUnitTotalNominal, currentPlan);
@@ -179,11 +186,18 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const grandPayableToday = payableTodayPerUnit * quantity;
   const grandTotalCost = breakdown.totalPayableToman * quantity;
 
-  // Quota calculation
-  const targetQuota = campaign.targetQuotaCount || 150;
-  const currentPreorders = campaign.currentPreordersCount || campaign.backersCount || 118;
-  const quotaPercent = Math.min(100, Math.round((currentPreorders / targetQuota) * 100));
-  const isQuotaReached = currentPreorders >= targetQuota;
+  // Production quota. The target is whatever the publisher declared in the
+  // panel and the tally is the LIVE pre-order count the backend computes from
+  // real order lines (`preordersCount`) — never a demo constant. A campaign
+  // with no declared target says «حدنصاب اعلام نشده» instead of inventing 150.
+  const targetQuota = campaign.targetQuotaCount ?? 0;
+  const hasQuotaTarget = targetQuota > 0;
+  const preorderedUnits = campaign.preordersCount ?? 0;
+  const backersCount = campaign.backersCount ?? 0;
+  const quotaPercent = hasQuotaTarget
+    ? Math.min(100, Math.round((preorderedUnits / targetQuota) * 100))
+    : 0;
+  const isQuotaReached = hasQuotaTarget && preorderedUnits >= targetQuota;
 
   // Pre-order page copy from the DB (admin/publisher panels, new fields).
   // The built-in text stays as the fallback so existing campaigns render fine.
@@ -366,23 +380,37 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </span>
             </div>
 
-            {/* Progress Bar */}
+            {/* Progress Bar — the width is the real tally, with no minimum:
+                an empty campaign must look empty. */}
             <div className="space-y-2">
               <div className="w-full bg-[var(--cs-surface-high)] h-3.5 rounded-full overflow-hidden p-0.5 border border-[var(--cs-border-subtle)]">
                 <div
                   className="bg-gradient-to-r from-amber-500 via-amber-400 to-amber-300 h-full rounded-full transition-all duration-1000 shadow-lg shadow-amber-500/40"
-                  style={{ width: `${Math.min(100, Math.max(8, quotaPercent))}%` }}
+                  style={{ width: `${quotaPercent}%` }}
                 />
               </div>
 
-              <div className="flex items-center justify-between text-xs font-bold">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-bold">
                 <span className="text-[var(--cs-text)]">
-                  {formatNumberFa(currentPreorders)} پیش‌ثبت‌نام شده
+                  {formatNumberFa(preorderedUnits)} نسخه پیش‌ثبت‌نام شده
+                  {backersCount > 0 && (
+                    <span className="text-[var(--cs-text-muted)] font-medium"> · {formatNumberFa(backersCount)} حامی</span>
+                  )}
                 </span>
                 <span className="text-amber-600 dark:text-amber-400 font-mono">
-                  {quotaPercent}٪ از هدف ({formatNumberFa(targetQuota)} نسخه)
+                  {hasQuotaTarget
+                    ? `${formatNumberFa(quotaPercent)}٪ از هدف (${formatNumberFa(targetQuota)} نسخه)`
+                    : 'حدنصاب هنوز اعلام نشده'}
                 </span>
               </div>
+
+              {/* Where the number comes from — pre-orders are counted live from
+                  the orders placed on the site, not from a stored counter. */}
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
+                {hasQuotaTarget
+                  ? 'آمار بالا زنده است: مجموع نسخه‌های سفارش‌های ثبت‌شده در سایت (سفارش‌های لغوشده شمرده نمی‌شوند).'
+                  : 'این کمپین هنوز حدنصاب تولید اعلام‌شده ندارد؛ پیش‌ثبت‌نام شما ثبت می‌شود و آمار به‌صورت زنده از سفارش‌های واقعی سایت به‌روز می‌شود.'}
+              </p>
             </div>
 
             {/* Quota Rule Callout — copy from the campaign row (orderingGuideFa) */}
@@ -456,50 +484,22 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   قیمت مصوب تولید
                 </span>
               </div>
-              {originalBasePriceToman > 0 && (
-                <span className="text-xs text-[var(--cs-text-muted)] block mt-1 font-mono line-through">
-                  {formatToman(originalBasePriceToman)}
-                </span>
+
+              {/* Market price before the campaign discount — large enough to
+                  read, so the campaign price cannot be mistaken for the whole
+                  story. */}
+              {discountAmount > 0 && originalBasePriceToman > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-[var(--cs-text-muted)]">قیمت بازار (بدون تخفیف کمپین):</span>
+                  <span className="text-base sm:text-lg font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
+                    {formatToman(originalBasePriceToman)}
+                  </span>
+                  <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                    {formatNumberFa(discountPercent)}٪ تخفیف
+                  </span>
+                </div>
               )}
             </div>
-
-            {/* Advertising block — loud on purpose: the discount and the
-                cashback are the first numbers under the base price. */}
-            {hasPromo && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {discountToman > 0 && (
-                  <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
-                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-rose-600 to-red-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-rose-600/30">
-                      ٪{formatNumberFa(discountPercent)}
-                    </span>
-                    <span className="min-w-0">
-                      <strong className="block text-xs font-black text-rose-700 dark:text-rose-300">
-                        تخفیف پیش‌خرید
-                      </strong>
-                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
-                        {formatToman(discountToman)} کمتر از قیمت اصلی
-                      </span>
-                    </span>
-                  </div>
-                )}
-
-                {cashbackToman > 0 && (
-                  <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-4 py-3 shadow-sm">
-                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
-                      ٪{formatNumberFa(cashbackPercent)}
-                    </span>
-                    <span className="min-w-0">
-                      <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
-                        کش‌بک نقدی
-                      </strong>
-                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
-                        {formatToman(cashbackToman)} به کیف پول شما برمی‌گردد
-                      </span>
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* Step 2: Optional Add-ons Checkboxes — real product_addons rows */}
             {(availableAddons.length > 0 || !addonsLoaded) && (
@@ -697,6 +697,16 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* One gold card under the payment breakdown: discount +
+                  cashback in a single number, breakdown in parentheses. */}
+              <SavingsCard
+                priceToman={singleUnitTotalNominal * quantity}
+                originalPriceToman={originalTotalToman}
+                cashbackToman={cashbackAmount}
+                cashbackRatePercent={cashbackPercent}
+                priceLabel="قیمت بازی و افزودنی‌ها"
+              />
 
               {/* Main Pre-order CTA */}
               <button

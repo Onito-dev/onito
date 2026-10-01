@@ -29,6 +29,9 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
   const progress = calculateProgressPercentage(campaign.raisedToman, campaign.goalToman);
   const daysLeft = getDaysLeft(campaign.endDate);
   const unlockedStretchGoalsCount = campaign.stretchGoals.filter(s => s.isUnlocked).length;
+  // Live, backend-computed pre-order tally (units) and the customers behind it.
+  const preordersCount = campaign.preordersCount ?? campaign.backersCount;
+  const quotaTarget = campaign.targetQuotaCount ?? 0;
 
   return (
     <section className="relative overflow-hidden rounded-3xl bg-[var(--cs-surface)] border border-purple-500/15 shadow-xl shadow-purple-950/5 p-4 sm:p-6 lg:p-8 my-4 sm:my-6 transition-all duration-300">
@@ -110,10 +113,10 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
             <div className="flex items-end justify-between">
               <div>
                 <div className="text-xl sm:text-2xl font-black text-[var(--cs-text)] tabular-nums">
-                  {formatNumberFa(campaign.backersCount)} <span className="text-sm font-bold text-[var(--cs-text-muted)]">پیش‌خرید</span>
+                  {formatNumberFa(preordersCount)} <span className="text-sm font-bold text-[var(--cs-text-muted)]">نسخه پیش‌ثبت‌نام شده</span>
                 </div>
                 <div className="text-xs text-purple-600 dark:text-purple-400 font-bold mt-0.5">
-                  {formatNumberFa(progress)}٪ پیش‌ثبت‌نام تکمیل شده
+                  {formatNumberFa(progress)}٪ تأمین مالی شده
                   <span className="text-[var(--cs-text-muted)] font-medium mr-2">· شروع از {formatToman(campaign.basePriceToman)}</span>
                 </div>
               </div>
@@ -133,7 +136,13 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
               </div>
               <div className="flex items-center justify-between text-[11px] font-bold text-[var(--cs-text-muted)]">
                 <span className="text-purple-600 dark:text-purple-400 font-black">{unlockedStretchGoalsCount} از {campaign.stretchGoals.length} استرچ‌گل باز شده</span>
-                <span>حدنصاب: {formatNumberFa(campaign.targetQuotaCount)} نسخه</span>
+                {/* The production quota is only announced when the publisher set
+                    one; `backersCount` is the live distinct-customer count. */}
+                <span>
+                  {quotaTarget > 0
+                    ? `حدنصاب: ${formatNumberFa(quotaTarget)} نسخه · ${formatNumberFa(campaign.backersCount)} حامی`
+                    : `${formatNumberFa(campaign.backersCount)} حامی`}
+                </span>
               </div>
             </div>
 

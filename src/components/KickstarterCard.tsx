@@ -23,6 +23,8 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
   const progress = calculateProgressPercentage(campaign.raisedToman, campaign.goalToman);
   const daysLeft = getDaysLeft(campaign.endDate);
   const unlockedGoals = campaign.stretchGoals.filter(s => s.isUnlocked).length;
+  // Live, backend-computed pre-order tally — never a stored demo counter.
+  const preordersCount = campaign.preordersCount ?? campaign.backersCount;
 
   return (
     <div
@@ -77,8 +79,8 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
             />
           </div>
           <div className="flex items-center justify-between text-[11px] font-medium text-[var(--cs-text-muted)] gap-2">
-            <span className="text-purple-600 dark:text-purple-400 font-bold shrink-0">{formatNumberFa(progress)}٪ از حدنصاب</span>
-            <span className="font-bold text-[var(--cs-text)] tabular-nums">{formatNumberFa(campaign.backersCount)} پیش‌خرید</span>
+            <span className="text-purple-600 dark:text-purple-400 font-bold shrink-0">{formatNumberFa(progress)}٪ تأمین‌شده</span>
+            <span className="font-bold text-[var(--cs-text)] tabular-nums">{formatNumberFa(preordersCount)} نسخه پیش‌ثبت‌نام</span>
           </div>
         </div>
 

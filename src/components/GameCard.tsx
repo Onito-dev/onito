@@ -141,8 +141,10 @@ export const GameCard: React.FC<GameCardProps> = ({
             being cut off by the card's overflow-hidden on a 170px card. */}
         <div className="pt-2 border-t border-[var(--cs-border-subtle)] flex flex-wrap items-center justify-between gap-1.5">
           <div className="min-w-0">
+            {/* The pre-discount price is the proof a discount exists, so it is
+                no longer the faintest, smallest line on the card. */}
             {game.originalPriceToman && game.originalPriceToman > game.priceToman && (
-              <span className="text-[10px] text-[var(--cs-text-muted)] line-through block leading-tight whitespace-nowrap">
+              <span className="text-xs font-bold text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 block leading-tight whitespace-nowrap">
                 {formatToman(game.originalPriceToman)}
               </span>
             )}

@@ -356,6 +356,77 @@ export class CatalogService {
     return { ...rest, ...this.publicPayload(payload) } as Record<string, unknown>;
   }
 
+  /**
+   * LIVE pre-order tallies per campaign, straight from the order lines.
+   *
+   * `OrderItem.campaignId` is written by checkout whenever a line belongs to a
+   * campaign, so these order lines are the ONLY trustworthy source for "how
+   * many production units are already pre-ordered". The campaign row's
+   * `raisedToman` / `backersCount` and the legacy payload's
+   * `currentPreordersCount` are hand-written copies that no order flow updates
+   * — rendering those as progress is exactly what made the production-target
+   * card look fake (a seeded 118/150 that never moved). Cancelled and refunded
+   * orders are excluded, the same rule the orders module uses.
+   */
+  private async preorderStats(campaignIds: string[]) {
+    const stats = new Map<string, { units: number; backers: number; pledgedToman: number }>();
+    if (campaignIds.length === 0) return stats;
+
+    const rows = await this.prisma.orderItem.findMany({
+      where: {
+        campaignId: { in: campaignIds },
+        order: { is: { orderStatus: { notIn: ["cancelled", "refunded"] } } },
+      },
+      select: {
+        campaignId: true,
+        quantity: true,
+        lineTotalToman: true,
+        order: { select: { customerId: true } },
+      },
+    });
+
+    const customers = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const id = row.campaignId as string;
+      const entry = stats.get(id) ?? { units: 0, backers: 0, pledgedToman: 0 };
+      entry.units += row.quantity;
+      entry.pledgedToman += Number(row.lineTotalToman);
+      stats.set(id, entry);
+      const backers = customers.get(id) ?? new Set<string>();
+      backers.add(row.order.customerId);
+      customers.set(id, backers);
+    }
+    for (const [id, backers] of customers) {
+      const entry = stats.get(id);
+      if (entry) entry.backers = backers.size;
+    }
+    return stats;
+  }
+
+  /**
+   * Overlay the live pre-order tallies on a public campaign, LAST so real data
+   * always wins over the seeded payload copy: `preordersCount` is the unit
+   * count the production quota is measured in, `backersCount` is the distinct
+   * customers behind it and `raisedToman` the pledged value of those lines.
+   *
+   * The legacy `currentPreordersCount` is dropped from the response — it was a
+   * demo counter nobody maintained, and leaving it in invites a client to read
+   * it as a real tally again.
+   */
+  private withPreorderStats(
+    record: Record<string, unknown>,
+    stats: { units: number; backers: number; pledgedToman: number } | undefined
+  ): Record<string, unknown> {
+    const live = stats ?? { units: 0, backers: 0, pledgedToman: 0 };
+    const { currentPreordersCount: _staleCounter, ...rest } = record;
+    return {
+      ...rest,
+      preordersCount: live.units,
+      backersCount: live.backers,
+      raisedToman: live.pledgedToman,
+    };
+  }
+
   async listCampaigns() {
     const rows = await this.prisma.campaign.findMany({
       // A cancelled campaign is a removed campaign: the panels' "delete"
@@ -367,11 +438,17 @@ export class CatalogService {
       include: { product: true, publisher: true },
     });
     const policy = await this.cashback.policy();
+    // One aggregate for every listed campaign, then the live tally is overlaid
+    // on each presented record (see withPreorderStats).
+    const stats = await this.preorderStats(rows.map((r) => r.id));
     return rows.map((r) => {
       const safe = this.safe(r) as Record<string, unknown>;
       const product = (safe.product ?? null) as Record<string, unknown> | null;
       const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
-      return this.presentCampaign(safe, product, publisher, policy);
+      return this.withPreorderStats(
+        this.presentCampaign(safe, product, publisher, policy),
+        stats.get(r.id)
+      );
     });
   }
 
@@ -432,6 +509,10 @@ export class CatalogService {
     const product = (safe.product ?? null) as Record<string, unknown> | null;
     const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
     const policy = await this.cashback.policy();
-    return this.presentCampaign(safe, product, publisher, policy);
+    const stats = await this.preorderStats([row.id]);
+    return this.withPreorderStats(
+      this.presentCampaign(safe, product, publisher, policy),
+      stats.get(row.id)
+    );
   }
 }

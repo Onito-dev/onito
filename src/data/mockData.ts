@@ -175,7 +175,6 @@ export const mockGames: BoardGame[] = [
     isKickstarter: true,
     campaignId: 'cmp_blood_rage_reprint',
     targetQuotaCount: 150,
-    currentPreordersCount: 118,
     minAdvanceDepositPercentage: 40,
     productionQuotaStatus: 'collecting_preorders',
     availableAddons: [
@@ -559,7 +558,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
     // Fixed Base Game & Quota workflow
     basePriceToman: 2850000,
     targetQuotaCount: 150,
-    currentPreordersCount: 118,
     minAdvanceDepositPercentage: 40,
     productionQuotaStatus: 'collecting_preorders',
     availableAddons: [
@@ -797,7 +795,6 @@ export const mockCampaigns: KickstarterCampaign[] = [
     // Fixed Base Game & Quota workflow
     basePriceToman: 1750000,
     targetQuotaCount: 100,
-    currentPreordersCount: 92,
     minAdvanceDepositPercentage: 40,
     productionQuotaStatus: 'collecting_preorders',
     availableAddons: [

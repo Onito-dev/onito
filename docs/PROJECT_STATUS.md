@@ -869,7 +869,6 @@ failed a different handful on every back-to-back batch run.
 
 ---
 
-<<<<<<< HEAD
 ## 4j. Account identity: login reuse, name separation, profile editing (2026-09-29, fourth pass)
 
 **Symptom reported from production:** logging in with a phone number that was
@@ -937,7 +936,7 @@ real Postgres (PGlite) for six storage formats; the controller harness checks th
 route/schema/trim/409 behaviour; the repair tool ran against a real Postgres
 seeded by the project's own migrations (all nine apply cleanly);
 `typecheck` is clean for backend, storefront, admin, publisher and shared-types.
-=======
+
 ## 4j. Pre-order (campaign) page fixes (2026-09-29, fourth pass)
 
 Three reported defects on `CampaignDetailView`, all fixed and browser-verified:
@@ -968,7 +967,6 @@ Three reported defects on `CampaignDetailView`, all fixed and browser-verified:
    background from a `color-mix` of theme variables (no violet utility class),
    so the global button rule cannot touch it; verified `rgb(18, 12, 43)` text
    on both themes.
->>>>>>> e1fac19d25f48cdc0fe5a543c2a5457803bbde5e
 
 ---
 
@@ -1706,6 +1704,82 @@ The wallet has exactly TWO jobs, and nothing else:
   «واریز / ارسال رسید» (no wallet option) for #2 and #3. The test order and its wallet rows were deleted and the wallet
   restored to ۷۳۹٬۲۰۰.
 * `npm run typecheck:all` clean.
+
+---
+
+## 4w. «سود شما از این خرید»: ONE gold card instead of two competing chips (2026-10-01, seventeenth pass)
+
+§4s put the discount and the cashback «in the customer's face» as two separate chips under the price.
+The numbers were right, but the same story was then told twice on one screen and the customer still
+had to add it up. Both detail pages now carry ONE summary card instead.
+
+- **`src/components/SavingsCard.tsx`** — a single gold card («سود شما از این خرید») that prints
+  `discount + cashback` as the headline, spells the split out in parentheses
+  (`قیمت − تخفیف − کش‌بک`), gives each term its own chip and says where the cashback money goes (the
+  wallet). It renders nothing when neither term exists, so a product with no savings never shows an
+  empty gold box, and it is deliberately theme-independent (explicit gold stops + dark brown text)
+  because the amber Tailwind family is remapped per accent preset.
+- **One source of truth for the numbers.** The card is fed by exactly the values §4s already pinned:
+  `originalPriceToman` (or the campaign tier's) minus the payable price for the discount, and the
+  backend-pinned `cashbackPercent` on the GOODS (game/edition + add-ons × quantity, no shipping, no
+  plan interest) for the cashback — the same base `CashbackService` credits, so the card can never
+  promise money the wallet will not receive. The campaign card multiplies the whole selection by the
+  chosen quantity.
+- **The two §4s chips are gone** from `GameDetailView`/`CampaignDetailView` (their content lives inside
+  the card now), and the struck-through «قیمت بدون تخفیف» / «قیمت بازار» rows from both passes
+  collapsed into one readable row per page. Nothing else from §4s–§4v changed.
+
+### Verification
+
+* `npx tsc --noEmit` clean for the storefront; `/shop/[slug]` and `/kickstarter/[slug]` answer 200 in
+  dev and the served bundles contain the card.
+* No backend change at all: the card only re-presents the numbers the catalog already pins, so an
+  unreachable backend degrades to the same (empty, or discount-only) card as before.
+
+---
+
+## 4x. The production-target card counted fake pre-orders (2026-10-01, eighteenth pass)
+
+The campaign page's «روند حدنصاب تولید (Production Target)» card was fed by constants, not by data:
+`CampaignDetailView` fell back to `targetQuotaCount || 150` and
+`currentPreordersCount || campaign.backersCount || 118`, and the seeded payloads themselves carried a
+hand-written `currentPreordersCount: 118` / `92` next to a `backersCount` that **no order flow ever
+updated**. Nothing in the system incremented those counters, so the card showed a fixed 118/150 = 79%
+forever — including for a brand-new campaign with zero orders.
+
+- **Backend: a live tally per campaign.** `CatalogService.preorderStats()` aggregates the REAL order
+  lines (`OrderItem.campaignId` is written by checkout for every campaign line): units = Σ`quantity`,
+  backers = distinct `order.customerId`, pledged = Σ`lineTotalToman`, excluding `cancelled`/`refunded`
+  orders (the same rule the orders module uses for "alive" orders). `listCampaigns()` aggregates every
+  listed campaign in one query, `getCampaign()` one. The public record is overlaid — LAST, so real data
+  always beats the seeded payload copy — with `preordersCount` (units), `backersCount` (distinct
+  customers) and `raisedToman` (pledged value of those lines). The stale `currentPreordersCount` key is
+  removed from the response so no client can read it as a tally again. `targetQuotaCount` and
+  `goalToman` stay what they always were: publisher-editable content.
+- **Storefront shows the real numbers.** `CampaignDetailView` no longer invents 150/118: a campaign
+  with no declared target says «حدنصاب هنوز اعلام نشده» and the bar stays empty, and the bar has no
+  minimum width any more, so zero orders look like zero. The line under the bar spells out that the
+  tally is live and counted from orders placed on the site (cancelled ones excluded).
+- **Hero and cards.** The big metric reads `preordersCount` (units, «نسخه پیش‌ثبت‌نام شده») with
+  `backersCount` as the customer count; the money bar is relabelled «٪ تأمین‌شده» because it measures
+  `raisedToman / goalToman` — calling it «٪ از حدنصاب» / «٪ پیش‌ثبت‌نام تکمیل شده» was what made the
+  production quota look like it moved with money. `KickstarterHero` only prints a quota when the
+  campaign declares one.
+- **Seeds/types.** `currentPreordersCount` was deleted from `src/data/mockData.ts` (the source of
+  `prisma/seed.store.ts`), `src/types.ts` gained `preordersCount?: number` with `targetQuotaCount` now
+  optional, and `normalizeCampaign()` drops the legacy counter defensively.
+
+### Verification
+
+* `npx tsc --noEmit` clean for the storefront. In `apps/backend`, `npm run db:generate` (the Prisma
+  client had never been generated in this workspace) followed by `npx tsc --noEmit -p tsconfig.json`
+  is clean too — the "284 pre-existing errors" this repo used to report were all missing-Prisma-client
+  noise.
+* `/kickstarter` and `/kickstarter/[slug]` answer 200 in dev and the served bundles contain the new
+  copy and the `preordersCount` field.
+* Real numbers need the backend deployed: an older backend sends no `preordersCount`, so the card
+  honestly shows 0 instead of a stale counter. The campaign order flow already stamps
+  `order_items.campaign_id` (checkout → `POST /orders`), so every new pre-order moves the bar.
 
 ---
 

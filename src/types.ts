@@ -183,9 +183,10 @@ export interface BoardGame {
   installmentSupported?: boolean;
   installmentPlans?: InstallmentPlanConfig[];
 
-  // Production Quota / Target
+  // Production Quota / Target. `preordersCount` is the LIVE unit tally the
+  // backend computes from real order lines — never a stored counter.
   targetQuotaCount?: number;
-  currentPreordersCount?: number;
+  preordersCount?: number;
   minAdvanceDepositPercentage?: number;
   availableAddons?: GameAddon[];
   productionQuotaStatus?: 'collecting_preorders' | 'quota_reached_producing' | 'assembling' | 'shipping';
@@ -247,13 +248,16 @@ export interface KickstarterCampaign {
   endDate: string;
   status: 'active' | 'funded' | 'upcoming' | 'ended';
 
-  // Base Game Price & Target Quota Workflow
+  // Base Game Price & Target Quota Workflow. `targetQuotaCount` is the
+  // publisher's declared production quota and `preordersCount` the live unit
+  // tally from real orders (both optional: a panel-created campaign may declare
+  // no quota, and an unreachable/older backend sends no tally).
   daysRemaining?: number;
   basePriceToman: number;
   /** Effective cashback rate — the linked product's, pinned by the backend. */
   cashbackPercent?: number;
-  targetQuotaCount: number;
-  currentPreordersCount: number;
+  targetQuotaCount?: number;
+  preordersCount?: number;
   minAdvanceDepositPercentage?: number;
   productionQuotaStatus?: 'collecting_preorders' | 'quota_reached_producing' | 'assembling' | 'shipping';
   availableAddons: GameAddon[];
