@@ -24,13 +24,16 @@ import {
   User as UserIcon,
   Filter
 } from 'lucide-react';
-import { Order, InstallmentScheduleItem, User } from '../types';
+import { Order, InstallmentScheduleItem, User, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
+import { resolveOrderVendor } from '../lib/order-mapper';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 
 interface OrdersTrackerViewProps {
   orders: Order[];
   currentUser?: User;
+  /** Vendor catalog — resolves the publisher's destination card for receipts. */
+  vendors?: Vendor[];
   onUploadReceiptForOrder: (orderId: string, receiptData: {
     receiptImageUrl: string;
     installmentNumber?: number;
@@ -43,6 +46,7 @@ interface OrdersTrackerViewProps {
 export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   orders,
   currentUser,
+  vendors,
   onUploadReceiptForOrder,
   onNavigateToShop,
   onNavigateToKickstarter
@@ -667,7 +671,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                               </div>
                               <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
                                 <span className="text-[10px] text-[var(--cs-text-muted)] block">کارت مقصد:</span>
-                                <strong className="text-violet-600 dark:text-violet-400 font-mono text-[11px] block">{order.cardToCardDetails.cardNumber}</strong>
+                                <strong className="text-violet-600 dark:text-violet-400 font-mono text-[11px] block">{resolveOrderVendor(order, vendors).bankCardInfo.cardNumber || '---'}</strong>
                               </div>
                               <div className="bg-[var(--cs-surface-deep)] p-2 rounded-lg border border-[var(--cs-border-subtle)]">
                                 <span className="text-[10px] text-[var(--cs-text-muted)] block">زمان واریز:</span>

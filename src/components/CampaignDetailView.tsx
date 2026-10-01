@@ -122,8 +122,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   // that product's «قابل خرید اقساطی» flag — the campaign's own switch is the
   // fallback for older records. Previously the campaign page listed every active
   // backend plan regardless of either flag.
+  //
+  // An OUT-OF-STOCK linked product must not advertise a payment schedule either:
+  // when the product reports itself unavailable the page falls back to cash only
+  // (the list used to render for ناموجود products that carried the flag).
   const supportsInstallments =
-    campaign.game?.installmentSupported ?? campaign.installmentSupported;
+    (campaign.game?.installmentSupported ?? campaign.installmentSupported) &&
+    campaign.game?.inStock !== false;
   const installmentPlans: InstallmentPlanConfig[] = useMemo(
     () => buildPlanCatalog(supportsInstallments ? paymentPlans ?? [] : []),
     [paymentPlans, supportsInstallments]

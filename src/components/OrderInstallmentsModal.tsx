@@ -18,13 +18,20 @@ import {
   Puzzle,
   ShoppingBag
 } from 'lucide-react';
-import { Order, User, InstallmentStage } from '../types';
+import { Order, User, InstallmentStage, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
+import { resolveOrderVendor } from '../lib/order-mapper';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 
 interface OrderInstallmentsModalProps {
   order: Order;
   user: User;
+  /**
+   * The storefront vendor catalog. The backend order rows carry NO banking
+   * data, so the publisher's card can only be resolved here by the order line's
+   * publisher — without it the installment payment box shows a placeholder.
+   */
+  vendors?: Vendor[];
   onClose: () => void;
   onUploadReceipt?: (orderId: string, stageNumber: number, receiptData: { imageUrl: string; trackingCode?: string; senderCardLast4?: string; notes?: string }) => void;
   onUpdateOrder?: (updatedOrder: Order) => void;
@@ -33,6 +40,7 @@ interface OrderInstallmentsModalProps {
 export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
   order,
   user,
+  vendors,
   onClose,
   onUploadReceipt,
   onUpdateOrder
@@ -46,17 +54,12 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
   const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Identify the vendor for this order
+  // Identify the vendor for this order. The order snapshot itself has no
+  // banking fields (see `resolveOrderVendor`), so the publisher's real card is
+  // resolved from the vendor catalog — reading it from `cardToCardDetails`
+  // alone rendered «----» for every installment payment.
   const firstItem = order.items[0];
-  const vendor = {
-    nameFa: order.cardToCardDetails?.vendorName || firstItem?.vendorName || 'فروشگاه',
-    bankCardInfo: {
-      bankName: order.cardToCardDetails?.bankName || 'بانک',
-      cardNumber: order.cardToCardDetails?.cardNumber || '----',
-      shebaNumber: order.cardToCardDetails?.shebaNumber || '----',
-      accountHolderName: order.cardToCardDetails?.accountHolder || firstItem?.vendorName || 'فروشگاه',
-    }
-  };
+  const vendor = resolveOrderVendor(order, vendors);
 
   // Normalize installment stages
   const stages: InstallmentStage[] = order.installmentStages && order.installmentStages.length > 0
@@ -305,7 +308,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
               <div>
                 <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره کارت {vendor.bankCardInfo.bankName}:</span>
                 <span className="text-[var(--cs-text)] font-mono font-black tracking-widest text-sm block dir-ltr mt-0.5">
-                  {vendor.bankCardInfo.cardNumber}
+                  {vendor.bankCardInfo.cardNumber || '----'}
                 </span>
                 <span className="text-[10px] text-[var(--cs-text-muted)] block mt-0.5">
                   بنام: {vendor.bankCardInfo.accountHolderName}
@@ -326,7 +329,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
               <div className="overflow-hidden">
                 <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">شماره شبا (پایا / ساتنا):</span>
                 <span className="text-[var(--cs-text)] font-mono font-bold text-xs truncate block dir-ltr mt-0.5">
-                  {vendor.bankCardInfo.shebaNumber}
+                  {vendor.bankCardInfo.shebaNumber || '----'}
                 </span>
                 <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium block mt-0.5">
                   کارت به کارت — بدون هزینهٔ واسطه

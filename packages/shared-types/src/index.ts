@@ -1033,6 +1033,19 @@ export const walletCreditBodySchema = z.object({
 });
 export type WalletCreditBody = z.infer<typeof walletCreditBodySchema>;
 
+/**
+ * Wallet DEBIT by an admin/finance user: money a customer should never have had
+ * (a mistaken or duplicate credit, a manual correction, a cash settlement paid
+ * outside the system). It can only ever REMOVE spendable balance — the service
+ * refuses an amount above the current balance, so a wallet never goes negative.
+ */
+export const walletDebitBodySchema = z.object({
+  customerId: uuid(),
+  amountToman: tomans().min(1, "مبلغ باید بزرگ‌تر از صفر باشد"),
+  titleFa: z.string().max(200).optional(),
+});
+export type WalletDebitBody = z.infer<typeof walletDebitBodySchema>;
+
 // ─── Customer addresses ────────────────────────────────────────────────
 
 export const customerAddressSchema = z.object({

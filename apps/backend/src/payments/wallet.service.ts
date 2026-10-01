@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import type { WalletCreditBody } from "@onito/shared-types";
+import type { WalletCreditBody, WalletDebitBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { CashbackService } from "../cashback/cashback.service";
@@ -123,6 +123,88 @@ export class WalletService {
       entityKind: "Wallet",
       entityId: customer.id,
       previousValue: { balanceToman: Number(wallet.balanceToman - amountToman) },
+      newValue: {
+        balanceToman: Number(wallet.balanceToman),
+        amountToman: Number(amountToman),
+        titleFa,
+      },
+    });
+
+    return {
+      customerId: customer.id,
+      balanceToman: wallet.balanceToman,
+      amountToman,
+    };
+  }
+
+  /**
+   * Admin/finance DEBITS a customer's wallet — the manual counterpart to
+   * `credit()`. It can only remove spendable balance, never push the wallet
+   * below zero: the decrement is conditional (`balance >= amount`) so two
+   * concurrent debits can never overdraw. Ledgered as `withdraw` (the same
+   * money-out type a cashback reversal uses) and audited as `DEBIT_WALLET`.
+   */
+  async debit(body: WalletDebitBody, user: AuthUser, ip?: string) {
+    if (isPublisherAccount(user)) {
+      throw new ForbiddenException("کاهش موجودی کیف پول تنها توسط مدیران مالی انجام می‌شود.");
+    }
+    if (body.amountToman <= 0) {
+      throw new BadRequestException("مبلغ کاهش باید بزرگ‌تر از صفر باشد.");
+    }
+
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: body.customerId },
+      select: { id: true, userId: true },
+    });
+    if (!customer) throw new NotFoundException("مشتری یافت نشد.");
+
+    const amountToman = BigInt(body.amountToman);
+    const titleFa = body.titleFa?.trim() || "کاهش موجودی توسط مدیر مالی";
+
+    const wallet = await this.prisma.$transaction(async (tx) => {
+      // Conditional decrement: the row only changes when the balance still
+      // covers the amount, so a concurrent spend cannot drive it negative.
+      const result = await tx.wallet.updateMany({
+        where: { customerId: customer.id, balanceToman: { gte: amountToman } },
+        data: { balanceToman: { decrement: amountToman } },
+      });
+      if (result.count === 0) {
+        throw new BadRequestException(
+          "موجودی کیف پول برای این کاهش کافی نیست."
+        );
+      }
+
+      await tx.walletTransaction.create({
+        data: {
+          customerId: customer.id,
+          type: "withdraw",
+          amountToman,
+          status: "succeeded",
+          titleFa,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: customer.userId,
+          type: "wallet_debited",
+          titleFa: "موجودی کیف پول شما کاهش یافت",
+          bodyFa: `${titleFa} — این مبلغ از موجودی قابل استفاده کسر شد.`,
+          entityKind: "Wallet",
+          entityId: customer.id,
+        },
+      });
+
+      return tx.wallet.findUniqueOrThrow({ where: { customerId: customer.id } });
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "DEBIT_WALLET",
+      entityKind: "Wallet",
+      entityId: customer.id,
+      previousValue: { balanceToman: Number(wallet.balanceToman + amountToman) },
       newValue: {
         balanceToman: Number(wallet.balanceToman),
         amountToman: Number(amountToman),

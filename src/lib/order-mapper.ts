@@ -4,6 +4,8 @@ import type {
   CartItem,
   InstallmentScheduleItem,
   InstallmentStage,
+  Vendor,
+  VendorBankInfo,
 } from '../types';
 
 /**
@@ -368,6 +370,43 @@ export function mapBackendOrder(raw: JsonObject): Order {
     createdAt: createdAtRaw,
     createdAtFa: toFaDate(createdAtRaw),
     notes: raw.customerNotes ? String(raw.customerNotes) : undefined,
+  };
+}
+
+/**
+ * Resolve the publisher's bank card for an order.
+ *
+ * The backend order rows carry NO banking data, and this mapper stores an EMPTY
+ * card in `cardToCardDetails` (it only captures receipt metadata). Every surface
+ * that shows the publisher's card — the installment payment box, the order
+ * tracker's «کارت مقصد» — must therefore resolve the real card from the vendor
+ * catalog: by the line's publisher id first, then its name, and only then fall
+ * back to whatever the order's own card-to-card snapshot holds.
+ */
+export function resolveOrderVendor(
+  order: Pick<Order, 'items' | 'cardToCardDetails'>,
+  vendors?: Vendor[]
+): { nameFa: string; bankCardInfo: VendorBankInfo } {
+  const firstItem = order.items?.[0];
+  const record = vendors?.find(
+    (v) =>
+      (firstItem?.vendorId && v.id === firstItem.vendorId) ||
+      (firstItem?.vendorName && v.nameFa === firstItem.vendorName)
+  );
+  const details = order.cardToCardDetails;
+  return {
+    nameFa:
+      record?.nameFa || details?.vendorName || firstItem?.vendorName || 'فروشگاه',
+    bankCardInfo: {
+      bankName: record?.bankCardInfo.bankName || details?.bankName || 'بانک',
+      cardNumber: record?.bankCardInfo.cardNumber || details?.cardNumber || '',
+      shebaNumber: record?.bankCardInfo.shebaNumber || details?.shebaNumber || '',
+      accountHolderName:
+        record?.bankCardInfo.accountHolderName ||
+        details?.accountHolder ||
+        firstItem?.vendorName ||
+        'فروشگاه',
+    },
   };
 }
 

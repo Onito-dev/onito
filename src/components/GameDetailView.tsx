@@ -73,13 +73,17 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // the product's own plan payload was never surfaced here and never reached the
   // order payload.
   //
-  // The catalog is gated on the product's own «قابل خرید اقساطی» flag: without
-  // it a page must NOT offer any installment plan, no matter how many active
-  // plans the backend has. Previously every product listed every active plan,
-  // so the admin's per-product setting had no effect on the storefront.
+  // The catalog is gated on the product's own «قابل خرید اقساطی» flag AND on
+  // stock: without the flag a page must NOT offer any installment plan, no
+  // matter how many active plans the backend has, and an OUT-OF-STOCK product
+  // must not advertise a payment schedule for something that cannot be bought
+  // (the whole plan list used to render for ناموجود products that had the flag).
   const planCatalog: InstallmentPlanConfig[] = useMemo(
-    () => buildPlanCatalog(game.installmentSupported ? paymentPlans ?? [] : []),
-    [paymentPlans, game.installmentSupported]
+    () =>
+      buildPlanCatalog(
+        game.installmentSupported && game.inStock ? paymentPlans ?? [] : []
+      ),
+    [paymentPlans, game.installmentSupported, game.inStock]
   );
   const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;

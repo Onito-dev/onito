@@ -6,6 +6,33 @@ import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 
+/**
+ * A delivery address is "the same place" regardless of how it was typed:
+ * Persian/Arabic digits, `ي`/`ك` variants, punctuation and extra spaces all
+ * differ between the imported WooCommerce rows and a hand-typed copy. This key
+ * normalizes all of that so duplicates can be merged.
+ */
+function normalizeAddressKey(address: {
+  postalCode?: string | null;
+  fullAddress?: string | null;
+  city?: string | null;
+  province?: string | null;
+}): string {
+  const clean = (value?: string | null) =>
+    String(value ?? "")
+      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .replace(/[يى]/g, "ی")
+      .replace(/ك/g, "ک")
+      .replace(/[أإآ]/g, "ا")
+      .replace(/[\s,،.\-_/\\|]+/g, "")
+      .toLowerCase();
+  const fullAddress = clean(address.fullAddress);
+  // The street address identifies the place; a blank one falls back to the
+  // postal code + city so two empty-address rows still collapse together.
+  return fullAddress || `${clean(address.postalCode)}|${clean(address.city)}`;
+}
+
 const CUSTOMER_INCLUDE = {
   // `fullName` (نام واقعی) travels next to `displayName` (نام نمایشی) so the
   // panels can show the customer's real name where identity matters — the name
@@ -75,15 +102,48 @@ export class CustomersService {
     return customer;
   }
 
+  /**
+   * The customer's delivery addresses, MERGED by place.
+   *
+   * Imported/legacy rows can repeat the same address several times over (one
+   * per historical order) with different titles, and the checkout rendered every
+   * single one — a heavy account saw a wall of near-identical addresses. Only
+   * the first row per normalized place is returned (default first, then newest),
+   * so the list is stable and the customer's default stays on top. The extra DB
+   * rows are left untouched rather than deleted: orders still reference them.
+   */
   async listMyAddresses(user: AuthUser) {
     const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
     if (!customer) throw new NotFoundException("پروفایل مشتری یافت نشد.");
-    return this.prisma.customerAddress.findMany({ where: { customerId: customer.id }, orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }] });
+    const addresses = await this.prisma.customerAddress.findMany({
+      where: { customerId: customer.id },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+    });
+    const seen = new Set<string>();
+    return addresses.filter((address) => {
+      const key = normalizeAddressKey(address);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   async createMyAddress(body: CreateCustomerAddressBody, user: AuthUser, ip?: string) {
     const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
     if (!customer) throw new NotFoundException("پروفایل مشتری یافت نشد.");
+
+    // Idempotent create: re-submitting an address the customer already has (the
+    // same place, whatever the title) returns the existing row instead of adding
+    // yet another duplicate. The ordering matches `listMyAddresses`, so the row
+    // returned is the one the merged list keeps.
+    const existing = await this.prisma.customerAddress.findMany({
+      where: { customerId: customer.id },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+    });
+    const key = normalizeAddressKey(body);
+    const duplicate = existing.find((address) => normalizeAddressKey(address) === key);
+    if (duplicate) return duplicate;
+
     const address = await this.prisma.$transaction(async (tx) => {
       if (body.isDefault || !(await tx.customerAddress.count({ where: { customerId: customer.id } }))) {
         await tx.customerAddress.updateMany({ where: { customerId: customer.id }, data: { isDefault: false } });

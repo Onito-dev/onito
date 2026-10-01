@@ -31,7 +31,7 @@ import {
   Moon,
   Tag
 } from 'lucide-react';
-import { User, Order, UserAddress, WalletTransaction } from '../types';
+import { User, Order, UserAddress, WalletTransaction, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { OrderInstallmentsModal } from './OrderInstallmentsModal';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
@@ -42,6 +42,8 @@ import { useWallet } from '../lib/wallet';
 interface UserProfileDashboardProps {
   user: User;
   orders: Order[];
+  /** Vendor catalog — used to resolve the publisher's bank card for payments. */
+  vendors?: Vendor[];
   onUpdateUser: (updatedUser: User) => void;
   onUploadReceipt?: (orderId: string, receiptData: { imageUrl: string; trackingCode?: string; amountToman?: number; notes?: string }) => void;
   onViewOrderDetails?: (orderId: string) => void;
@@ -52,6 +54,7 @@ interface UserProfileDashboardProps {
 export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   user,
   orders,
+  vendors,
   onUpdateUser,
   onUploadReceipt,
   onViewOrderDetails,
@@ -1184,6 +1187,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
         <OrderInstallmentsModal
           order={selectedOrderForInstallments}
           user={user}
+          vendors={vendors}
           onClose={() => setSelectedOrderForInstallments(null)}
           onUploadReceipt={(orderId, stageNumber, receiptData) => {
             if (onUploadReceipt) {

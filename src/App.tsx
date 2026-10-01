@@ -813,14 +813,17 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       const existingDetails = o.cardToCardDetails;
       const firstItem = o.items[0];
       const fallbackVendor = vendors.find(vendor => vendor.id === firstItem?.vendorId);
+      // `existingDetails` is spread FIRST: it used to come last and clobber the
+      // resolved fields with its own empty strings (the order mapper stores an
+      // empty card), so the publisher's card never appeared even after upload.
       const updatedCardToCardDetails = {
+        ...existingDetails,
         vendorId: existingDetails?.vendorId || firstItem?.vendorId || fallbackVendor?.id || '',
         vendorName: existingDetails?.vendorName || firstItem?.vendorName || fallbackVendor?.nameFa || 'فروشگاه',
         bankName: existingDetails?.bankName || fallbackVendor?.bankCardInfo?.bankName || 'بانک',
         cardNumber: existingDetails?.cardNumber || fallbackVendor?.bankCardInfo?.cardNumber || '',
         shebaNumber: existingDetails?.shebaNumber || fallbackVendor?.bankCardInfo?.shebaNumber || '',
         accountHolder: existingDetails?.accountHolder || fallbackVendor?.bankCardInfo?.accountHolderName || '',
-        ...existingDetails,
         receiptImageUrl: receiptData.receiptImageUrl
       };
 
@@ -1128,6 +1131,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <UserProfileDashboard
                 user={currentUser}
                 orders={orders}
+                vendors={vendors}
                 onUpdateUser={setCurrentUser}
                 onViewOrderDetails={(orderId) => {
                   push('/orders');
@@ -1142,6 +1146,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           /* VIEW 6: Orders & Bank Receipt Tracker */
           <OrdersTrackerView
             orders={orders}
+            vendors={vendors}
             onUploadReceiptForOrder={handleUploadReceiptForOrder}
           />
         ) : activeTab === 'admin' ? (

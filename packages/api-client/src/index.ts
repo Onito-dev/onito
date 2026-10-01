@@ -67,6 +67,7 @@ import type {
   UploadReceiptBody,
   VerifyReceiptBody,
   WalletCreditBody,
+  WalletDebitBody,
   WalletSummary,
 } from "@onito/shared-types";
 
@@ -473,6 +474,12 @@ export function createClient(options: ClientOptions) {
       credit: (body: WalletCreditBody) =>
         request<{ customerId: string; balanceToman: number; amountToman: number }>(
           "/v1/wallet/credit",
+          { method: "POST", body: JSON.stringify(body) }
+        ),
+      /** Panel: remove money from a customer's wallet (`payments.verify`). */
+      debit: (body: WalletDebitBody) =>
+        request<{ customerId: string; balanceToman: number; amountToman: number }>(
+          "/v1/wallet/debit",
           { method: "POST", body: JSON.stringify(body) }
         ),
     },

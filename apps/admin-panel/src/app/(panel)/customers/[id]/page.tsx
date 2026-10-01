@@ -59,6 +59,9 @@ export default function CustomerDetailPage() {
   // here, and the balance can only be spent on NEW orders.
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [walletLoading, setWalletLoading] = useState(true);
+  // Finance can move a wallet BOTH ways: a credit adds money, a debit removes
+  // money the customer should never have had. Both are ledgered and audited.
+  const [walletMode, setWalletMode] = useState<"credit" | "debit">("credit");
   const [creditAmount, setCreditAmount] = useState("");
   const [creditNote, setCreditNote] = useState("");
   const [creditState, setCreditState] = useState<{ ok: boolean; message: string } | null>(null);
@@ -103,22 +106,31 @@ export default function CustomerDetailPage() {
 
   useEffect(() => fetchWallet(), [fetchWallet]);
 
-  const handleCreditWallet = () => {
+  const handleAdjustWallet = () => {
     const amountToman = Number(creditAmount.replace(/[^\d]/g, ""));
     if (!Number.isFinite(amountToman) || amountToman <= 0) {
-      setCreditState({ ok: false, message: "مبلغ شارژ باید بزرگ‌تر از صفر باشد." });
+      setCreditState({ ok: false, message: "مبلغ باید بزرگ‌تر از صفر باشد." });
+      return;
+    }
+    const isDebit = walletMode === "debit";
+    const balance = wallet?.balanceToman ?? 0;
+    if (isDebit && amountToman > balance) {
+      setCreditState({ ok: false, message: "مبلغ کاهش از موجودی فعلی بیشتر است." });
       return;
     }
     setCrediting(true);
     setCreditState(null);
-    api.wallet
-      .credit({
-        customerId: id,
-        amountToman,
-        titleFa: creditNote.trim() || undefined,
-      })
+    const request = isDebit ? api.wallet.debit : api.wallet.credit;
+    request({
+      customerId: id,
+      amountToman,
+      titleFa: creditNote.trim() || undefined,
+    })
       .then(() => {
-        setCreditState({ ok: true, message: "موجودی کیف پول افزایش یافت." });
+        setCreditState({
+          ok: true,
+          message: isDebit ? "موجودی کیف پول کاهش یافت." : "موجودی کیف پول افزایش یافت.",
+        });
         setCreditAmount("");
         setCreditNote("");
         fetchWallet();
@@ -126,7 +138,12 @@ export default function CustomerDetailPage() {
       .catch((err: unknown) =>
         setCreditState({
           ok: false,
-          message: err instanceof Error ? err.message : "شارژ کیف پول ناموفق بود.",
+          message:
+            err instanceof Error
+              ? err.message
+              : isDebit
+                ? "کاهش موجودی کیف پول ناموفق بود."
+                : "شارژ کیف پول ناموفق بود.",
         }),
       )
       .finally(() => setCrediting(false));
@@ -220,11 +237,36 @@ export default function CustomerDetailPage() {
                   <span className="font-semibold tabular-nums text-slate-900">{formatToman(wallet?.balanceToman ?? 0)}</span>
                 </div>
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
-                  مشتری نمی‌تواند کیف پول را خودش شارژ کند؛ موجودی فقط از این‌جا (یا کش‌بک سیستمی) اضافه می‌شود و صرفاً برای پرداخت کامل سفارش‌های جدید قابل استفاده است.
+                  مشتری نمی‌تواند کیف پول را خودش شارژ کند؛ موجودی فقط از این‌جا (یا کش‌بک سیستمی) تغییر می‌کند و صرفاً برای پرداخت کامل سفارش‌های جدید قابل استفاده است.
                 </p>
 
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setWalletMode("credit"); setCreditState(null); }}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                      walletMode === "credit"
+                        ? "border-violet-600 bg-violet-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    افزایش موجودی
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setWalletMode("debit"); setCreditState(null); }}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                      walletMode === "debit"
+                        ? "border-rose-600 bg-rose-600 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    کاهش موجودی
+                  </button>
+                </div>
+
                 <div className="space-y-2">
-                  <Field label="مبلغ شارژ (تومان)">
+                  <Field label={walletMode === "debit" ? "مبلغ کاهش (تومان)" : "مبلغ شارژ (تومان)"}>
                     <input
                       className={inputCls}
                       value={creditAmount}
@@ -234,16 +276,29 @@ export default function CustomerDetailPage() {
                       placeholder="500000"
                     />
                   </Field>
-                  <Field label="توضیح (اختیاری)">
+                  {walletMode === "debit" && (
+                    <p className="text-[11px] text-slate-500">
+                      موجودی فعلی: {formatToman(wallet?.balanceToman ?? 0)} — بیشتر از این قابل کاهش نیست.
+                    </p>
+                  )}
+                  <Field label={walletMode === "debit" ? "دلیل کاهش (اختیاری)" : "توضیح (اختیاری)"}>
                     <input
                       className={inputCls}
                       value={creditNote}
                       onChange={(e) => setCreditNote(e.target.value)}
-                      placeholder="شارژ اعتبار"
+                      placeholder={walletMode === "debit" ? "اصلاح شارژ اشتباه" : "شارژ اعتبار"}
                     />
                   </Field>
-                  <button className={primaryBtn} disabled={crediting} onClick={handleCreditWallet}>
-                    {crediting ? "در حال ثبت…" : "افزایش موجودی"}
+                  <button
+                    className={
+                      walletMode === "debit"
+                        ? "inline-flex items-center justify-center rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                        : primaryBtn
+                    }
+                    disabled={crediting}
+                    onClick={handleAdjustWallet}
+                  >
+                    {crediting ? "در حال ثبت…" : walletMode === "debit" ? "کاهش موجودی" : "افزایش موجودی"}
                   </button>
                   {creditState && (
                     <p className={`text-xs ${creditState.ok ? "text-emerald-600" : "text-rose-600"}`}>
@@ -254,12 +309,24 @@ export default function CustomerDetailPage() {
 
                 {wallet && wallet.transactions.length > 0 && (
                   <div className="space-y-1.5 border-t border-slate-100 pt-3">
-                    {wallet.transactions.slice(0, 5).map((tx) => (
-                      <div key={tx.id} className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">{tx.titleFa || "تراکنش کیف پول"}</span>
-                        <span className="tabular-nums text-slate-800">{formatToman(tx.amountToman)}</span>
-                      </div>
-                    ))}
+                    {wallet.transactions.slice(0, 5).map((tx) => {
+                      // The ledger stores every amount positive and derives the
+                      // direction from `type`; render the net sign so a manual
+                      // debit reads as money LEAVING the wallet.
+                      const isOut =
+                        tx.type === "withdraw" ||
+                        tx.type === "order_pay" ||
+                        tx.type === "installment_pay";
+                      return (
+                        <div key={tx.id} className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-500">{tx.titleFa || "تراکنش کیف پول"}</span>
+                          <span className={`tabular-nums ${isOut ? "text-rose-600" : "text-emerald-700"}`}>
+                            {isOut ? "−" : "+"}
+                            {formatToman(tx.amountToman)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
