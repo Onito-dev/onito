@@ -99,6 +99,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const cashbackPercent = game.cashbackPercent ?? 0;
   const cashbackAmount =
     cashbackPercent > 0 ? Math.round((currentPrice * cashbackPercent) / 100) : 0;
+  const hasPromo = discountAmount > 0 || cashbackAmount > 0;
 
   const galleryImages = [
     game.images.cover,
@@ -499,28 +500,68 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </div>
             )}
 
+            {/* Advertising block — loud on purpose: the customer sees the
+                discount and the cashback in toman before the price line. */}
+            {hasPromo && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {discountAmount > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-rose-600 to-red-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-rose-600/30">
+                      ٪{formatNumberFa(discountPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-rose-700 dark:text-rose-300">
+                        تخفیف ویژه
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(discountAmount)} سود شما نسبت به قیمت قبلی
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                {cashbackAmount > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
+                      ٪{formatNumberFa(cashbackPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                        کش‌بک نقدی
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(cashbackAmount)} به کیف پول شما برمی‌گردد
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex items-baseline justify-between">
               <div>
+                {/* The price BEFORE the discount sits ABOVE the payable price:
+                    you read what it used to cost, then what you pay today. It
+                    is one step below the headline price on purpose — proof the
+                    discount is real without competing with the number charged. */}
+                {discountAmount > 0 && (
+                  <span className="mb-1 flex flex-wrap items-center gap-2">
+                    <span className="text-[var(--cs-text-muted)] text-xs font-bold">قیمت بدون تخفیف:</span>
+                    <span className="text-xl sm:text-2xl font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
+                      {formatToman(originalPriceToman)}
+                    </span>
+                    <span className="text-xs font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                      {formatNumberFa(discountPercent)}٪ تخفیف
+                    </span>
+                  </span>
+                )}
+
                 <span className="text-xs text-[var(--cs-text-muted)] block font-medium">
                   {isInstallment ? 'مبلغ قابل پرداخت امروز:' : 'مبلغ نهایی سفارش:'}
                 </span>
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-400 font-mono mt-0.5">
                   {formatToman(isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice)}
                 </div>
-                {/* The price BEFORE the discount, deliberately as big as the
-                    muted text around it — it is the proof the discount is real
-                    and it used to be missing here entirely. */}
-                {discountAmount > 0 && (
-                  <span className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <span className="text-[var(--cs-text-muted)] text-xs font-bold">قیمت بدون تخفیف:</span>
-                    <span className="text-base sm:text-lg font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
-                      {formatToman(originalPriceToman)}
-                    </span>
-                    <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                      {formatNumberFa(discountPercent)}٪ تخفیف
-                    </span>
-                  </span>
-                )}
 
                 {isInstallment && (
                   <span className="text-[11px] text-[var(--cs-text-muted)] block mt-1 font-mono">

@@ -48,6 +48,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     risksFa: "",
     orderingGuideFa: "",
     productionProcessFa: "",
+    productionTargetFa: "",
     goalToman: "",
     basePriceToman: "",
     earlyBirdPriceToman: "",
@@ -109,6 +110,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
           risksFa: campaign.risksFa ?? "",
           orderingGuideFa: campaign.orderingGuideFa ?? "",
           productionProcessFa: campaign.productionProcessFa ?? "",
+          productionTargetFa: campaign.productionTargetFa ?? "",
           goalToman: numberInput(campaign.goalToman),
           basePriceToman: numberInput(campaign.basePriceToman),
           earlyBirdPriceToman: numberInput(campaign.earlyBirdPriceToman),
@@ -207,6 +209,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     // clear it and return to the storefront's built-in default text.
     body.orderingGuideFa = form.orderingGuideFa.trim();
     body.productionProcessFa = form.productionProcessFa.trim();
+    body.productionTargetFa = form.productionTargetFa.trim();
     if (form.earlyBirdPriceToman !== "")
       body.earlyBirdPriceToman = Number(form.earlyBirdPriceToman);
     if (form.earlyBirdLimit !== "") body.earlyBirdLimit = Number(form.earlyBirdLimit);
@@ -417,6 +420,18 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
                 onChange={(e) => setField("productionProcessFa", e.target.value)}
                 className={inputCls}
                 placeholder="خالی = متن پیش‌فرض فروشگاه"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>
+                متن «روند حدنصاب تولید» (کارت Production Target)
+              </label>
+              <textarea
+                rows={3}
+                value={form.productionTargetFa}
+                onChange={(e) => setField("productionTargetFa", e.target.value)}
+                className={inputCls}
+                placeholder="خالی = متن پیش‌فرض فروشگاه؛ آمار و درصدها همیشه زنده محاسبه می‌شوند."
               />
             </div>
           </div>

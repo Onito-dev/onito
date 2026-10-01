@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { backendFetch } from '@/src/lib/backend-proxy';
 import { normalizeGame, normalizeVendor, type RawRecord } from '@/src/lib/store-shapes';
+import { devCatalogEnabled, devGames } from '@/src/lib/dev-catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,6 +55,15 @@ export async function GET(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err: unknown) {
+    // Dev: no backend here, so serve the repo's demo fixtures instead of an
+    // empty shop (see src/lib/dev-catalog.ts — never in a production build).
+    if (devCatalogEnabled()) {
+      const data = devGames();
+      return NextResponse.json(
+        { success: true, count: data.length, data, demo: true },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(
       { success: false, count: 0, data: [], message: (err as { message?: string }).message || 'خطا در دریافت بازی‌ها' },

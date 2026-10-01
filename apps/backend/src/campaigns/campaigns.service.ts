@@ -29,8 +29,8 @@ const CAMPAIGN_UPDATE_FIELDS = [
   // Per-product cashback mirror — accepted in the whitelist but ALWAYS
   // overwritten from the linked product below, never taken from the body.
   "cashbackPercent",
-  // Pre-order page copy (نحوه سفارش / روند تولید)
-  "orderingGuideFa", "productionProcessFa",
+  // Pre-order page copy (نحوه سفارش / روند تولید / روند حدنصاب تولید)
+  "orderingGuideFa", "productionProcessFa", "productionTargetFa",
 ] as const;
 
 /**

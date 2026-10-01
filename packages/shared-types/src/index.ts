@@ -604,6 +604,8 @@ export const campaignSchema = z.object({
   // Storefront copy for the pre-order page — editable from both panels.
   orderingGuideFa: z.string().optional(),
   productionProcessFa: z.string().optional(),
+  /** Copy of the production-target card («روند حدنصاب تولید»). */
+  productionTargetFa: z.string().optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });

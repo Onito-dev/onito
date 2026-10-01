@@ -6,6 +6,7 @@ import {
   normalizeCampaign,
   type RawRecord,
 } from '@/src/lib/store-shapes';
+import { devCatalogEnabled, devVendor } from '@/src/lib/dev-catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,14 @@ export async function GET(_request: Request, { params }: RouteContext) {
       data: { ...vendor, games, campaigns },
     });
   } catch (err: unknown) {
+    // Dev: no backend here — resolve the publisher from the demo fixtures so
+    // the store profile can still be reviewed (see src/lib/dev-catalog.ts).
+    if (devCatalogEnabled()) {
+      const vendor = devVendor(id);
+      if (vendor) {
+        return NextResponse.json({ success: true, data: vendor, demo: true });
+      }
+    }
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(
       { success: false, message: (err as { message?: string }).message || 'خطا در دریافت ناشر' },

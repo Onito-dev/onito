@@ -496,6 +496,9 @@ model Campaign {
   // NULL/empty falls back to the built-in default text in the UI.
   orderingGuideFa           String?   @map("ordering_guide_fa")
   productionProcessFa       String?   @map("production_process_fa")
+  // Copy of the «روند حدنصاب تولید» card. The live tally and the numbers stay
+  // computed; this is the sentence the publisher writes under them.
+  productionTargetFa        String?   @map("production_target_fa")
   // Storefront payload — the store's rich campaign (KickstarterCampaign) shape verbatim.
   payload                   Json?
   createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz()

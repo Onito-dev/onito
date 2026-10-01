@@ -1725,9 +1725,10 @@ had to add it up. Both detail pages now carry ONE summary card instead.
   plan interest) for the cashback — the same base `CashbackService` credits, so the card can never
   promise money the wallet will not receive. The campaign card multiplies the whole selection by the
   chosen quantity.
-- **The two §4s chips are gone** from `GameDetailView`/`CampaignDetailView` (their content lives inside
-  the card now), and the struck-through «قیمت بدون تخفیف» / «قیمت بازار» rows from both passes
-  collapsed into one readable row per page. Nothing else from §4s–§4v changed.
+- **The two §4s chips were dropped here** from `GameDetailView`/`CampaignDetailView` (their content
+  lives inside the card now), and the struck-through «قیمت بدون تخفیف» / «قیمت بازار» rows from both
+  passes collapsed into one readable row per page. Nothing else from §4s–§4v changed. *(Superseded in
+  §4y: the chips were put back and the card itself became a narrow strip.)*
 
 ### Verification
 
@@ -1780,6 +1781,121 @@ forever — including for a brand-new campaign with zero orders.
 * Real numbers need the backend deployed: an older backend sends no `preordersCount`, so the card
   honestly shows 0 instead of a stale counter. The campaign order flow already stamps
   `order_items.campaign_id` (checkout → `POST /orders`), so every new pre-order moves the bar.
+
+---
+
+## 4y. The §4s chips came back, the gold card shrank, and the production-target copy is per campaign (2026-10-01, nineteenth pass)
+
+Three follow-ups to §4x, all from the storefront/panel side.
+
+- **The §4s chips are back.** §4w had removed them because they duplicated the gold card, but on the
+  page they read as the loudest, clearest statement of the offer and removing them made the discount
+  easy to miss. `GameDetailView` shows them again under the payment-terms block (just above the price
+  line) and `CampaignDetailView` right under the base price, with the merged variable names
+  (`discountAmount`/`cashbackAmount`, `discountPercent`/`cashbackPercent`) and the same `hasPromo` gate:
+  a rose chip with the discount percentage + «تخفیف ویژه» / «تخفیف پیش‌خرید» and an emerald chip with
+  the cashback percentage + «کش‌بک نقدی».
+- **The pre-discount price reads top-down.** On both detail pages the struck-through price
+  («قیمت بدون تخفیف» / «قیمت بازار (بدون تخفیف کمپین)») now sits ABOVE the price actually being
+  charged instead of under it, at one step below the headline price (`text-xl sm:text-2xl` on a
+  product, `text-lg sm:text-xl` on a campaign) with a `text-xs` percentage badge, so the offer reads
+  "was X → now Y" and the old price is legible without competing with the number charged.
+- **`SavingsCard` is now a narrow strip, not a card.** As a full card (title, headline number, two
+  chips, footnote) it took more vertical space than the price it annotates. It is now ONE compact gold
+  row: «سود شما از این خرید» on one side, the total + «٪ سود» on the other, and the
+  `(قیمت − تخفیف − کش‌بک)` formula on a small second line. Same props, same numbers, same
+  render-nothing-when-there-is-no-saving rule; the separate chip rows and the long footnote are gone.
+- **Per-campaign copy for the production-target card.** The «روند حدنصاب تولید (Production Target)»
+  card's sentence is no longer hardcoded in the view: a new nullable column
+  `campaigns.production_target_fa` (migration `20261001120000_add_campaign_production_target`,
+  `productionTargetFa` in the API and in `campaignSchema`) is written from a new textarea in BOTH
+  `CampaignForm`s (admin + publisher), exactly like `orderingGuideFa`/`productionProcessFa`, and added
+  to `CAMPAIGN_UPDATE_FIELDS`. `CampaignDetailView` reads it with
+  `campaign.productionTargetFa?.trim() ||` the built-in wording, so campaigns saved before the column
+  existed — and payloads from an older backend — keep rendering the previous text. The LIVE tally
+  (units, backers, percentage, bar) stays computed server-side and is not editable: the field is the
+  publisher's sentence about the target, never the number itself, and the «آمار بالا زنده است…» line
+  stays under it.
+
+- **Dev-only demo catalog (`src/lib/dev-catalog.ts`).** The storefront keeps no catalog of its own,
+  so with no backend running every `/api/*` proxy answered «fetch failed» and the pages rendered an
+  empty shop — the UI could not be looked at in this workspace at all. The six public catalog routes
+  (`/api/games`, `/api/games/[slug]`, `/api/campaigns`, `/api/campaigns/[slug]`, `/api/vendors`,
+  `/api/vendors/[id]`) plus `/api/products/[slugOrId]/addons` now fall back to the repo's own
+  `src/data/mockData.ts` fixtures **only when the backend request THROWS and `NODE_ENV !== 'production'`**,
+  and they mark the response `demo: true`. A production build (or a live backend returning a genuinely
+  empty list) never takes that path, so a real outage still degrades honestly. The fixtures are
+  decorated in that module rather than in `mockData.ts` (the seed source), so the panels and the
+  seeded store stay untouched: a demo-only cashback rate, `preorderCampaign` on the demo products, the
+  demo campaign's new `productionTargetFa` copy, and one extra product —
+  `demo-savings-test` / «بازی تستی: نمایش تخفیف، کش‌بک و کارت سود خرید» — carrying a 37% discount and
+  a 7% cashback so both chips and the gold strip have something to show.
+
+### Verification
+
+* `npx tsc --noEmit` clean in the storefront, `apps/backend` (after `npm run db:generate`),
+  `apps/admin-panel` and `apps/publisher-panel`.
+* `/`, `/shop`, `/kickstarter`, `/shop/blood-rage-deluxe-persian` and
+  `/kickstarter/blood-rage-deluxe-reprint-campaign` all answer 200 in dev.
+* The panels need the migration applied (`npx prisma migrate deploy`) and the backend deployed before
+  the new textarea's value round-trips to the storefront; until then it falls back to the default copy.
+* With no backend in the workspace, `/api/games` answers `{"success":true,"count":5,…,demo:true}`
+  (the 4 demo products + the test one), `/api/campaigns` carries the edited `productionTargetFa`, the
+  add-ons route returns the demo product's 3 add-ons, and `/`, `/shop`, `/kickstarter`, `/vendors`,
+  `/shop/demo-savings-test`, `/shop/blood-rage-deluxe-persian`,
+  `/kickstarter/blood-rage-deluxe-reprint-campaign` and `/vendors/mastophil-games` all answer 200.
+
+---
+
+## 4z. The pre-order page is read on a phone: the buy card moved up, the story got real, targets got bigger (2026-10-01, twentieth pass)
+
+A mobile review of `CampaignDetailView` (360–430px). The page was not broken — no horizontal
+overflow, tiny text already clamped to 12px by `app/globals.css:273`, one clear CTA — but the ORDER was
+wrong and the money story was told too many times in one card.
+
+- **The purchase card is now the second block on a phone.** The single column used to be
+  «media → quota → story → buy», so price, plan, quantity and the CTA sat four screens below the fold.
+  The left column is `display: contents` below `lg`, which makes its three blocks children of the
+  surrounding flex column, so `order` can interleave them: media (`order-1`), BUY (`order-2`), quota
+  (`order-3`), story (`order-4`). From `lg` up the class set restores the original 7/5 grid —
+  `lg:grid lg:grid-cols-12` on the parent, `lg:flex lg:flex-col lg:gap-6` on the column — with the
+  sticky card on the left. No DOM duplication, no extra component.
+- **A mobile-only sticky buy bar was added and then removed on request.** It kept «پرداخت امروز» + the
+  amount + the CTA one tap away above the storefront's fixed `MobileBottomNav`
+  (`fixed bottom-0 z-40`, 5rem + safe area, so the bar sat at
+  `bottom-[calc(5rem+env(safe-area-inset-bottom))]` with the page carrying `pb-28`). The reordered
+  purchase card made it redundant, so the page is back to one CTA and its normal `py-6`. The DESKTOP
+  card still uses `lg:sticky lg:top-24` — that behaviour is unchanged.
+- **The story section finally carries the story.** It is titled «داستان و معرفی این پروژه» but only
+  `summaryFa` (two sentences) was rendered; `storyFa` — which the panels write in the same Markdown
+  subset as a product description — was never shown. It now renders through `<RichText>` (headings,
+  numbered lists, bold) under the summary, so the page gains content where it was thin instead of
+  adding more prose to the buy card. The inert `space-y-4` on the summary wrapper went with it.
+- **The pre-order CTA reads «افزودن به سبد خرید».** It used to print the amount being charged
+  («ثبت پیش‌ثبت‌نام و پرداخت ۱٬۲۵۰٬۰۰۰ تومان»), which duplicated the figure right above it and made a
+  long label out of a button that already sits under a live total that moves with the plan, the
+  add-ons and the quantity.
+- **Duplication trimmed, targets enlarged.** The `٪ تخفیف` badge in the price row is `hidden sm:inline-block`:
+  the chip right below says the same thing WITH the amount, so on a phone it was the fourth
+  restatement of the offer. Quantity `-`/`+` went from 28px (`w-7 h-7`) to `w-10 h-10 lg:w-8 lg:h-8`, the
+  back/vendor/share buttons gained `min-h-11` (the game page already had it), the add-on title uses
+  `line-clamp-2` instead of `truncate` (it was cutting long extras on a phone), the instalment schedule
+  rows wrap instead of squeezing, and the add-on row is a real `role="checkbox" aria-checked tabIndex={0}`
+  control that answers Space/Enter with the inner `<input>` made `readOnly aria-hidden`.
+- **Hero on small screens.** The title is `line-clamp-2`, the English title and the decorative zoom
+  badge are `hidden sm:*`, and the overlay insets tighten to `bottom-3 right-3 left-3` — a long Persian
+  title used to cover most of the artwork and collide with the two corner badges.
+
+### Verification
+
+* `npx tsc --noEmit` clean; both detail pages and the campaign list answer 200 in dev and the served
+  chunk carries the new markup.
+* The demo catalog now also resolves add-ons through the linked CAMPAIGN when the product itself has
+  none (`devAddonsForProduct`), so every demo pre-order page shows its own extras instead of a 500 and
+  a hidden section.
+* Mobile could not be rendered in a real browser from this workspace — the review is measured from the
+  code (order, breakpoints, tap-target sizes) and the fixes are all breakpoint-level, worth a look on a
+  real phone before shipping.
 
 ---
 

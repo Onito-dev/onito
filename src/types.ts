@@ -231,6 +231,8 @@ export interface KickstarterCampaign {
       falls back to the built-in default text in CampaignDetailView. */
   orderingGuideFa?: string;
   productionProcessFa?: string;
+  /** Copy of the «روند حدنصاب تولید» card; empty = built-in default text. */
+  productionTargetFa?: string;
   game?: BoardGame;
   vendorId: string;
   vendor?: Vendor;

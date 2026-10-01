@@ -32,6 +32,7 @@ import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, 
 import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { SavingsCard } from './SavingsCard';
+import { RichText } from './RichText';
 
 interface CampaignDetailViewProps {
   campaign: KickstarterCampaign;
@@ -175,6 +176,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     cashbackPercent > 0
       ? Math.round((singleUnitTotalNominal * quantity * cashbackPercent) / 100)
       : 0;
+  const hasPromo = discountAmount > 0 || cashbackAmount > 0;
   // The whole selection before the campaign discount (game + add-ons, × qty).
   const originalTotalToman = originalBasePriceToman
     ? (originalBasePriceToman + totalAddonsPrice) * quantity
@@ -207,6 +209,14 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const productionProcessFa =
     campaign.productionProcessFa?.trim() ||
     'با تکمیل حدنصاب، خط تولید بلافاصله آغاز می‌شود؛ مراحل تولید، کنترل کیفیت و ارسال به‌ترتیب زمان‌بندی زیر پیش می‌رود.';
+  // The production-target card's own copy, editable per campaign. Falls back to
+  // the built-in wording so a campaign saved before this field existed — and a
+  // campaign older than its first save in the panel — still reads correctly.
+  const productionTargetFa =
+    campaign.productionTargetFa?.trim() ||
+    (hasQuotaTarget
+      ? 'هدف این کمپین همان تعدادی است که ناشر اعلام کرده؛ با رسیدن شمار نسخه‌های پیش‌ثبت‌نام‌شده به آن، تولید قطعی می‌شود.'
+      : 'این کمپین هنوز حدنصاب تولید اعلام‌شده‌ای ندارد؛ پیش‌ثبت‌نام شما ثبت می‌شود.');
 
   // Gallery images collection for zoom lightbox
   const galleryImages = [
@@ -249,7 +259,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         <button
           id="campaign-back-btn"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)]"
+          className="inline-flex items-center gap-1.5 min-h-11 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)]"
         >
           <ChevronRight className="w-4 h-4" />
           <span>بازگشت به کمپین‌های پیش‌ثبت‌نام</span>
@@ -259,7 +269,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           {campaign.vendor && (
             <button
               onClick={() => onViewVendor && onViewVendor(campaign.vendorId)}
-              className="flex items-center gap-2 text-xs text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
+              className="flex items-center gap-2 min-h-11 text-xs text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
             >
               <Building2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               <span>ناشر: {campaign.vendor.nameFa}</span>
@@ -268,7 +278,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
           <button
             onClick={handleShare}
-            className="flex items-center gap-1.5 text-xs text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
+            className="flex items-center gap-1.5 min-h-11 text-xs text-[var(--cs-text-secondary)] hover:text-[var(--cs-text)] bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copiedLink ? 'لینک کپی شد!' : 'اشتراک‌گذاری'}</span>
@@ -276,14 +286,20 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Main Grid Layout: Clean, Uncluttered 2-Column Structure */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* Main Grid Layout: Clean, Uncluttered 2-Column Structure.
+          On a phone the single column used to be «media → quota → story → buy»,
+          which put the price, the plan, the quantity and the CTA four screens
+          below the fold. The left column is `contents` on mobile, so its three
+          blocks become children of this flex column and their `order` can
+          interleave with the purchase card: media, BUY, quota, story. From `lg`
+          up it is the original 7/5 grid with the sticky purchase card. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
 
         {/* Right Column (7 Cols on Desktop): Product Media, Target Quota Bar & Story */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-6">
 
           {/* Main Hero Image with Click to Zoom */}
-          <div className="space-y-3">
+          <div className="space-y-3 order-1 lg:order-none">
             <div
               id="campaign-main-image-container"
               onClick={() => setIsLightboxOpen(true)}
@@ -301,8 +317,9 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
 
-              {/* Zoom Hover Badge */}
-              <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-md text-[var(--cs-white)] text-xs font-bold px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-1.5 opacity-90 group-hover:opacity-100 transition-opacity">
+              {/* Zoom Hover Badge — decorative, so it only appears where there
+                  is room for it next to the status badge. */}
+              <div className="hidden sm:flex absolute top-4 left-4 bg-black/70 backdrop-blur-md text-[var(--cs-white)] text-xs font-bold px-3 py-1.5 rounded-full border border-white/20 items-center gap-1.5 opacity-90 group-hover:opacity-100 transition-opacity">
                 <ZoomIn className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                 <span>برای بزرگ‌نمایی کلیک کنید</span>
               </div>
@@ -313,15 +330,17 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 <span>پروژه پیش‌ثبت‌نام و تولید</span>
               </div>
 
-              {/* Title overlay on bottom of image */}
-              <div className="absolute bottom-4 right-4 left-4 pointer-events-none">
-                <span className="text-xs text-violet-600 dark:text-violet-400 font-bold block mb-1">
+              {/* Title overlay on bottom of image. Capped at two lines and
+                  without the English title on a phone: a long Persian title
+                  used to cover most of the artwork there. */}
+              <div className="absolute bottom-3 sm:bottom-4 right-3 left-3 sm:right-4 sm:left-4 pointer-events-none">
+                <span className="text-xs text-violet-600 dark:text-violet-400 font-bold block mb-1 truncate">
                   {campaign.vendor?.nameFa || 'استودیو بازی‌سازی'}
                 </span>
-                <h1 className="text-xl sm:text-2xl font-black text-white leading-snug drop-shadow-md">
+                <h1 className="text-lg sm:text-2xl font-black text-white leading-snug drop-shadow-md line-clamp-2 sm:line-clamp-none">
                   {campaign.titleFa}
                 </h1>
-                <p className="text-xs text-gray-300 font-mono drop-shadow">
+                <p className="hidden sm:block text-xs text-gray-300 font-mono drop-shadow">
                   {campaign.titleEn}
                 </p>
               </div>
@@ -359,7 +378,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           </div>
 
           {/* Quota Progress Card: روند حدنصاب تولید محصول */}
-          <div className="bg-gradient-to-br from-amber-500/[0.05] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/15 shadow-xl space-y-4">
+          <div className="order-3 lg:order-none bg-gradient-to-br from-amber-500/[0.05] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/15 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
@@ -404,12 +423,15 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 </span>
               </div>
 
-              {/* Where the number comes from — pre-orders are counted live from
-                  the orders placed on the site, not from a stored counter. */}
+              {/* The publisher's own description of this campaign's target
+                  (productionTargetFa), then where the number comes from —
+                  pre-orders are counted live from the site's orders, not from a
+                  stored counter. */}
+              <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed whitespace-pre-line">
+                {productionTargetFa}
+              </p>
               <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
-                {hasQuotaTarget
-                  ? 'آمار بالا زنده است: مجموع نسخه‌های سفارش‌های ثبت‌شده در سایت (سفارش‌های لغوشده شمرده نمی‌شوند).'
-                  : 'این کمپین هنوز حدنصاب تولید اعلام‌شده ندارد؛ پیش‌ثبت‌نام شما ثبت می‌شود و آمار به‌صورت زنده از سفارش‌های واقعی سایت به‌روز می‌شود.'}
+                آمار بالا زنده است: مجموع نسخه‌های سفارش‌های ثبت‌شده در سایت (سفارش‌های لغوشده شمرده نمی‌شوند).
               </p>
             </div>
 
@@ -423,15 +445,24 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           </div>
 
           {/* Story & Production Details Section */}
-          <div className="bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
+          <div className="order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
             <h3 className="text-base sm:text-lg font-bold text-[var(--cs-text)] flex items-center gap-2 border-b border-[var(--cs-border-subtle)] pb-3">
               <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>داستان و معرفی این پروژه</span>
             </h3>
 
-            <div className="text-xs sm:text-sm text-[var(--cs-text-secondary)] leading-relaxed whitespace-pre-line space-y-4">
-              {campaign.summaryFa}
-            </div>
+            {campaign.summaryFa?.trim() && (
+              <p className="text-sm text-[var(--cs-text-secondary)] leading-relaxed font-medium">
+                {campaign.summaryFa}
+              </p>
+            )}
+
+            {/* The FULL project story, not just the summary: it is written in
+                the same small Markdown subset as a product description (###
+                headings, - lists, **bold**), so it renders through <RichText>
+                instead of one wall of plain text — that is where the page was
+                thin, and it keeps the buy card free of extra prose. */}
+            {campaign.storyFa?.trim() && <RichText text={campaign.storyFa} />}
 
             {/* روند تولید — editable per campaign (productionProcessFa) */}
             <div className="bg-[var(--cs-surface-raised)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] text-xs sm:text-sm text-[var(--cs-text-secondary)] leading-relaxed whitespace-pre-line flex items-start gap-2.5">
@@ -466,40 +497,77 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
         </div>
 
-        {/* Left Column (5 Cols on Desktop): Clean, Direct Purchase & Installment Card */}
-        <div className="min-w-0 lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+        {/* Left Column (5 Cols on Desktop): Clean, Direct Purchase & Installment Card.
+            On mobile this is `order-2`: right under the hero, above the quota
+            and the story. */}
+        <div className="order-2 lg:order-none min-w-0 lg:col-span-5 space-y-6 lg:sticky lg:top-24">
 
           <div className="bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-2xl space-y-6">
 
             {/* Step 1: Base Game Price */}
             <div className="border-b border-[var(--cs-border-subtle)] pb-4">
               <span className="text-[11px] font-bold text-[var(--cs-text-muted)] block mb-1">
-                ۱. قیمت پایه بازی اصلی (تولید استاندارد ثابت):
+                ۱. قیمت پایه بازی اصلی:
               </span>
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">
-                  {formatToman(basePriceToman)}
-                </h2>
-                <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-                  قیمت مصوب تولید
-                </span>
-              </div>
-
-              {/* Market price before the campaign discount — large enough to
-                  read, so the campaign price cannot be mistaken for the whole
-                  story. */}
+              {/* Market price before the campaign discount sits ABOVE the price
+                  being charged, so the offer reads top-down, and it is one step
+                  below that price so it never competes with the real number. */}
               {discountAmount > 0 && originalBasePriceToman > 0 && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-bold text-[var(--cs-text-muted)]">قیمت بازار (بدون تخفیف کمپین):</span>
-                  <span className="text-base sm:text-lg font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
+                  <span className="text-lg sm:text-xl font-black text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 font-mono">
                     {formatToman(originalBasePriceToman)}
                   </span>
-                  <span className="text-[11px] font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                  {/* The chips right below say the same thing WITH the amount,
+                      so on a phone this duplicate percentage stays out. */}
+                  <span className="hidden sm:inline-block text-xs font-black px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
                     {formatNumberFa(discountPercent)}٪ تخفیف
                   </span>
                 </div>
               )}
+
+              <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">
+                {formatToman(basePriceToman)}
+              </h2>
             </div>
+
+            {/* Advertising block — loud on purpose: the discount and the
+                cashback are the first numbers under the base price. */}
+            {hasPromo && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {discountAmount > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-rose-600 to-red-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-rose-600/30">
+                      ٪{formatNumberFa(discountPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-rose-700 dark:text-rose-300">
+                        تخفیف پیش‌خرید
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(discountAmount)} کمتر از قیمت اصلی
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                {cashbackAmount > 0 && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-l from-emerald-500/15 via-emerald-500/10 to-teal-500/10 px-4 py-3 shadow-sm">
+                    <span className="shrink-0 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 px-2.5 py-1.5 text-sm font-black text-white shadow-md shadow-emerald-600/30">
+                      ٪{formatNumberFa(cashbackPercent)}
+                    </span>
+                    <span className="min-w-0">
+                      <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
+                        کش‌بک نقدی
+                      </strong>
+                      <span className="block text-[11px] font-bold text-[var(--cs-text-secondary)] mt-0.5">
+                        {formatToman(cashbackAmount)} به کیف پول شما برمی‌گردد
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Step 2: Optional Add-ons Checkboxes — real product_addons rows */}
             {(availableAddons.length > 0 || !addonsLoaded) && (
@@ -524,7 +592,18 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     return (
                       <div
                         key={addon.id}
+                        role="checkbox"
+                        aria-checked={isChecked}
+                        tabIndex={0}
                         onClick={() => handleToggleAddon(addon.id)}
+                        onKeyDown={(e) => {
+                          // The whole row is the control, so it must answer the
+                          // keyboard too — the real <input> is decoration here.
+                          if (e.key === ' ' || e.key === 'Enter') {
+                            e.preventDefault();
+                            handleToggleAddon(addon.id);
+                          }
+                        }}
                         className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
                           isChecked
                             ? 'bg-violet-500/10 border-violet-500/60 shadow-md shadow-violet-600/20'
@@ -534,12 +613,14 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => {}} // Handled by parent div
-                          className="w-4 h-4 mt-0.5 rounded text-violet-600 focus:ring-violet-500 bg-[var(--cs-canvas)] border-[var(--cs-border-medium)] shrink-0 cursor-pointer"
+                          readOnly
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          className="pointer-events-none w-4 h-4 mt-0.5 rounded text-violet-600 focus:ring-violet-500 bg-[var(--cs-canvas)] border-[var(--cs-border-medium)] shrink-0 cursor-pointer"
                         />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-xs font-bold text-[var(--cs-text)] truncate">
+                            <span className="text-xs font-bold text-[var(--cs-text)] line-clamp-2">
                               {addon.titleFa}
                             </span>
                             <span className="text-xs font-black text-violet-600 dark:text-violet-400 font-mono shrink-0">
@@ -562,7 +643,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
-                  <span>۳. شرایط و نحوه پرداخت (مستقل برای این بازی):</span>
+                  <span>۳. شرایط و نحوه پرداخت:</span>
                 </span>
               </div>
 
@@ -632,12 +713,12 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                     جدول سررسید و مراحل پرداخت طرح انتخابی:
                   </span>
                   {breakdown.stages.map((st) => (
-                    <div key={st.stageNumber} className="flex items-center justify-between text-[var(--cs-text)] py-0.5">
-                      <span className="flex items-center gap-1.5">
-                        <span className={`w-1.5 h-1.5 rounded-full ${st.isCurrentStage ? 'bg-violet-600' : 'bg-[var(--cs-text-muted)]'}`} />
-                        <span>{st.stageName} ({st.dueDateDescription})</span>
+                    <div key={st.stageNumber} className="flex items-start justify-between gap-2 text-[var(--cs-text)] py-0.5">
+                      <span className="flex items-start gap-1.5 min-w-0">
+                        <span className={`mt-2 w-1.5 h-1.5 rounded-full shrink-0 ${st.isCurrentStage ? 'bg-violet-600' : 'bg-[var(--cs-text-muted)]'}`} />
+                        <span className="text-start">{st.stageName} ({st.dueDateDescription})</span>
                       </span>
-                      <span className="font-mono font-bold text-[var(--cs-text)]">
+                      <span className="font-mono font-bold text-[var(--cs-text)] shrink-0">
                         {formatToman(st.amountToman * quantity)}
                       </span>
                     </div>
@@ -654,7 +735,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
-                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-sm transition-colors"
+                    aria-label="کاهش تعداد"
+                    className="w-10 h-10 lg:w-8 lg:h-8 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-base lg:text-sm transition-colors"
                   >
                     -
                   </button>
@@ -664,7 +746,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setQuantity(prev => prev + 1)}
-                    className="w-7 h-7 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-sm transition-colors"
+                    aria-label="افزایش تعداد"
+                    className="w-10 h-10 lg:w-8 lg:h-8 rounded-lg bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] flex items-center justify-center font-bold text-base lg:text-sm transition-colors"
                   >
                     +
                   </button>
@@ -715,7 +798,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 onClick={handlePreorderClick}
                 className="w-full bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-black py-4 px-6 rounded-2xl shadow-xl shadow-amber-950/40 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2"
               >
-                <span>ثبت پیش‌ثبت‌نام و پرداخت {formatToman(grandPayableToday)}</span>
+                {/* Wording follows the shop's own CTA. The amount being charged
+                    is right above this button (and it moves with the plan, the
+                    add-ons and the quantity), so repeating it here only made
+                    the button harder to scan. */}
+                <span>افزودن به سبد خرید</span>
                 <ArrowRight className="w-4 h-4 rotate-180" />
               </button>
 
