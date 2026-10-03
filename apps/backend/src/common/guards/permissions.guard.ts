@@ -21,6 +21,10 @@ export class PermissionsGuard implements CanActivate {
     if (!required?.length) return true;
 
     const request = context.switchToHttp().getRequest<{ user?: AuthUser }>();
+    if (request.user?.roles?.includes("super_admin")) {
+      return true;
+    }
+
     const permissions = request.user?.permissions ?? [];
     const ok = required.some((p) => permissions.includes(p));
 
