@@ -59,30 +59,33 @@ function normalizePlan(raw: unknown): PublicPaymentPlan | null {
   };
 }
 
-// One fetch per browser session — the plan catalog rarely changes and every
-// product/campaign page plus checkout reads it. An EMPTY answer is never cached
-// (it usually means "not signed in yet"), so the next signed-in mount retries.
+// Cached in-memory with a 60s TTL so newly-activated plans propagate to open
+// tabs, while avoiding redundant round-trips. An EMPTY answer is never cached.
 let cache: PublicPaymentPlan[] | null = null;
+let cacheFetchedAt = 0;
+const PLANS_CACHE_TTL_MS = 60_000;
 let inflight: Promise<PublicPaymentPlan[]> | null = null;
 
 /**
- * The backend serves the plan catalog only to authenticated callers, so the
- * session token has to travel with the request; otherwise the pickers render
- * "cash only" and no installment order can ever be placed.
+ * Forward the session token when one exists. The plan catalog itself is public
+ * (guests can view plans), but sending the token lets the backend identify
+ * authenticated callers when needed.
  */
 function authHeader(): Record<string, string> | undefined {
   const token = readStoredAccessToken();
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 
-/** Drop the memoized catalog so the next read is a fresh, authenticated one. */
+/** Drop the memoized catalog so the next read is fresh. */
 export function invalidatePaymentPlans(): void {
   cache = null;
+  cacheFetchedAt = 0;
   inflight = null;
 }
 
 export function fetchPaymentPlans(): Promise<PublicPaymentPlan[]> {
-  if (cache) return Promise.resolve(cache);
+  const isFresh = cache !== null && Date.now() - cacheFetchedAt < PLANS_CACHE_TTL_MS;
+  if (isFresh && cache) return Promise.resolve(cache);
   if (!inflight) {
     inflight = fetch('/api/payment-plans', { headers: authHeader() })
       .then((res) => res.json())
@@ -91,10 +94,13 @@ export function fetchPaymentPlans(): Promise<PublicPaymentPlan[]> {
         const list = Array.isArray(data)
           ? data.map(normalizePlan).filter((p): p is PublicPaymentPlan => p !== null)
           : [];
-        if (list.length > 0) cache = list;
-        return list;
+        if (list.length > 0) {
+          cache = list;
+          cacheFetchedAt = Date.now();
+        }
+        return list.length > 0 ? list : (cache ?? []);
       })
-      .catch(() => [] as PublicPaymentPlan[])
+      .catch(() => cache ?? ([] as PublicPaymentPlan[]))
       .finally(() => {
         inflight = null;
       });

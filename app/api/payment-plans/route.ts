@@ -4,15 +4,13 @@ import { authHeader, backendFetch } from "@/src/lib/backend-proxy";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/payment-plans — active installment plans for the checkout page.
+ * GET /api/payment-plans — active installment plans for the storefront.
  * Includes interestRatePercent and fixedFeeToman so the storefront can
  * compute the SAME totals the backend will charge. The UI only ever shows
  * the resulting amounts to the customer — never the percent itself.
  *
- * The backend keeps this read behind AuthGuard (plans are per-order pricing
- * input), so the caller's bearer token MUST be forwarded — without it every
- * plan picker silently fell back to "cash only" and installment orders became
- * impossible to place.
+ * Open to both guests and authenticated users. The caller's bearer token is
+ * forwarded when present.
  */
 export async function GET(request: Request) {
   const token = request.headers.get("authorization")?.replace("Bearer ", "") || undefined;

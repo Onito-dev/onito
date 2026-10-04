@@ -25,11 +25,10 @@ import { withUniqueConflict } from "../common/utils/prisma-errors";
 /**
  * Payment plans (طرح‌های اقساطی) — the admin-managed catalog of installment
  * options customers choose per order line. The public GET below stays open to
- * authenticated users (storefront checkout renders the options); writes
- * require the payment_plans.manage permission.
+ * all visitors (guest & authenticated) so storefront pickers render options;
+ * writes require the payment_plans.manage permission.
  */
 @Controller("v1/payment-plans")
-@UseGuards(AuthGuard, PermissionsGuard)
 export class PaymentPlansController {
   constructor(
     private readonly prisma: PrismaService,
@@ -50,6 +49,7 @@ export class PaymentPlansController {
   }
 
   @Post()
+  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions("payment_plans.manage")
   async create(
     @Body(new ZodValidationPipe(savePaymentPlanBodySchema)) body: SavePaymentPlanBody,
@@ -85,6 +85,7 @@ export class PaymentPlansController {
   }
 
   @Patch(":id")
+  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions("payment_plans.manage")
   async update(
     @Param("id") id: string,
@@ -123,6 +124,7 @@ export class PaymentPlansController {
   }
 
   @Delete(":id")
+  @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions("payment_plans.manage")
   async remove(
     @Param("id") id: string,
