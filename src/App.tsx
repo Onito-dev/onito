@@ -317,13 +317,17 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       setIsLoading(!isFresh);
 
       try {
+        const fetchOrdersPromise = tokens?.accessToken
+          ? fetch('/api/orders', {
+              headers: { Authorization: `Bearer ${tokens.accessToken}` },
+            }).then(r => r.json())
+          : Promise.resolve(null);
+
         const [cRes, gRes, vRes, oRes] = await Promise.allSettled([
           fetch('/api/campaigns').then(r => r.json()),
           fetch('/api/games').then(r => r.json()),
           fetch('/api/vendors').then(r => r.json()),
-          fetch('/api/orders', {
-            headers: tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {},
-          }).then(r => r.json())
+          fetchOrdersPromise,
         ]);
         if (cancelled) return;
 
@@ -348,9 +352,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           hasDbError = true;
         }
 
-        if (oRes.status === 'fulfilled' && oRes.value?.success) {
-          setOrders(oRes.value.data || []);
-        } else {
+        if (oRes.status === 'fulfilled' && oRes.value?.success && Array.isArray(oRes.value.data)) {
+          setOrders(oRes.value.data);
+        } else if (!tokens?.accessToken) {
+          // Explicitly signed out — clear order state.
           setOrders([]);
         }
 
@@ -370,7 +375,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           setCampaigns([]);
           setGames([]);
           setVendors([]);
-          setOrders([]);
           setDbError(true);
         }
       } finally {
@@ -623,6 +627,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         .then(r => r.json())
         .then(res => {
           if (res.success && Array.isArray(res.data)) setOrders(res.data);
+          else setOrders(prev => [newOrder, ...prev]);
         })
         .catch(() => {
           setOrders(prev => [newOrder, ...prev]);

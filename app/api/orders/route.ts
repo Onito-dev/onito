@@ -7,25 +7,35 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/orders — list orders for the authenticated customer, mapped from
  * the backend's normalized rows into the storefront's rich Order shape.
- * Falls back to an empty array when the user is not authenticated.
  */
 export async function GET(request: Request) {
   const token = request.headers.get("authorization")?.replace("Bearer ", "");
-
-  try {
-    if (token) {
-      const result = (await backendFetch("/api/v1/orders/my", {
-        headers: authHeader(token),
-      })) as { data?: unknown };
-      // Backend wraps the list as data.data — unwrap and map to the store shape.
-      const orders = mapBackendOrders(result?.data);
-      return NextResponse.json({ success: true, count: orders.length, data: orders });
-    }
-  } catch {
-    // Fall through to empty list
+  if (!token) {
+    return NextResponse.json(
+      { success: false, count: 0, data: [], message: "احراز هویت نشده" },
+      { status: 401 }
+    );
   }
 
-  return NextResponse.json({ success: true, count: 0, data: [] });
+  try {
+    const result = (await backendFetch("/api/v1/orders/my?pageSize=100", {
+      headers: authHeader(token),
+    })) as { data?: unknown };
+    // Backend wraps the list as data.data — unwrap and map to the store shape.
+    const orders = mapBackendOrders(result?.data);
+    return NextResponse.json({ success: true, count: orders.length, data: orders });
+  } catch (err: unknown) {
+    const status = (err as { status?: number }).status ?? 500;
+    return NextResponse.json(
+      {
+        success: false,
+        count: 0,
+        data: [],
+        message: (err as { message?: string }).message || "خطا در دریافت سفارش‌ها",
+      },
+      { status }
+    );
+  }
 }
 
 /**
