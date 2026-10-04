@@ -553,6 +553,7 @@ export const productSchema = z.object({
   galleryUrls: z.array(z.string()),
   videoUrl: z.string().optional(),
   installmentSupported: z.boolean(),
+  paymentPlanIds: z.array(uuid()).optional(),
   targetQuotaCount: z.number().int().optional(),
   minAdvanceDepositPercent: z.number().int().optional(),
   /** Per-product cashback override; null = the global cashback policy rate. */

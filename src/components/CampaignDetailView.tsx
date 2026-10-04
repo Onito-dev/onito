@@ -129,10 +129,18 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const supportsInstallments =
     (campaign.game?.installmentSupported ?? campaign.installmentSupported) &&
     campaign.game?.inStock !== false;
-  const installmentPlans: InstallmentPlanConfig[] = useMemo(
-    () => buildPlanCatalog(supportsInstallments ? paymentPlans ?? [] : []),
-    [paymentPlans, supportsInstallments]
-  );
+  const installmentPlans: InstallmentPlanConfig[] = useMemo(() => {
+    if (!supportsInstallments) return buildPlanCatalog([]);
+    const plans = paymentPlans ?? [];
+    const allowed = campaign.game?.paymentPlanIds;
+    const applicable =
+      Array.isArray(allowed) && allowed.length > 0
+        ? plans.filter((p) => allowed.includes(p.id))
+        : Array.isArray(allowed) && allowed.length === 0
+          ? []
+          : plans;
+    return buildPlanCatalog(applicable);
+  }, [paymentPlans, supportsInstallments, campaign.game?.paymentPlanIds]);
 
   // Selected Installment Plan — defaults to the first real installment plan once
   // the backend list arrives, and falls back to cash when there is none.

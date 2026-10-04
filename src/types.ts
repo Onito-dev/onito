@@ -182,6 +182,7 @@ export interface BoardGame {
 
   installmentSupported?: boolean;
   installmentPlans?: InstallmentPlanConfig[];
+  paymentPlanIds?: string[];
 
   // Production Quota / Target. `preordersCount` is the LIVE unit tally the
   // backend computes from real order lines — never a stored counter.

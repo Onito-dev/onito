@@ -188,13 +188,19 @@ export class CatalogService {
       // Newest first — the storefront's homepage picks the top N games, so
       // latest additions must lead the list.
       orderBy: { createdAt: "desc" },
-      include: { inventory: { select: { currentStock: true, reservedStock: true } } },
+      include: {
+        inventory: { select: { currentStock: true, reservedStock: true } },
+        paymentPlans: { select: { paymentPlanId: true } },
+      },
     });
     const policy = await this.cashback.policy();
     return rows.map((r) => {
-      const { payload, inventory, ...rest } = this.safe(r);
+      const { payload, inventory, paymentPlans, ...rest } = this.safe(r);
+      const planIds = Array.isArray(paymentPlans)
+        ? (paymentPlans as Array<{ paymentPlanId: string }>).map((p) => p.paymentPlanId)
+        : [];
       const product = this.withAvailability(
-        { ...rest, ...this.publicPayload(payload) },
+        { ...rest, ...this.publicPayload(payload), paymentPlanIds: planIds },
         (inventory as { currentStock: number; reservedStock: number } | null) ?? null
       );
       return this.withCashback(product, r.cashbackPercent, policy);
@@ -207,6 +213,7 @@ export class CatalogService {
     const include = {
       inventory: { select: { currentStock: true, reservedStock: true } },
       publisher: { select: { status: true } },
+      paymentPlans: { select: { paymentPlanId: true } },
       // The live campaign (when there is one) turns this page into a pre-order
       // page instead of an add-to-cart page.
       campaigns: {
@@ -227,9 +234,17 @@ export class CatalogService {
     const safe = this.safe(row) as Record<string, unknown> & {
       inventory: { currentStock: number; reservedStock: number } | null;
       campaigns?: Array<{ id: string; slug: string; titleFa: string }>;
+      paymentPlans?: Array<{ paymentPlanId: string }>;
     };
-    const { payload, inventory, publisher: _publisher, campaigns, ...rest } = safe;
-    const merged = { ...rest, ...this.publicPayload(payload) } as Record<string, unknown>;
+    const { payload, inventory, publisher: _publisher, campaigns, paymentPlans, ...rest } = safe;
+    const planIds = Array.isArray(paymentPlans)
+      ? paymentPlans.map((p) => p.paymentPlanId)
+      : [];
+    const merged = {
+      ...rest,
+      ...this.publicPayload(payload),
+      paymentPlanIds: planIds,
+    } as Record<string, unknown>;
 
     // The campaign link is DB truth and is applied LAST, so neither a stale
     // payload copy nor a cancelled campaign can leave a product flagged as a
@@ -352,8 +367,15 @@ export class CatalogService {
 
   /** Columns + payload for one product, exactly as /catalog/products serves it. */
   private storefrontProduct(row: Record<string, unknown>): Record<string, unknown> {
-    const { payload, ...rest } = row;
-    return { ...rest, ...this.publicPayload(payload) } as Record<string, unknown>;
+    const { payload, paymentPlans, ...rest } = row;
+    const planIds = Array.isArray(paymentPlans)
+      ? paymentPlans.map((p: any) => p.paymentPlanId ?? p)
+      : (row.paymentPlanIds as string[] | undefined);
+    return {
+      ...rest,
+      ...this.publicPayload(payload),
+      ...(planIds !== undefined ? { paymentPlanIds: planIds } : {}),
+    } as Record<string, unknown>;
   }
 
   /**
@@ -435,7 +457,10 @@ export class CatalogService {
       // publisher's campaigns are gone with it (same rule as its products).
       where: { status: { not: "cancelled" }, publisher: { status: "active" } },
       orderBy: { createdAt: "asc" },
-      include: { product: true, publisher: true },
+      include: {
+        product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
+        publisher: true,
+      },
     });
     const policy = await this.cashback.policy();
     // One aggregate for every listed campaign, then the live tally is overlaid
@@ -494,7 +519,7 @@ export class CatalogService {
 
   async getCampaign(slugOrId: string) {
     const include = {
-      product: true,
+      product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
       publisher: true,
     } as const;
     const row =

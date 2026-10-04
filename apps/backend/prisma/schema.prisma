@@ -364,6 +364,7 @@ model Product {
   orderItems OrderItem[]
   inventory Inventory?
   reviews   ProductReview[]
+  paymentPlans ProductPaymentPlan[]
 
   @@index([publisherId])
   @@index([status])
@@ -455,6 +456,17 @@ model ProductTag {
 
   @@id([productId, tagId])
   @@map("product_tags")
+}
+
+model ProductPaymentPlan {
+  productId     String      @map("product_id") @db.Uuid
+  paymentPlanId String      @map("payment_plan_id") @db.Uuid
+
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  paymentPlan PaymentPlan @relation(fields: [paymentPlanId], references: [id], onDelete: Cascade)
+
+  @@id([productId, paymentPlanId])
+  @@map("product_payment_plans")
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -694,6 +706,7 @@ model PaymentPlan {
 
   orderItems    OrderItem[]
   installments  PaymentInstallment[]
+  products      ProductPaymentPlan[]
 
   @@map("payment_plans")
 }

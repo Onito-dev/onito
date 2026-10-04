@@ -136,6 +136,10 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     rating: asNumber(raw.rating),
     reviewsCount: asNumber(raw.reviewsCount),
     tags: asStringArray(raw.tags),
+    installmentSupported: asBool(raw.installmentSupported),
+    paymentPlanIds: Array.isArray(raw.paymentPlanIds)
+      ? raw.paymentPlanIds.map(String)
+      : undefined,
   };
 }
 

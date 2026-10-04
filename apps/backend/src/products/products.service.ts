@@ -68,18 +68,29 @@ export class ProductsService {
         orderBy: params.orderBy as Prisma.ProductOrderByWithRelationInput,
         skip: (params.page - 1) * params.pageSize,
         take: params.pageSize,
-        include: { publisher: { select: publisherSelect } },
+        include: {
+          publisher: { select: publisherSelect },
+          paymentPlans: { select: { paymentPlanId: true } },
+        },
       }),
       this.prisma.product.count({ where }),
     ]);
 
-    return buildPaginated(data, total, params);
+    const mapped = data.map(({ paymentPlans, ...p }) => ({
+      ...p,
+      paymentPlanIds: paymentPlans.map((pp) => pp.paymentPlanId),
+    }));
+
+    return buildPaginated(mapped, total, params);
   }
 
   async get(id: string, user: AuthUser) {
     const product = await this.prisma.product.findUnique({
       where: { id },
-      include: { publisher: { select: publisherSelect } },
+      include: {
+        publisher: { select: publisherSelect },
+        paymentPlans: { select: { paymentPlanId: true } },
+      },
     });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
 
@@ -92,7 +103,11 @@ export class ProductsService {
     ) {
       throw new ForbiddenException("دسترسی غیرمجاز.");
     }
-    return product;
+    const { paymentPlans, ...rest } = product;
+    return {
+      ...rest,
+      paymentPlanIds: paymentPlans.map((pp) => pp.paymentPlanId),
+    };
   }
 
   async create(body: CreateProductBody, actor: AuthUser, ip?: string) {
@@ -112,15 +127,33 @@ export class ProductsService {
     const product = await withUniqueConflict("محصول", () =>
       this.prisma.product.create({ data })
     );
+
+    if (body.paymentPlanIds && body.paymentPlanIds.length > 0) {
+      await this.prisma.productPaymentPlan.createMany({
+        data: body.paymentPlanIds.map((paymentPlanId) => ({
+          productId: product.id,
+          paymentPlanId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
     await this.audit.write({
       actor,
       ip,
       action: "CREATE_PRODUCT",
       entityKind: "Product",
       entityId: product.id,
-      newValue: { titleFa: product.titleFa, priceToman: product.priceToman },
+      newValue: {
+        titleFa: product.titleFa,
+        priceToman: product.priceToman,
+        paymentPlanIds: body.paymentPlanIds,
+      },
     });
-    return product;
+    return {
+      ...product,
+      paymentPlanIds: body.paymentPlanIds ?? [],
+    };
   }
 
   async update(id: string, body: UpdateProductBody, actor: AuthUser, ip?: string) {
@@ -160,6 +193,21 @@ export class ProductsService {
     const product = await withUniqueConflict("محصول", () =>
       this.prisma.product.update({ where: { id }, data })
     );
+
+    if (body.paymentPlanIds !== undefined) {
+      await this.prisma.productPaymentPlan.deleteMany({
+        where: { productId: id },
+      });
+      if (body.paymentPlanIds.length > 0) {
+        await this.prisma.productPaymentPlan.createMany({
+          data: body.paymentPlanIds.map((paymentPlanId) => ({
+            productId: id,
+            paymentPlanId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
 
     // A price change moves the linked campaigns' advertised base price with it.
     // The public campaign page is already derived from the product (the catalog
@@ -203,9 +251,24 @@ export class ProductsService {
         titleFa: product.titleFa,
         publisherId: product.publisherId,
         cashbackPercent: product.cashbackPercent,
+        paymentPlanIds: body.paymentPlanIds,
       },
     });
-    return product;
+
+    const updatedPlanIds =
+      body.paymentPlanIds !== undefined
+        ? body.paymentPlanIds
+        : (
+            await this.prisma.productPaymentPlan.findMany({
+              where: { productId: id },
+              select: { paymentPlanId: true },
+            })
+          ).map((p) => p.paymentPlanId);
+
+    return {
+      ...product,
+      paymentPlanIds: updatedPlanIds,
+    };
   }
 
   // ── Product addons (افزونه‌ها) ─────────────────────────────────────

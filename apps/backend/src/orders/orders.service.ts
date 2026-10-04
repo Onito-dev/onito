@@ -717,6 +717,8 @@ export class OrdersService {
         // The per-product cashback rate is snapshotted onto the order item so
         // the rate the customer bought at is the rate the grant uses later.
         cashbackPercent: true,
+        installmentSupported: true,
+        paymentPlans: { select: { paymentPlanId: true } },
       },
     });
     // Effective rates are resolved ONCE, at checkout: an explicit per-product
@@ -745,6 +747,8 @@ export class OrdersService {
               publisherId: true,
               cashbackPercent: true,
               status: true,
+              installmentSupported: true,
+              paymentPlans: { select: { paymentPlanId: true } },
             },
           },
         },
@@ -759,6 +763,8 @@ export class OrdersService {
           originalPriceToman: c.product.originalPriceToman,
           publisherId: c.product.publisherId,
           cashbackPercent: c.product.cashbackPercent,
+          installmentSupported: c.product.installmentSupported,
+          paymentPlans: c.product.paymentPlans,
         });
       }
     }
@@ -845,6 +851,15 @@ export class OrdersService {
       const product = productById.get(i.productId);
       if (!product) {
         throw new BadRequestException("محصول نامعتبر است.");
+      }
+      if (i.installmentPlanId) {
+        if (!product.installmentSupported) {
+          throw new BadRequestException(`محصول «${product.titleFa}» امکان خرید اقساطی ندارد.`);
+        }
+        const allowed = product.paymentPlans?.map((p) => p.paymentPlanId) ?? [];
+        if (allowed.length > 0 && !allowed.includes(i.installmentPlanId)) {
+          throw new BadRequestException(`طرح اقساطی انتخاب شده برای محصول «${product.titleFa}» مجاز نیست.`);
+        }
       }
       let unitPriceToman = product.priceToman;
       // The discount snapshot comes from whichever price the line is sold at.

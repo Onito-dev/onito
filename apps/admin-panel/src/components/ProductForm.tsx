@@ -23,7 +23,7 @@ import {
   Spinner,
   ErrorBox,
 } from "@/components/ui";
-import type { Product } from "@onito/shared-types";
+import type { Product, PaymentPlan } from "@onito/shared-types";
 import { ImageUploader } from "@/components/ImageUploader";
 
 type ProductDetail = Product & {
@@ -66,6 +66,7 @@ type FormState = {
   featuresText: string;
   contentsText: string;
   installmentSupported: boolean;
+  paymentPlanIds: string[];
 };
 
 const TYPE_OPTIONS = [
@@ -119,6 +120,7 @@ function toForm(p: ProductDetail | null): FormState {
     featuresText: (p?.featuresFa ?? []).join("\n"),
     contentsText: (p?.contentsListFa ?? []).join("\n"),
     installmentSupported: p?.installmentSupported ?? false,
+    paymentPlanIds: p?.paymentPlanIds ?? [],
   };
 }
 
@@ -155,6 +157,19 @@ export default function ProductForm({ productId }: { productId?: string }) {
     (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch })),
     []
   );
+
+  const [availablePlans, setAvailablePlans] = useState<PaymentPlan[]>([]);
+
+  useEffect(() => {
+    api.paymentPlans
+      .list()
+      .then((res) => {
+        const list = res as unknown as { data?: PaymentPlan[] } | PaymentPlan[];
+        const data = Array.isArray(list) ? list : (list.data ?? []);
+        setAvailablePlans(data.filter((p) => p.isActive));
+      })
+      .catch(() => undefined);
+  }, [api]);
 
   useEffect(() => {
     api.publishers
@@ -266,6 +281,7 @@ export default function ProductForm({ productId }: { productId?: string }) {
         .map((s) => s.trim())
         .filter(Boolean),
       installmentSupported: form.installmentSupported,
+      paymentPlanIds: form.installmentSupported ? form.paymentPlanIds : [],
     };
 
     try {
@@ -448,17 +464,105 @@ export default function ProductForm({ productId }: { productId?: string }) {
                 placeholder="ONI-1001"
               />
             </Field>
-            <label className="flex items-center gap-2.5 self-end rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-violet-600"
-                checked={form.installmentSupported}
-                onChange={(e) => set({ installmentSupported: e.target.checked })}
-              />
-              <span className="text-xs font-semibold text-slate-700">
-                قابل خرید اقساطی است
-              </span>
-            </label>
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-2.5 self-start rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-violet-600"
+                  checked={form.installmentSupported}
+                  onChange={(e) => set({ installmentSupported: e.target.checked })}
+                />
+                <span className="text-xs font-semibold text-slate-700">
+                  قابل خرید اقساطی است
+                </span>
+              </label>
+
+              {form.installmentSupported && (
+                <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50/50 p-4">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-xs font-bold text-violet-950">
+                      طرح‌های اقساطی مجاز برای این محصول:
+                    </span>
+                    {availablePlans.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const allSelected = availablePlans.every((p) =>
+                            form.paymentPlanIds.includes(p.id)
+                          );
+                          set({
+                            paymentPlanIds: allSelected
+                              ? []
+                              : availablePlans.map((p) => p.id),
+                          });
+                        }}
+                        className="text-[11px] font-semibold text-violet-700 hover:text-violet-900"
+                      >
+                        {availablePlans.every((p) =>
+                          form.paymentPlanIds.includes(p.id)
+                        )
+                          ? "لغو انتخاب همه"
+                          : "انتخاب همه طرح‌ها"}
+                      </button>
+                    )}
+                  </div>
+                  {availablePlans.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      هیچ طرح اقساطی فعالی در سیستم تعریف نشده است.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {availablePlans.map((plan) => {
+                        const checked = form.paymentPlanIds.includes(plan.id);
+                        return (
+                          <label
+                            key={plan.id}
+                            className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors cursor-pointer ${
+                              checked
+                                ? "border-violet-300 bg-white shadow-xs"
+                                : "border-slate-200 bg-white/60 hover:bg-white"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 rounded accent-violet-600"
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...form.paymentPlanIds, plan.id]
+                                  : form.paymentPlanIds.filter((id) => id !== plan.id);
+                                set({ paymentPlanIds: next });
+                              }}
+                            />
+                            <div className="min-w-0 flex-1 text-xs">
+                              <div className="font-semibold text-slate-900 flex items-center justify-between gap-2">
+                                <span>{plan.nameFa}</span>
+                                <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-700">
+                                  {plan.installmentCount} قسط
+                                </span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                {Number(plan.interestRatePercent) > 0
+                                  ? `کارمزد ماهانه: ${plan.interestRatePercent}٪`
+                                  : "بدون کارمزد ماهانه"}
+                                {plan.fixedFeeToman
+                                  ? ` + ${Number(plan.fixedFeeToman).toLocaleString("fa-IR")} تومان هزینه ثابت`
+                                  : ""}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {form.installmentSupported && form.paymentPlanIds.length === 0 && availablePlans.length > 0 && (
+                    <p className="mt-2 text-[11px] text-amber-700 bg-amber-50 rounded-md p-2 border border-amber-200">
+                      توجه: در صورتی که هیچ طرحی انتخاب نشود، هیچ طرح اقساطی برای این محصول در سایت نمایش داده نخواهد شد.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </section>
 

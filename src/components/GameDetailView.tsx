@@ -78,13 +78,18 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // matter how many active plans the backend has, and an OUT-OF-STOCK product
   // must not advertise a payment schedule for something that cannot be bought
   // (the whole plan list used to render for ناموجود products that had the flag).
-  const planCatalog: InstallmentPlanConfig[] = useMemo(
-    () =>
-      buildPlanCatalog(
-        game.installmentSupported && game.inStock ? paymentPlans ?? [] : []
-      ),
-    [paymentPlans, game.installmentSupported, game.inStock]
-  );
+  const planCatalog: InstallmentPlanConfig[] = useMemo(() => {
+    if (!game.installmentSupported || !game.inStock) return [];
+    const plans = paymentPlans ?? [];
+    const allowed = game.paymentPlanIds;
+    const applicable =
+      Array.isArray(allowed) && allowed.length > 0
+        ? plans.filter((p) => allowed.includes(p.id))
+        : Array.isArray(allowed) && allowed.length === 0
+          ? []
+          : plans;
+    return buildPlanCatalog(applicable);
+  }, [paymentPlans, game.installmentSupported, game.inStock, game.paymentPlanIds]);
   const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;
   const planBreakdown = calculateInstallmentBreakdown(currentPrice, currentPlan);
