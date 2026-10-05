@@ -53,6 +53,15 @@ interface AuthContextType {
    */
   addAddress: (input: AddressInput) => Promise<UserAddress>;
   refreshAddresses: () => Promise<UserAddress[]>;
+  /**
+   * Rotate the access token with the stored refresh token.
+   *
+   * Access tokens live 15 minutes, so a customer who keeps the orders page open
+   * longer than that gets 401s from every authenticated call (receipt uploads
+   * included) until the page is reloaded. Callers retry once after this returns
+   * true instead of showing a failure the server never made.
+   */
+  refreshSession: () => Promise<boolean>;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -441,6 +450,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [tokens]
   );
 
+  /**
+   * Rotate the access token. Reads the freshest stored pair, so a concurrent
+   * rotation anywhere in the app is not overwritten by a stale closure.
+   */
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const current = loadTokens();
+    if (!current?.refreshToken) return false;
+    const rotated = await rotateTokens(current.refreshToken);
+    if (!rotated) return false;
+    setTokens(rotated);
+    saveTokens(rotated);
+    return true;
+  }, []);
+
   const logout = useCallback(() => {
     // Fire-and-forget: revoke the refresh token server-side (no proxy route
     // needed — the backend still rotates it on the next refresh attempt).
@@ -470,6 +493,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         updateProfile,
         addAddress,
         refreshAddresses,
+        refreshSession,
         logout,
         isAuthenticated: !!user && !!tokens,
       }}

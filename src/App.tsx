@@ -35,7 +35,7 @@ import {
   InstallmentPlanConfig
 } from './types';
 
-import { useAuth } from './context/AuthContext';
+import { useAuth, readStoredAccessToken } from './context/AuthContext';
 
 import {
   generateCampaignJsonLd,
@@ -61,6 +61,7 @@ import { VendorDetailView } from './components/VendorDetailView';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutView } from './components/CheckoutView';
 import { OrdersTrackerView } from './components/OrdersTrackerView';
+import { OrderDetailView } from './components/OrderDetailView';
 import { VendorAdminDashboard } from './components/VendorAdminDashboard';
 import { UserProfileDashboard } from './components/UserProfileDashboard';
 import { AuthForm } from './components/AuthForm';
@@ -85,6 +86,8 @@ export interface StorefrontRoute {
   campaignSlug?: string;
   gameSlug?: string;
   vendorSlug?: string;
+  /** `/orders/[id]` — the customer's own order detail page. */
+  orderId?: string;
 }
 
 interface AppProps {
@@ -129,6 +132,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [games, setGames] = useState<BoardGame[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [isOrdersLoading, setIsOrdersLoading] = useState<boolean>(false);
+  const [ordersError, setOrdersError] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dbError, setDbError] = useState<boolean>(false);
 
@@ -147,7 +152,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   useEffect(() => {
     setIsNavigating(false);
   }, [pathname]);
-  const { user: authUser, tokens, isAuthenticated, logout } = useAuth();
+  const { user: authUser, tokens, isAuthenticated, logout, refreshSession } = useAuth();
   const [displayUser, setDisplayUser] = useState<User>(SIGNED_OUT_USER);
   // Sync displayUser when auth state changes
   useEffect(() => {
@@ -301,6 +306,40 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [campaignFilter, setCampaignFilter] = useState<'all' | 'active' | 'ending' | 'funded'>('all');
   const [sortBy, setSortBy] = useState<'bgg' | 'priceAsc' | 'priceDesc' | 'newest'>('bgg');
 
+  /**
+   * GET /api/orders with ONE automatic token refresh on 401.
+   *
+   * Access tokens live 15 minutes while refresh tokens live 7 days. Without the
+   * retry, a customer who had been browsing the orders page for a while got a
+   * 401 from every authenticated call — the mapped list came back empty and the
+   * screen looked like the orders (and the receipts on them) had vanished until
+   * the page was reloaded. Returns null when the request could not be completed,
+   * so callers keep whatever they already have on screen.
+   */
+  const fetchOrdersFromServer = useCallback(async (): Promise<Order[] | null> => {
+    const call = async (token?: string) => {
+      if (!token) return null;
+      const res = await fetch('/api/orders', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await res.json().catch(() => null);
+      return { status: res.status, body };
+    };
+
+    try {
+      let attempt = await call(tokens?.accessToken);
+      if (attempt?.status === 401 && (await refreshSession())) {
+        attempt = await call(readStoredAccessToken());
+      }
+      if (attempt?.status && attempt.body?.success && Array.isArray(attempt.body.data)) {
+        return attempt.body.data as Order[];
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, [tokens, refreshSession]);
+
   // Load from API on mount — catalog via the in-memory cache (instant paint on
   // navigation), orders always fresh (user-scoped, must not be cached).
   useEffect(() => {
@@ -315,12 +354,11 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         setVendors(cached.vendors);
       }
       setIsLoading(!isFresh);
+      if (tokens?.accessToken) setIsOrdersLoading(true);
 
       try {
         const fetchOrdersPromise = tokens?.accessToken
-          ? fetch('/api/orders', {
-              headers: { Authorization: `Bearer ${tokens.accessToken}` },
-            }).then(r => r.json())
+          ? fetchOrdersFromServer().then((data) => ({ ok: data !== null, data: data ?? [] }))
           : Promise.resolve(null);
 
         const [cRes, gRes, vRes, oRes] = await Promise.allSettled([
@@ -352,11 +390,18 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           hasDbError = true;
         }
 
-        if (oRes.status === 'fulfilled' && oRes.value?.success && Array.isArray(oRes.value.data)) {
+        if (oRes.status === 'fulfilled' && oRes.value?.ok) {
           setOrders(oRes.value.data);
+          setOrdersError(false);
         } else if (!tokens?.accessToken) {
           // Explicitly signed out — clear order state.
           setOrders([]);
+          setOrdersError(false);
+        } else if (oRes.status === 'fulfilled' || oRes.status === 'rejected') {
+          // The list could not be read. Keep whatever is on screen (an older
+          // fetch may still hold it) and let the orders page offer a retry
+          // instead of silently rendering "no orders".
+          setOrdersError(true);
         }
 
         if (next.campaigns || next.games || next.vendors) {
@@ -378,12 +423,15 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           setDbError(true);
         }
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+          setIsOrdersLoading(false);
+        }
       }
     }
     loadData();
     return () => { cancelled = true; };
-  }, [tokens]);
+  }, [tokens, fetchOrdersFromServer]);
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage({ text, type });
@@ -652,19 +700,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
    * locally patched status.
    */
   const refreshOrders = async (): Promise<Order[] | null> => {
-    if (!tokens?.accessToken) return null;
-    try {
-      const res = await fetch('/api/orders', {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
-      const body = await res.json().catch(() => null);
-      if (res.ok && body?.success && Array.isArray(body.data)) {
-        setOrders(body.data);
-        return body.data as Order[];
-      }
-    } catch {
-      // The toast below already tells the user the refresh failed.
+    const data = await fetchOrdersFromServer();
+    if (data) {
+      setOrders(data);
+      setOrdersError(false);
+      return data;
     }
+    setOrdersError(true);
     return null;
   };
 
@@ -736,112 +778,147 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   // alone — money that existed nowhere — and offered customers a self-service
   // top-up the backend does not support.
 
-  const handleUploadReceiptForOrder = (orderId: string, receiptData: {
-    receiptImageUrl: string;
-    installmentNumber?: number;
-    cartItemId?: string;
-  }) => {
-    // When the receipt belongs to a specific installment, it must reach the
-    // installments module (POST /api/v1/installments/:id/pay) — the order
-    // receipt endpoint would attach it to the order-level payment instead.
-    let installmentId: string | undefined;
-    if (receiptData.installmentNumber !== undefined) {
-      const order = orders.find((o) => o.id === orderId);
-      const inst = order?.installmentSchedule?.find(
+  /**
+   * Submit a card-to-card receipt and report what the SERVER decided.
+   *
+   * This used to be fire-and-forget: the receipt was patched into React state,
+   * the success toast fired before the response arrived, and a rejected upload
+   * (or a missing installment id) still left the screen announcing an uploaded
+   * receipt — which is exactly the receipt the customer saw "disappear" after a
+   * refresh. Callers now await this, keep their dialog open with the server's
+   * own message on failure, and only see success states the backend confirmed.
+   */
+  const submitReceipt = async (
+    orderId: string,
+    receiptData: {
+      receiptImageUrl: string;
+      installmentNumber?: number;
+      cartItemId?: string;
+    }
+  ): Promise<{ ok: boolean; message: string }> => {
+    if (!tokens?.accessToken) {
+      return { ok: false, message: 'برای ثبت رسید ابتدا وارد حساب کاربری خود شوید.' };
+    }
+
+    const findInstallmentId = (list: Order[] | null): string | undefined => {
+      const order = list?.find((o) => o.id === orderId);
+      return order?.installmentSchedule?.find(
         (i) =>
           i.installmentNumber === receiptData.installmentNumber &&
           (!receiptData.cartItemId || !i.cartItemId || i.cartItemId === receiptData.cartItemId)
-      );
-      installmentId = inst?.id;
-    }
+      )?.id;
+    };
 
-    // Persist to the backend when authenticated. An installment receipt MUST go
-    // to the installments module — the order endpoint would register it against
-    // the order-level payment instead — and a silent failure used to leave the
-    // customer believing a receipt was delivered when the server never got it.
-    if (tokens?.accessToken) {
-      const post = (url: string) =>
-        fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify({ receiptImageUrl: receiptData.receiptImageUrl }),
-        });
-      const send = (url: string, rejectedMessage: string) => {
-        void post(url)
-          .then(res => {
-            if (!res.ok) showToast(rejectedMessage, 'error');
-          })
-          .catch(() =>
-            showToast('ارتباط با سرور برقرار نشد؛ رسید در سیستم ثبت نشد.', 'error')
-          );
-      };
-
-      if (receiptData.installmentNumber !== undefined) {
-        if (!installmentId) {
-          // The row belongs to an order we have not loaded yet — tell the user
-          // instead of attaching the receipt to the wrong payment.
-          showToast('قسط مورد نظر در سرور یافت نشد؛ سفارش‌ها را دوباره بارگذاری کنید.', 'error');
-        } else {
-          send(`/api/installments/${installmentId}/pay`, 'ارسال رسید قسط ناموفق بود.');
-        }
-      } else {
-        send(`/api/orders/${orderId}/upload-receipt`, 'ارسال رسید سفارش ناموفق بود.');
+    // A receipt for a specific installment MUST reach the installments module
+    // (POST /api/v1/installments/:id/pay); the order receipt endpoint would
+    // attach it to the order-level payment instead.
+    let installmentId: string | undefined;
+    if (receiptData.installmentNumber !== undefined) {
+      installmentId = findInstallmentId(orders);
+      if (!installmentId) {
+        // The schedule may not be in memory (deep link, or a list that failed to
+        // load). Re-read it once instead of attaching the receipt to the wrong
+        // payment — or claiming it was sent when nothing was.
+        installmentId = findInstallmentId(await refreshOrders());
+      }
+      if (!installmentId) {
+        return {
+          ok: false,
+          message: 'قسط مورد نظر در سرور پیدا نشد؛ لطفاً صفحه را دوباره بارگذاری کنید.',
+        };
       }
     }
 
-    setOrders(prev => prev.map(o => {
-      if (o.id !== orderId) return o;
+    const url = installmentId
+      ? `/api/installments/${installmentId}/pay`
+      : `/api/orders/${orderId}/upload-receipt`;
+    const payload = JSON.stringify({ receiptImageUrl: receiptData.receiptImageUrl });
+    const post = (token: string) =>
+      fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: payload,
+      });
 
-      const matchesLine = (lineItemId?: string) => !receiptData.cartItemId || !lineItemId || lineItemId === receiptData.cartItemId;
-      const updatedSchedule = receiptData.installmentNumber === undefined
-        ? o.installmentSchedule
-        : o.installmentSchedule?.map(inst => inst.installmentNumber === receiptData.installmentNumber && matchesLine(inst.cartItemId)
-          ? {
-              ...inst,
-              status: 'under_review' as const,
-              receiptImageUrl: receiptData.receiptImageUrl
+    try {
+      let res = await post(tokens.accessToken);
+      if (res.status === 401) {
+        // The 15-minute access token expired while the page stayed open. Rotate
+        // once and retry instead of reporting a failure the server never made.
+        const rotated = await refreshSession();
+        const retryToken = rotated ? readStoredAccessToken() : undefined;
+        if (retryToken) res = await post(retryToken);
+      }
+
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        return {
+          ok: false,
+          message:
+            body?.message ||
+            (res.status === 401
+              ? 'نشست شما منقضی شده است؛ لطفاً دوباره وارد شوید.'
+              : installmentId
+                ? 'ارسال رسید قسط ناموفق بود.'
+                : 'ارسال رسید سفارش ناموفق بود.'),
+        };
+      }
+
+      // Server truth, not a guess: the list is re-read so the row on screen is
+      // the row the backend recorded. If the re-read fails, patch just this
+      // submission so the confirmed upload stays visible.
+      const fresh = await refreshOrders();
+      if (!fresh) {
+        setOrders((prev) =>
+          prev.map((o) => {
+            if (o.id !== orderId) return o;
+            if (receiptData.installmentNumber !== undefined) {
+              const matchesLine = (lineItemId?: string) =>
+                !receiptData.cartItemId || !lineItemId || lineItemId === receiptData.cartItemId;
+              return {
+                ...o,
+                installmentSchedule: o.installmentSchedule?.map((inst) =>
+                  inst.installmentNumber === receiptData.installmentNumber && matchesLine(inst.cartItemId)
+                    ? { ...inst, status: 'under_review' as const, receiptImageUrl: receiptData.receiptImageUrl }
+                    : inst
+                ),
+                installmentStages: o.installmentStages?.map((stage) =>
+                  stage.stageNumber === receiptData.installmentNumber && matchesLine(stage.cartItemId)
+                    ? { ...stage, status: 'under_review' as const, receiptImageUrl: receiptData.receiptImageUrl }
+                    : stage
+                ),
+              };
             }
-          : inst);
-      const updatedStages = receiptData.installmentNumber === undefined
-        ? o.installmentStages
-        : o.installmentStages?.map(stage => stage.stageNumber === receiptData.installmentNumber && matchesLine(stage.cartItemId)
-          ? {
-              ...stage,
-              status: 'under_review' as const,
-              receiptImageUrl: receiptData.receiptImageUrl
-            }
-          : stage);
+            return {
+              ...o,
+              paymentStatus: 'receipt_uploaded' as const,
+              status: 'receipt_uploaded',
+              cardToCardDetails: {
+                ...o.cardToCardDetails,
+                vendorId: o.cardToCardDetails?.vendorId || o.items[0]?.vendorId || '',
+                vendorName: o.cardToCardDetails?.vendorName || o.items[0]?.vendorName || 'فروشگاه',
+                bankName: o.cardToCardDetails?.bankName || 'بانک',
+                cardNumber: o.cardToCardDetails?.cardNumber || '',
+                shebaNumber: o.cardToCardDetails?.shebaNumber || '',
+                accountHolder: o.cardToCardDetails?.accountHolder || '',
+                receiptImageUrl: receiptData.receiptImageUrl,
+              },
+            };
+          })
+        );
+      }
 
-      const existingDetails = o.cardToCardDetails;
-      const firstItem = o.items[0];
-      const fallbackVendor = vendors.find(vendor => vendor.id === firstItem?.vendorId);
-      // `existingDetails` is spread FIRST: it used to come last and clobber the
-      // resolved fields with its own empty strings (the order mapper stores an
-      // empty card), so the publisher's card never appeared even after upload.
-      const updatedCardToCardDetails = {
-        ...existingDetails,
-        vendorId: existingDetails?.vendorId || firstItem?.vendorId || fallbackVendor?.id || '',
-        vendorName: existingDetails?.vendorName || firstItem?.vendorName || fallbackVendor?.nameFa || 'فروشگاه',
-        bankName: existingDetails?.bankName || fallbackVendor?.bankCardInfo?.bankName || 'بانک',
-        cardNumber: existingDetails?.cardNumber || fallbackVendor?.bankCardInfo?.cardNumber || '',
-        shebaNumber: existingDetails?.shebaNumber || fallbackVendor?.bankCardInfo?.shebaNumber || '',
-        accountHolder: existingDetails?.accountHolder || fallbackVendor?.bankCardInfo?.accountHolderName || '',
-        receiptImageUrl: receiptData.receiptImageUrl
-      };
-
+      showToast('رسید بانکی ثبت شد و برای بررسی کارشناس مالی ارسال گردید. 📄');
       return {
-        ...o,
-        paymentStatus: 'receipt_uploaded' as const,
-        status: 'receipt_uploaded',
-        installmentSchedule: updatedSchedule,
-        installmentStages: updatedStages,
-        cardToCardDetails: updatedCardToCardDetails
+        ok: true,
+        message: 'رسید ثبت شد و در حال بررسی است؛ لطفاً منتظر بمانید.',
       };
-    }));
-    showToast('تصویر رسید بانکی با موفقیت ثبت و برای کارشناس مالی ارسال شد! 📄');
+    } catch {
+      return { ok: false, message: 'ارتباط با سرور برقرار نشد؛ رسید در سیستم ثبت نشد.' };
+    }
   };
 
   // App Router navigation. Each destination has a matching app/**/page.tsx
@@ -1138,9 +1215,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 orders={orders}
                 vendors={vendors}
                 onUpdateUser={setCurrentUser}
-                onViewOrderDetails={(orderId) => {
-                  push('/orders');
-                }}
+                onUploadReceipt={(orderId, receiptData) =>
+                  submitReceipt(orderId, {
+                    receiptImageUrl: receiptData.imageUrl,
+                    installmentNumber: receiptData.stageNumber,
+                  })
+                }
+                onViewOrderDetails={(orderId) => push(`/orders/${orderId}`)}
                 onNavigateHome={() => handleNavClick('kickstarter')}
               />
             </div>
@@ -1148,12 +1229,29 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             <AuthForm onSuccess={() => router.refresh()} />
           )
         ) : activeTab === 'orders' ? (
-          /* VIEW 6: Orders & Bank Receipt Tracker */
-          <OrdersTrackerView
-            orders={orders}
-            vendors={vendors}
-            onUploadReceiptForOrder={handleUploadReceiptForOrder}
-          />
+          /* VIEW 6: Orders & Bank Receipt Tracker (or the detail page for
+             /orders/[id] — the same customer data, one order deep). */
+          route.orderId ? (
+            <OrderDetailView
+              orderId={route.orderId}
+              orders={orders}
+              vendors={vendors}
+              isAuthenticated={isAuthenticated}
+              isLoading={isOrdersLoading}
+              onSubmitReceipt={submitReceipt}
+              onBack={() => push('/orders')}
+            />
+          ) : (
+            <OrdersTrackerView
+              orders={orders}
+              vendors={vendors}
+              isLoadingOrders={isOrdersLoading}
+              hasOrdersError={ordersError}
+              onRetryOrders={() => { void refreshOrders(); }}
+              onUploadReceiptForOrder={submitReceipt}
+              onViewOrderDetails={(orderId) => push(`/orders/${orderId}`)}
+            />
+          )
         ) : activeTab === 'admin' ? (
           /* VIEW 7: Admin & Vendor Portal Dashboard. Signed-out visitors used to
              land on a dashboard rendered with the fake guest identity — they get

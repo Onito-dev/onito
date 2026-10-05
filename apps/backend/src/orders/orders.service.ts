@@ -311,18 +311,38 @@ export class OrdersService {
               select: {
                 id: true,
                 titleFa: true,
+                // The storefront's order mapper reads the linked product's cover
+                // and publisher from here, so the detail page renders the same
+                // line as the orders list instead of a bare title.
+                titleEn: true,
+                coverUrl: true,
                 publisherId: true,
                 publisher: { select: { nameFa: true } },
               },
             },
             variant: true,
-            campaign: { select: { id: true, titleFa: true } },
+            campaign: { select: { id: true, titleFa: true, heroBannerUrl: true } },
+            // The plan a line was sold with, so the detail page can name it.
+            installmentPlan: { select: { nameFa: true, installmentCount: true } },
             addonLines: true,
           },
         },
         payments: { orderBy: { createdAt: "desc" } },
         events: { orderBy: { createdAt: "desc" } },
-        installments: { orderBy: { installmentNumber: "asc" } },
+        // Each installment carries the receipt that was uploaded for it: without
+        // the payment the detail page showed no receipt on a row that had one.
+        installments: {
+          orderBy: { installmentNumber: "asc" },
+          include: {
+            payment: {
+              select: {
+                receiptImageUrl: true,
+                trackingCode: true,
+                senderCardLast4: true,
+              },
+            },
+          },
+        },
         shipments: true,
       },
     });
@@ -602,6 +622,19 @@ export class OrdersService {
               campaignTierId: true,
               installmentPlanId: true,
               addonsJson: true,
+              // The add-ons a line was sold with live in the relational table;
+              // `addonsJson` is the legacy snapshot and is empty for orders the
+              // current checkout created. Without these rows the customer's
+              // «آیتم‌های اضافی» were invisible in the list (and on the order
+              // detail page when it painted from the list).
+              addonLines: {
+                select: {
+                  addonId: true,
+                  titleFa: true,
+                  priceToman: true,
+                  quantity: true,
+                },
+              },
               product: {
                 select: {
                   titleEn: true,
@@ -631,7 +664,11 @@ export class OrdersService {
               paidAt: true,
               paymentId: true,
               payment: {
-                select: { receiptImageUrl: true },
+                select: {
+                  receiptImageUrl: true,
+                  trackingCode: true,
+                  senderCardLast4: true,
+                },
               },
             },
           },

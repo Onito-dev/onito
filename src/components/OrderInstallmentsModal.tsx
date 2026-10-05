@@ -16,7 +16,8 @@ import {
   FileCheck,
   Smartphone,
   Puzzle,
-  ShoppingBag
+  ShoppingBag,
+  Loader2
 } from 'lucide-react';
 import { Order, User, InstallmentStage, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
@@ -33,7 +34,14 @@ interface OrderInstallmentsModalProps {
    */
   vendors?: Vendor[];
   onClose: () => void;
-  onUploadReceipt?: (orderId: string, stageNumber: number, receiptData: { imageUrl: string; trackingCode?: string; senderCardLast4?: string; notes?: string }) => void;
+  /**
+   * Sends the installment receipt to the server and resolves with what the
+   * backend decided. It MUST be awaited: this modal used to mark the stage
+   * under review locally (a 600 ms `setTimeout`) and announce success while no
+   * request was ever sent, which is why the receipt vanished on the next
+   * refresh.
+   */
+  onUploadReceipt?: (orderId: string, stageNumber: number, receiptData: { imageUrl: string; trackingCode?: string; senderCardLast4?: string; notes?: string }) => Promise<{ ok: boolean; message: string }>;
   onUpdateOrder?: (updatedOrder: Order) => void;
 }
 
@@ -53,6 +61,8 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
   const [receiptNotes, setReceiptNotes] = useState('');
   const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
   // Identify the vendor for this order. The order snapshot itself has no
   // banking fields (see `resolveOrderVendor`), so the publisher's real card is
@@ -66,12 +76,21 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
     ? order.installmentStages
     : (order.installmentSchedule && order.installmentSchedule.length > 0
       ? order.installmentSchedule.map(s => ({
+        id: s.id,
+        cartItemId: s.cartItemId,
         stageNumber: s.installmentNumber,
         stageName: s.title || `قسط شماره ${formatNumberFa(s.installmentNumber)}`,
         percentage: Math.round((s.amountToman / (order.finalPayableToman || order.totalAmountToman || 1)) * 100),
         amountToman: s.amountToman,
         dueDateDescription: s.dueDateFa,
-        status: s.status === 'paid' ? 'paid' : (s.status === 'under_review' ? 'under_review' : 'pending'),
+        // `pending_review` is the same waiting state as `under_review`, and a
+        // REJECTED receipt must go back to payable — otherwise the customer has
+        // no way to send a corrected one from here.
+        status: s.status === 'paid'
+          ? 'paid'
+          : (s.status === 'under_review' || s.status === 'pending_review'
+            ? 'under_review'
+            : 'pending'),
         paidDate: s.paidDate,
         trackingCode: s.trackingCode,
         receiptImageUrl: s.receiptImageUrl
@@ -111,57 +130,61 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
   // payment form with a stock photo, so a publisher could review a receipt that
   // was never transferred.
 
-  const handleSubmitReceipt = (e: React.FormEvent, stageNumber: number) => {
+  /**
+   * Submit the receipt through the SERVER and only report what it confirmed.
+   *
+   * The submit button shows a spinner while the request is in flight, a refusal
+   * keeps the form open with the backend's own message, and success is only
+   * announced once the payment row exists — so nothing here can "disappear" on
+   * the next refresh.
+   */
+  const handleSubmitReceipt = async (e: React.FormEvent, stageNumber: number) => {
     e.preventDefault();
+    if (isSubmittingReceipt) return;
     if (!receiptImage) {
-      alert('لطفاً تصویر رسید کارت‌به‌کارت را آپلود کنید.');
+      setSubmitError('لطفاً تصویر رسید کارت‌به‌کارت را آپلود کنید.');
       return;
     }
 
+    setSubmitError(null);
     setIsSubmittingReceipt(true);
+    try {
+      if (!onUploadReceipt) {
+        setSubmitError('ثبت رسید در این صفحه فعال نیست؛ لطفاً از صفحه «سفارش‌ها» رسید را ارسال کنید.');
+        return;
+      }
 
-    const imageUrl = receiptImage;
-
-    setTimeout(() => {
-      // Update local stages
-      const updatedStages = stages.map(st => {
-        if (st.stageNumber === stageNumber) {
-          return {
-            ...st,
-            status: 'under_review' as const,
-            receiptImageUrl: imageUrl,
-            paidDate: 'امروز (در حال بررسی فیش)'
-          };
-        }
-        return st;
+      const result = await onUploadReceipt(order.id, stageNumber, {
+        imageUrl: receiptImage,
+        notes: receiptNotes.trim(),
       });
 
-      const updatedOrder: Order = {
-        ...order,
-        installmentStages: updatedStages,
-        status: 'receipt_uploaded',
-        paymentStatus: 'pending_receipt'
-      };
-
-      if (onUploadReceipt) {
-        onUploadReceipt(order.id, stageNumber, {
-          imageUrl,
-          notes: receiptNotes.trim()
-        });
+      if (!result.ok) {
+        setSubmitError(result.message);
+        return;
       }
 
       if (onUpdateOrder) {
-        onUpdateOrder(updatedOrder);
+        onUpdateOrder({
+          ...order,
+          installmentStages: stages.map((st) =>
+            st.stageNumber === stageNumber
+              ? { ...st, status: 'under_review' as const, receiptImageUrl: receiptImage, paidDate: 'امروز (در حال بررسی فیش)' }
+              : st
+          ),
+        });
       }
 
-      setIsSubmittingReceipt(false);
       setActiveStageForPayment(null);
-      setSuccessMessage(`رسید قسط شماره ${formatNumberFa(stageNumber)} با موفقیت ثبت شد و جهت تایید به ناشر ارسال گردید.`);
-
-      setTimeout(() => {
-        setSuccessMessage(null);
-      }, 3500);
-    }, 600);
+      setReceiptImage(null);
+      setReceiptNotes('');
+      setSuccessMessage(
+        `رسید قسط شماره ${formatNumberFa(stageNumber)} ثبت شد و در حال بررسی توسط ناشر است؛ تا اعلام نتیجه نیازی به ارسال مجدد نیست.`
+      );
+      setTimeout(() => setSuccessMessage(null), 6000);
+    } finally {
+      setIsSubmittingReceipt(false);
+    }
   };
 
   return (
@@ -411,11 +434,34 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Details when paid or under review */}
-                  {(isPaid || isUnderReview) && stage.trackingCode && (
+                  {/* Details when paid or under review. An under-review receipt
+                      stays visible (and says the customer must wait) instead of
+                      leaving the row looking empty until a reviewer decides. */}
+                  {(isPaid || isUnderReview) && (stage.trackingCode || stage.receiptImageUrl || isUnderReview) && (
                     <div className="text-[11px] text-[var(--cs-text-secondary)] bg-[var(--cs-surface)] p-2.5 rounded-xl border border-[var(--cs-border-subtle)] flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono">کد رهگیری: <strong className="text-[var(--cs-text)]">{stage.trackingCode}</strong></span>
-                      {stage.paidDate && <span>تاریخ ثبت: <strong className="text-[var(--cs-text)]">{stage.paidDate}</strong></span>}
+                      <div className="flex items-center gap-2.5">
+                        {stage.receiptImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewReceiptUrl(stage.receiptImageUrl || null)}
+                            className="w-10 h-10 rounded-lg overflow-hidden border border-emerald-500/30 shrink-0"
+                            title="مشاهده رسید ثبت‌شده"
+                          >
+                            <img src={stage.receiptImageUrl} alt="رسید قسط" className="w-full h-full object-cover" />
+                          </button>
+                        )}
+                        <div className="space-y-0.5">
+                          {isUnderReview && (
+                            <span className="block font-bold text-amber-600 dark:text-amber-400">
+                              رسید این قسط ثبت شده و در حال بررسی است؛ لطفاً تا اعلام نتیجه منتظر بمانید.
+                            </span>
+                          )}
+                          {stage.trackingCode && (
+                            <span className="font-mono">کد رهگیری: <strong className="text-[var(--cs-text)]">{stage.trackingCode}</strong></span>
+                          )}
+                          {stage.paidDate && <span>تاریخ ثبت: <strong className="text-[var(--cs-text)]">{stage.paidDate}</strong></span>}
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -450,9 +496,19 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                           <ReceiptImageUploader
                             id={`receipt-stage-${stage.stageNumber}`}
                             receiptImage={receiptImage}
-                            onImageChange={(img) => setReceiptImage(img)}
+                            onImageChange={(img) => {
+                              setReceiptImage(img);
+                              if (img) setSubmitError(null);
+                            }}
                             label="تصویر رسید یا اسکرین‌شات واریز به کارت ناشر"
                           />
+
+                          {submitError && (
+                            <p className="text-[11px] text-rose-700 dark:text-rose-300 font-bold flex items-start gap-1.5 bg-rose-500/10 border border-rose-500/20 rounded-xl p-2.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                              <span>{submitError}</span>
+                            </p>
+                          )}
 
                           <div className="flex items-center justify-end gap-2 pt-1">
                             <button
@@ -464,11 +520,14 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                             </button>
                             <button
                               type="submit"
-                              disabled={isSubmittingReceipt}
+                              disabled={isSubmittingReceipt || !receiptImage}
                               className="bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black px-5 py-2 rounded-xl text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
                             >
                               {isSubmittingReceipt ? (
-                                <span>در حال ثبت فیش...</span>
+                                <>
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  <span>در حال ارسال رسید...</span>
+                                </>
                               ) : (
                                 <>
                                   <ShieldCheck className="w-4 h-4" />
@@ -500,6 +559,35 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
         </div>
 
       </div>
+
+      {/* Full-size view of a receipt already on record. */}
+      {previewReceiptUrl && (
+        <div
+          onClick={() => setPreviewReceiptUrl(null)}
+          className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--cs-border-subtle)]">
+              <span className="text-xs font-bold text-[var(--cs-text)] flex items-center gap-2">
+                <FileCheck className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                <span>رسید ثبت‌شدهٔ قسط</span>
+              </span>
+              <button
+                onClick={() => setPreviewReceiptUrl(null)}
+                className="p-1.5 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] rounded-xl hover:bg-purple-500/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--cs-border-subtle)]">
+              <img src={previewReceiptUrl} alt="رسید قسط" className="w-full h-auto object-contain rounded-xl" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

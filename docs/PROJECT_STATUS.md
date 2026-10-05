@@ -5,7 +5,7 @@
 > [`docs/schema.sql`](schema.sql) (PostgreSQL DDL),
 > [`docs/monitoring.md`](monitoring.md) (logs + service status), [`README.md`](../README.md),
 > [`../.freebuff/run.md`](../.freebuff/run.md) (machine-specific runbook).
-> Last updated: **2026-09-29**.
+> Last updated: **2026-10-05**.
 
 ---
 
@@ -1896,6 +1896,82 @@ wrong and the money story was told too many times in one card.
 * Mobile could not be rendered in a real browser from this workspace — the review is measured from the
   code (order, breakpoints, tap-target sizes) and the fixes are all breakpoint-level, worth a look on a
   real phone before shipping.
+
+---
+
+## 4aa. The receipt that vanished on refresh, and the order detail page (2026-10-05, twenty-first pass)
+
+Reported: «گاهی مشتری رسیدی آپلود می‌کند و بعد از رفرش محو می‌شود — بیشتر برای رسیدهای
+تاییدنشده و در انتظار تایید. اگر رسید در حال بررسی است باید منتظر بماند، و هنگام آپلود
+یک لودینگ ببیند. چرا گاهی سفارش‌ها یا رسیدها محو می‌شوند؟» plus: the customer needs a
+page that shows one order's details and its add-ons.
+
+### 1. Why receipts really disappeared
+
+Two independent holes, both in the storefront:
+
+* `OrderInstallmentsModal` (profile → «پرداخت اقساط») **never called the server**. It ran
+a 600 ms `setTimeout`, flipped the stage to `under_review` in React state and showed
+«رسید با موفقیت ثبت شد و جهت تایید به ناشر ارسال گردید» — and App never even passed its
+`onUploadReceipt` prop (the `UserProfileDashboard` wiring was missing), so no request existed
+to fail. Every one of those receipts was gone on the next refresh.
+* `App.handleUploadReceiptForOrder` (orders tracker) was fire-and-forget: it patched the
+order in local state and toasted success BEFORE the response, then never reconciled with the
+server. A refused upload (or an unresolvable installment id) left a receipt on screen that
+the backend had never recorded.
+
+Backend and mapping were verified sound (a receipt POSTed through the proxy survives a
+re-read), so these were the causes — not data loss.
+
+### 2. What changed
+
+* **One server-first submit**: `App.submitReceipt(orderId, {receiptImageUrl, installmentNumber?, cartItemId?})`
+resolves the installment id (re-reading the order once when the schedule is not in memory),
+POSTs to `/api/installments/:id/pay` or `/api/orders/:id/upload-receipt`, treats only
+`res.ok && body.success` as success, then re-reads the order list and returns the SERVER's
+message. On 401 it rotates the access token (`AuthContext.refreshSession`) and retries once —
+the 15-minute access token used to make every authenticated call fail until a reload.
+* **Loading + honest errors**: the new shared `ReceiptUploadModal` (used by the tracker, the
+detail page and the profile's installment modal) disables the buttons and shows «در حال ارسال
+رسید...» while the request is in flight, keeps itself open with the backend's own message when
+it is refused, and only closes on a confirmed upload.
+* **Waiting is a state, not a button**: while a receipt is under review the order badge, the
+installment row and the C2C box say «در حال بررسی / منتظر بمانید», no upload action is offered,
+and the recorded receipt stays visible (thumbnail → full-size preview) so it cannot look lost.
+`under_review`/`pending_receipt` order statuses now map to that badge instead of falling through
+to «در انتظار تسویه یا فیش».
+* **The order list can no longer look empty by accident**: `isOrdersLoading` / `ordersError` +
+retry banner; a failed fetch keeps the previous list and says it could not be refreshed instead
+of rendering «سفارشی ثبت نکرده‌اید».
+
+### 3. Order detail page (`/orders/[id]`)
+
+`OrderDetailView` + `app/orders/[id]/page.tsx` show one order in full: every line with its
+cover, publisher, plan and **add-ons (with quantity and price)**, the money breakdown (items,
+coupon, shipping, schedule total, cashback/saved), the installment schedule with each receipt
+and its pay action, the publisher's card and the recipient/address. It paints instantly from
+the list App already holds and falls back to `GET /api/orders/:id` for a deep link or a hard
+refresh. Reached from the tracker accordion and the profile order card.
+
+`GET /api/orders/[id]` now maps through `mapBackendOrder` (it returned raw backend rows: no
+add-ons, no schedule, no receipt), `myOrders` selects the relational `addonLines` (the jsonb
+snapshot is empty for modern orders, so the tracker showed no add-ons at all), and the order
+detail include gained the line's `coverUrl`/`titleEn`/campaign banner, its `installmentPlan`
+and each installment's `payment` (receipt/tracking), plus `quantity` on `SelectedAddon`.
+
+### Verification (live stack: portable Postgres + backend :4000 + storefront :3000)
+
+* Customer 09123333333, order ON-1003: uploaded a receipt in the tracker → «رسید در حال
+بررسی ناشر», «در انتظار تایید ناشر — منتظر بمانید», receipt thumbnail on the server URL; a
+hard reload kept all of it (the reported bug).
+* Customer 09125555555, ON-1006: paid installment #2 from the profile modal → the submit
+button showed the spinner, the DB row became `under_review` with a `pending` payment and the
+image URL, and after a full page reload the stage still showed «فیش در حال بررسی» plus its
+receipt thumbnail (previously a pure local fake).
+* ON-1001 detail: add-ons «افزونه ۵–۶ نفره کاتان» + «دسته کارت اکسترا» with prices, the
+840 000-toman add-on subtotal and the full money breakdown, surviving a hard refresh.
+* `npm run typecheck`, `npm run typecheck:backend` and the storefront `npm run build` are clean;
+the only console output on the inspected pages was HMR noise.
 
 ---
 

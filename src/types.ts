@@ -23,6 +23,12 @@ export interface SelectedAddon {
   addonId: string;
   titleFa: string;
   priceToman: number;
+  /**
+   * Units of this add-on sold on the line. Backend add-on lines carry it; a
+   * legacy cart snapshot has none, which reads as one (the price is per unit
+   * either way).
+   */
+  quantity?: number;
 }
 
 export interface StretchGoal {

@@ -34,6 +34,15 @@ function toFaDate(iso?: string | null): string {
   return d.toLocaleDateString('fa-IR');
 }
 
+/**
+ * Add-ons selected on an order line.
+ *
+ * Two backend shapes describe the same thing: the list endpoint sends the
+ * line's jsonb snapshot (`addonsJson`), while the order detail carries the
+ * relational `addonLines` rows. Both are parsed here so the tracker and the
+ * order detail page can show every «آیتم اضافی» the customer bought, with the
+ * price (and quantity) the line was sold with.
+ */
 function parseAddons(raw: unknown): CartItem['selectedAddons'] {
   if (!raw) return undefined;
   let list: unknown = raw;
@@ -45,13 +54,15 @@ function parseAddons(raw: unknown): CartItem['selectedAddons'] {
     }
   }
   if (!Array.isArray(list)) return undefined;
-  return list
+  const addons = list
     .filter((a): a is JsonObject => !!a && typeof a === 'object')
     .map((a) => ({
       addonId: String(a.addonId ?? a.id ?? ''),
       titleFa: String(a.titleFa ?? a.title ?? ''),
       priceToman: toNumber(a.priceToman ?? a.price ?? 0),
+      quantity: Math.max(1, toNumber(a.quantity) || 1),
     }));
+  return addons.length > 0 ? addons : undefined;
 }
 
 function mapInstallmentStatus(status: string): InstallmentScheduleItem['status'] {
@@ -244,7 +255,9 @@ export function mapBackendOrder(raw: JsonObject): Order {
       tierId: item.campaignTierId ? String(item.campaignTierId) : undefined,
       quantity: Math.max(1, toNumber(item.quantity) || 1),
       unitPriceToman: toNumber(item.unitPriceToman),
-      selectedAddons: parseAddons(item.addonsJson),
+      // The detail endpoint's relational lines win; the list's jsonb snapshot is
+      // the fallback so both surfaces show the same add-ons.
+      selectedAddons: parseAddons(item.addonLines) ?? parseAddons(item.addonsJson),
       addonsTotalPriceToman: toNumber(item.addonsTotalToman),
       selectedInstallmentPlanId: item.installmentPlanId
         ? String(item.installmentPlanId)
@@ -281,11 +294,16 @@ export function mapBackendOrder(raw: JsonObject): Order {
       receiptImageUrl: payment.receiptImageUrl
         ? String(payment.receiptImageUrl)
         : undefined,
+      trackingCode: payment.trackingCode ? String(payment.trackingCode) : undefined,
+      senderCardLast4: payment.senderCardLast4
+        ? String(payment.senderCardLast4)
+        : undefined,
     };
   });
 
   const installmentStages: InstallmentStage[] = installmentsRaw.map((instRaw) => {
     const inst = (instRaw ?? {}) as JsonObject;
+    const payment = (inst.payment ?? {}) as JsonObject;
     const number = toNumber(inst.installmentNumber) || 1;
     return {
       id: inst.id ? String(inst.id) : undefined,
@@ -298,6 +316,16 @@ export function mapBackendOrder(raw: JsonObject): Order {
       amountToman: toNumber(inst.amountToman),
       status: mapInstallmentStatus(String(inst.status ?? 'pending')),
       paidDate: inst.paidAt ? toFaDate(String(inst.paidAt)) : undefined,
+      // The receipt this stage already carries. Without it, a list built from
+      // `installmentStages` (the profile's installment modal) lost the uploaded
+      // receipt and showed an empty waiting row instead of the image.
+      receiptImageUrl: payment.receiptImageUrl
+        ? String(payment.receiptImageUrl)
+        : undefined,
+      trackingCode: payment.trackingCode ? String(payment.trackingCode) : undefined,
+      senderCardLast4: payment.senderCardLast4
+        ? String(payment.senderCardLast4)
+        : undefined,
     };
   });
 

@@ -34,7 +34,6 @@ import {
 import { User, Order, UserAddress, WalletTransaction, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { OrderInstallmentsModal } from './OrderInstallmentsModal';
-import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
@@ -45,7 +44,12 @@ interface UserProfileDashboardProps {
   /** Vendor catalog — used to resolve the publisher's bank card for payments. */
   vendors?: Vendor[];
   onUpdateUser: (updatedUser: User) => void;
-  onUploadReceipt?: (orderId: string, receiptData: { imageUrl: string; trackingCode?: string; amountToman?: number; notes?: string }) => void;
+  /**
+   * Sends a receipt to the server. Resolves with the backend's own verdict —
+   * the installment modal must never mark a stage under review locally, because
+   * that receipt is what "disappears" on the next refresh.
+   */
+  onUploadReceipt?: (orderId: string, receiptData: { imageUrl: string; stageNumber?: number; trackingCode?: string; amountToman?: number; notes?: string }) => Promise<{ ok: boolean; message: string }>;
   onViewOrderDetails?: (orderId: string) => void;
   onNavigateHome?: () => void;
   initialTab?: 'wallet' | 'installments' | 'orders' | 'addresses' | 'settings';
@@ -946,6 +950,19 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               <span>فیش: {order.bankReceipt.trackingCode}</span>
                             </div>
                           )}
+
+                          {/* The dedicated order page carries the full invoice —
+                              every line, its add-ons and the receipts. */}
+                          {onViewOrderDetails && (
+                            <button
+                              id={`profile-order-details-${order.id}`}
+                              onClick={() => onViewOrderDetails(order.id)}
+                              className="bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 border border-violet-500/30 font-bold px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>جزئیات سفارش و آیتم‌های اضافی</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1190,14 +1207,19 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           vendors={vendors}
           onClose={() => setSelectedOrderForInstallments(null)}
           onUploadReceipt={(orderId, stageNumber, receiptData) => {
-            if (onUploadReceipt) {
-              onUploadReceipt(orderId, {
-                imageUrl: receiptData.imageUrl,
-                trackingCode: receiptData.trackingCode,
-                amountToman: 0,
-                notes: receiptData.notes
+            if (!onUploadReceipt) {
+              return Promise.resolve({
+                ok: false,
+                message: 'ثبت رسید از این صفحه فعال نیست؛ لطفاً از صفحه «سفارش‌ها» رسید را ارسال کنید.',
               });
             }
+            return onUploadReceipt(orderId, {
+              imageUrl: receiptData.imageUrl,
+              stageNumber,
+              trackingCode: receiptData.trackingCode,
+              amountToman: 0,
+              notes: receiptData.notes
+            });
           }}
           onUpdateOrder={(updatedOrder) => {
             setSelectedOrderForInstallments(updatedOrder);

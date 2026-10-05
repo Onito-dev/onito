@@ -22,23 +22,36 @@ import {
   MapPin,
   Phone,
   User as UserIcon,
-  Filter
+  Filter,
+  Loader2,
+  RefreshCw,
+  Eye
 } from 'lucide-react';
 import { Order, InstallmentScheduleItem, User, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { resolveOrderVendor } from '../lib/order-mapper';
-import { ReceiptImageUploader } from './ReceiptImageUploader';
+import { ReceiptUploadModal, ReceiptUploadTarget } from './ReceiptUploadModal';
 
 interface OrdersTrackerViewProps {
   orders: Order[];
   currentUser?: User;
   /** Vendor catalog — resolves the publisher's destination card for receipts. */
   vendors?: Vendor[];
+  /** True while the order list is being read (first paint / navigation). */
+  isLoadingOrders?: boolean;
+  /** The list could not be read — offer a retry instead of "no orders". */
+  hasOrdersError?: boolean;
+  onRetryOrders?: () => void;
+  /**
+   * Sends the receipt to the server and resolves with what the backend decided,
+   * so the dialog never announces an upload the server did not record.
+   */
   onUploadReceiptForOrder: (orderId: string, receiptData: {
     receiptImageUrl: string;
     installmentNumber?: number;
     cartItemId?: string;
-  }) => void;
+  }) => Promise<{ ok: boolean; message: string }>;
+  onViewOrderDetails?: (orderId: string) => void;
   onNavigateToShop?: () => void;
   onNavigateToKickstarter?: () => void;
 }
@@ -47,7 +60,11 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   orders,
   currentUser,
   vendors,
+  isLoadingOrders = false,
+  hasOrdersError = false,
+  onRetryOrders,
   onUploadReceiptForOrder,
+  onViewOrderDetails,
   onNavigateToShop,
   onNavigateToKickstarter
 }) => {
@@ -56,15 +73,10 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(orders[0]?.id || null);
 
   // Payment / Receipt Upload Modal State
-  const [selectedPayTarget, setSelectedPayTarget] = useState<{
-    orderId: string;
-    installmentNumber?: number;
-    cartItemId?: string;
-    amount: number;
-    vendorName?: string;
-  } | null>(null);
+  const [selectedPayTarget, setSelectedPayTarget] = useState<ReceiptUploadTarget | null>(null);
 
-  const [selectedReceiptImage, setSelectedReceiptImage] = useState<string>('');
+  // Full-size preview of a receipt that is already on record.
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
   // Compute Installment Aggregates
   const isInstallmentOrder = (order: Order) => Boolean(
@@ -139,25 +151,35 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       installmentNumber,
       cartItemId,
       amount,
-      vendorName
+      vendorName,
+      existingReceiptImage,
     });
-    setSelectedReceiptImage(existingReceiptImage || '');
   };
 
-  const handleConfirmReceiptUpload = () => {
-    if (!selectedPayTarget) return;
-    if (!selectedReceiptImage) {
-      alert('لطفاً تصویر رسید کارت‌به‌کارت را آپلود کنید.');
-      return;
-    }
-
-    onUploadReceiptForOrder(selectedPayTarget.orderId, {
-      receiptImageUrl: selectedReceiptImage,
-      installmentNumber: selectedPayTarget.installmentNumber,
-      cartItemId: selectedPayTarget.cartItemId
-    });
-    setSelectedPayTarget(null);
-  };
+  /**
+   * A receipt already on record keeps its customer: the row shows it instead of
+   * an upload button, so "my receipt is gone after refresh" can never be the
+   * customer's only feedback while a reviewer is looking at it.
+   */
+  const underReviewReceiptButton = (receiptUrl?: string) => (
+    <span className="inline-flex items-center gap-2">
+      <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+        <Clock className="w-3 h-3" /> در حال بررسی رسید
+      </span>
+      {receiptUrl ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPreviewReceiptUrl(receiptUrl);
+          }}
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-600 dark:text-violet-400 hover:underline"
+        >
+          <Eye className="w-3 h-3" /> مشاهده رسید
+        </button>
+      ) : null}
+    </span>
+  );
 
   const getPaymentStatusBadge = (status: Order['paymentStatus']) => {
     switch (status) {
@@ -169,6 +191,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
           </span>
         );
       case 'receipt_uploaded':
+      case 'under_review':
+      case 'pending_receipt':
+        // `under_review` / `pending_receipt` are order states the backend and
+        // older rows still carry. Without these cases the badge fell through to
+        // «در انتظار تسویه یا فیش», which made an order that HAS a receipt
+        // waiting for review look like nothing had been uploaded.
         return (
           <span className="inline-flex items-center gap-1 bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
             <Clock className="w-3.5 h-3.5" /> رسید در حال بررسی ناشر
@@ -228,7 +256,12 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       return !isInstallmentOrder(order);
     }
     if (orderFilter === 'pending_receipt') {
-      return order.paymentStatus === 'receipt_uploaded' || order.paymentStatus === 'rejected';
+      return (
+        order.paymentStatus === 'receipt_uploaded' ||
+        order.paymentStatus === 'under_review' ||
+        order.paymentStatus === 'pending_receipt' ||
+        order.paymentStatus === 'rejected'
+      );
     }
     return true;
   });
@@ -316,6 +349,36 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         </div>
       </div>
 
+      {/* Loading / failed-to-read banners. A slow or refused /api/orders fetch
+          used to fall straight through to the empty states, which is how orders
+          and receipts "vanished" on refresh — the customer now sees that the
+          list is still loading, or that it could not be read, plus a retry. */}
+      {isLoadingOrders && (
+        <div className="flex items-center gap-2 bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl px-4 py-3 text-xs text-[var(--cs-text-secondary)]">
+          <Loader2 className="w-4 h-4 animate-spin text-violet-600 dark:text-violet-400" />
+          <span>در حال دریافت سفارش‌ها از سرور…</span>
+        </div>
+      )}
+
+      {!isLoadingOrders && hasOrdersError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-rose-500/10 border border-rose-500/25 rounded-2xl px-4 py-3 text-xs text-rose-700 dark:text-rose-300">
+          <span className="flex items-center gap-2 font-bold">
+            <AlertCircle className="w-4 h-4" />
+            <span>فهرست سفارش‌ها از سرور خوانده نشد؛ داده‌های نمایش‌داده‌شده ممکن است قدیمی باشند.</span>
+          </span>
+          {onRetryOrders && (
+            <button
+              type="button"
+              onClick={onRetryOrders}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-1.5 font-bold hover:bg-rose-500/25 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>تلاش دوباره</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* SUB-TAB 1: DEDICATED INSTALLMENTS DASHBOARD */}
       {activeSubTab === 'installments' && (
         <div className="space-y-6 animate-in fade-in">
@@ -382,7 +445,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
           )}
 
           {/* Active Installment Orders List */}
-          {installmentOrders.length === 0 ? (
+          {isLoadingOrders || hasOrdersError ? null : installmentOrders.length === 0 ? (
             <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-8 text-center space-y-2">
               <Calendar className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto" />
               <h4 className="text-sm font-bold text-[var(--cs-text)]">شما در حال حاضر سفارش اقساطی فعالی ندارید</h4>
@@ -453,10 +516,9 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                             ) : isUnderReview ? (
                               /* A receipt is already waiting for review — the server
                                  refuses a second one, so offering the button only
-                                 produced a failed upload. */
-                              <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                                <Clock className="w-3 h-3" /> در حال بررسی رسید
-                              </span>
+                                 produced a failed upload. The receipt itself stays
+                                 visible so it never looks lost after a refresh. */
+                              underReviewReceiptButton(inst.receiptImageUrl)
                             ) : (
                               <button
                                 onClick={() => handleOpenReceiptModal(order.id, inst.installmentNumber, inst.amountToman, order.items[0]?.vendorName, inst.cartItemId, inst.receiptImageUrl)}
@@ -511,7 +573,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
             </button>
           </div>
 
-          {filteredOrders.length === 0 ? (
+          {isLoadingOrders || hasOrdersError ? null : filteredOrders.length === 0 ? (
             <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl p-8 text-center space-y-2">
               <Package className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto" />
               <h4 className="text-sm font-bold text-[var(--cs-text)]">سفارشی با این فیلتر یافت نشد</h4>
@@ -630,23 +692,43 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                 <Receipt className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
                                 <span>رسید کارت‌به‌کارت مستقیم به حساب ناشر ({order.cardToCardDetails.vendorName})</span>
                               </span>
-                              {canUploadOrderReceipt(order) && owesOutsideSchedule(order) && (
+                              {/* While a receipt is waiting for review there is
+                                  nothing to upload: the server refuses a second
+                                  order-level receipt, and showing the button only
+                                  produced a failed attempt. The customer waits. */}
+                              {order.paymentStatus === 'receipt_uploaded' ||
+                              order.paymentStatus === 'under_review' ||
+                              order.paymentStatus === 'pending_receipt' ? (
+                                <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                                  <Clock className="w-3 h-3" /> در انتظار تایید ناشر — لطفاً منتظر بمانید
+                                </span>
+                              ) : canUploadOrderReceipt(order) && owesOutsideSchedule(order) ? (
                                 <button
                                   onClick={() => handleOpenReceiptModal(order.id, undefined, order.finalPayableToman, order.cardToCardDetails?.vendorName, undefined, order.cardToCardDetails?.receiptImageUrl)}
                                   className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline"
                                 >
                                   {order.paymentStatus === 'rejected' ? 'ارسال مجدد رسید' : 'ثبت / ویرایش فیش'}
                                 </button>
-                              )}
+                              ) : null}
                             </div>
 
                             <div className="flex items-center gap-3 bg-[var(--cs-surface-deep)] p-2.5 rounded-xl border border-[var(--cs-border-subtle)]">
                               {order.cardToCardDetails.receiptImageUrl ? (
-                                <img
-                                  src={order.cardToCardDetails.receiptImageUrl}
-                                  alt="تصویر رسید کارت‌به‌کارت"
-                                  className="w-14 h-14 rounded-lg object-cover border border-emerald-500/30"
-                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewReceiptUrl(order.cardToCardDetails?.receiptImageUrl || null)}
+                                  className="relative group shrink-0"
+                                  title="مشاهده اندازه کامل رسید"
+                                >
+                                  <img
+                                    src={order.cardToCardDetails.receiptImageUrl}
+                                    alt="تصویر رسید کارت‌به‌کارت"
+                                    className="w-14 h-14 rounded-lg object-cover border border-emerald-500/30"
+                                  />
+                                  <span className="absolute inset-0 rounded-lg bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                    <Eye className="w-4 h-4 text-white" />
+                                  </span>
+                                </button>
                               ) : (
                                 <div className="w-14 h-14 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
                                   <Receipt className="w-5 h-5 text-rose-600 dark:text-rose-400" />
@@ -686,6 +768,28 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           <span>گیرنده: <strong className="text-[var(--cs-text-secondary)]">{order.user.name} ({order.user.phone})</strong></span>
                           <span>آدرس: <strong className="text-[var(--cs-text-secondary)]">{order.user.address.fullAddress}</strong></span>
                         </div>
+
+                        {/* The full invoice — items, their add-ons, the schedule and
+                            every receipt — lives on its own page, so the customer
+                            can read (and link to) one order without the accordion. */}
+                        {onViewOrderDetails && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-[var(--cs-text-muted)]">
+                              فاکتور کامل، ریز اقلام، افزودنی‌ها و رسیدهای بانکی در صفحه جزئیات سفارش.
+                            </span>
+                            <button
+                              id={`order-details-${order.id}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onViewOrderDetails(order.id);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500/10 border border-violet-500/30 px-3.5 py-2 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>مشاهده جزئیات سفارش و آیتم‌های اضافی</span>
+                            </button>
+                          </div>
+                        )}
 
                       </div>
                     )}
@@ -752,53 +856,47 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
       {/* POPUP MODAL: Upload Receipt or Pay Installment */}
       {selectedPayTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
-              <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
+        <ReceiptUploadModal
+          target={selectedPayTarget}
+          onClose={() => setSelectedPayTarget(null)}
+          onSubmit={onUploadReceiptForOrder}
+        />
+      )}
+
+      {/* Full-size view of a receipt that is already recorded. */}
+      {previewReceiptUrl && (
+        <div
+          onClick={() => setPreviewReceiptUrl(null)}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--cs-border-subtle)]">
+              <span className="text-xs font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                <span>{selectedPayTarget.installmentNumber ? `پرداخت قسط شماره ${formatNumberFa(selectedPayTarget.installmentNumber)}` : 'ثبت فیش واریز بانکی'}</span>
-              </h3>
+                <span>رسید بانکی ثبت‌شده</span>
+              </span>
               <button
-                onClick={() => setSelectedPayTarget(null)}
-                className="text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] text-xs"
+                onClick={() => setPreviewReceiptUrl(null)}
+                className="p-1.5 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] rounded-xl hover:bg-violet-500/15"
               >
                 ✕
               </button>
             </div>
-
-            {selectedPayTarget.amount > 0 && (
-              <div className="bg-violet-500/10 border border-violet-500/20 p-3 rounded-xl flex items-center justify-between text-xs">
-                <span className="text-[var(--cs-text-secondary)]">مبلغ واریزی:</span>
-                <strong className="text-violet-600 dark:text-violet-400 font-black text-sm">{formatToman(selectedPayTarget.amount)}</strong>
-              </div>
-            )}
-
-            <p className="text-xs text-[var(--cs-text-muted)]">
-              پس از انتقال وجه به کارت ناشر ({selectedPayTarget.vendorName || 'تولیدکننده'})، مشخصات فیش واریزی را وارد فرمایید:
-            </p>              <div className="space-y-3 text-xs">
-              <ReceiptImageUploader
-                receiptImage={selectedReceiptImage}
-                onImageChange={(image) => setSelectedReceiptImage(image || '')}
-                label="تصویر رسید یا اسکرین‌شات واریز"
-              />
+            <div className="max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--cs-border-subtle)]">
+              <img src={previewReceiptUrl} alt="رسید بانکی" className="w-full h-auto object-contain rounded-xl" />
             </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setSelectedPayTarget(null)}
-                className="flex-1 bg-[var(--cs-surface-raised)] hover:bg-violet-500/10 text-[var(--cs-text-secondary)] py-2.5 rounded-xl text-xs font-bold transition-colors"
-              >
-                انصراف
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReceiptUpload}
-                className="flex-1 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white py-2.5 rounded-xl text-xs font-black shadow-lg shadow-violet-500/20 transition-colors"
-              >
-                تایید و ثبت فیش
-              </button>
-            </div>
+            <a
+              href={previewReceiptUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-violet-600 dark:text-violet-400 hover:underline"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>باز کردن تصویر در تب جدید</span>
+            </a>
           </div>
         </div>
       )}
