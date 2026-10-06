@@ -816,6 +816,7 @@ export const addOrderItemBodySchema = z.object({
   quantity: z.number().int().positive().max(99),
   installmentPlanId: uuid().optional(),
   addons: z.array(orderItemAddonInputSchema).optional(),
+  unitPriceToman: z.number().int().nonnegative().optional(),
 });
 export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
 

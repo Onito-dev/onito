@@ -386,24 +386,41 @@ export class InstallmentsService {
    */
   async mergeIntoPending(
     orderId: string,
-    item: { installmentPlanId: string; lineTotalToman: bigint },
+    item: { installmentPlanId?: string; lineTotalToman: bigint },
     tx?: Prisma.TransactionClient
   ): Promise<number> {
     const db = tx ?? this.prisma;
-    const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
-    if (!plan || !plan.isActive) return 0;
+    let pending: { id: string; amountToman: bigint }[] = [];
+    let totalWithFees = item.lineTotalToman;
 
-    const pending = await db.paymentInstallment.findMany({
-      where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
-      orderBy: { installmentNumber: "asc" },
-    });
+    if (item.installmentPlanId) {
+      const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
+      if (plan && plan.isActive) {
+        pending = await db.paymentInstallment.findMany({
+          where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
+          orderBy: { installmentNumber: "asc" },
+          select: { id: true, amountToman: true },
+        });
+        if (pending.length > 0) {
+          const monthlyRate = Number(plan.interestRatePercent) / 100;
+          const fixedFee = plan.fixedFeeToman ?? 0n;
+          const totalInterest =
+            BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
+          totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
+        }
+      }
+    }
+
+    if (pending.length === 0) {
+      pending = await db.paymentInstallment.findMany({
+        where: { orderId, status: { in: ["pending", "overdue"] } },
+        orderBy: { installmentNumber: "asc" },
+        select: { id: true, amountToman: true },
+      });
+      totalWithFees = item.lineTotalToman;
+    }
+
     if (pending.length === 0) return 0;
-
-    const monthlyRate = Number(plan.interestRatePercent) / 100;
-    const fixedFee = plan.fixedFeeToman ?? 0n;
-    const totalInterest =
-      BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
-    const totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
 
     const shares = this.splitAmount(totalWithFees, pending.length);
     for (let i = 0; i < pending.length; i++) {
@@ -421,24 +438,41 @@ export class InstallmentsService {
    */
   async prorateRemoval(
     orderId: string,
-    item: { installmentPlanId: string; lineTotalToman: bigint },
+    item: { installmentPlanId?: string | null; lineTotalToman: bigint },
     tx?: Prisma.TransactionClient
-  ): Promise<void> {
+  ): Promise<number> {
     const db = tx ?? this.prisma;
-    const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
-    if (!plan) return;
+    let pending: { id: string; amountToman: bigint }[] = [];
+    let totalWithFees = item.lineTotalToman;
 
-    const pending = await db.paymentInstallment.findMany({
-      where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
-      orderBy: { installmentNumber: "asc" },
-    });
-    if (pending.length === 0) return;
+    if (item.installmentPlanId) {
+      const plan = await db.paymentPlan.findUnique({ where: { id: item.installmentPlanId } });
+      if (plan) {
+        pending = await db.paymentInstallment.findMany({
+          where: { orderId, paymentPlanId: plan.id, status: { in: ["pending", "overdue"] } },
+          orderBy: { installmentNumber: "asc" },
+          select: { id: true, amountToman: true },
+        });
+        if (pending.length > 0) {
+          const monthlyRate = Number(plan.interestRatePercent) / 100;
+          const fixedFee = plan.fixedFeeToman ?? 0n;
+          const totalInterest =
+            BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
+          totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
+        }
+      }
+    }
 
-    const monthlyRate = Number(plan.interestRatePercent) / 100;
-    const fixedFee = plan.fixedFeeToman ?? 0n;
-    const totalInterest =
-      BigInt(Math.round(Number(item.lineTotalToman) * monthlyRate)) * BigInt(pending.length);
-    const totalWithFees = item.lineTotalToman + totalInterest + fixedFee * BigInt(pending.length);
+    if (pending.length === 0) {
+      pending = await db.paymentInstallment.findMany({
+        where: { orderId, status: { in: ["pending", "overdue"] } },
+        orderBy: { installmentNumber: "asc" },
+        select: { id: true, amountToman: true },
+      });
+      totalWithFees = item.lineTotalToman;
+    }
+
+    if (pending.length === 0) return 0;
 
     const shares = this.splitAmount(totalWithFees, pending.length);
     for (let i = 0; i < pending.length; i++) {
@@ -448,11 +482,13 @@ export class InstallmentsService {
         data: { amountToman: next > 0n ? next : 0n },
       });
     }
+    return pending.length;
   }
 
   /**
    * Finance / publisher edit of a single installment: adjust the amount or
-   * due date, or settle it manually (mark paid without a receipt). The order's
+   * due date, or settle it manually (mark paid without a receipt), or unmark
+   * a previously settled installment back to unpaid. The order's
    * paymentStatus is recomputed afterwards, mirroring verify().
    */
   async update(
@@ -494,12 +530,14 @@ export class InstallmentsService {
     if (!wantsAmount && !wantsDueAt && !wantsMarkPaid && !wantsUnmarkPaid) {
       throw new BadRequestException("تغییری برای اعمال ارسال نشده است.");
     }
-    // Only unpaid installments can be edited or manually settled.
-    if (
-      (wantsAmount || wantsDueAt || wantsMarkPaid) &&
-      !["pending", "overdue", "under_review", "rejected"].includes(installment.status)
-    ) {
-      throw new BadRequestException("فقط اقساط پرداخت‌نشده قابل ویرایش هستند.");
+    // Only unpaid installments can be edited or manually settled; unmarking requires being paid.
+    if (!wantsUnmarkPaid && installment.status === "paid") {
+      throw new BadRequestException(
+        "این قسط پرداخت شده است و قابل ویرایش نیست؛ ابتدا آن را به حالت پرداخت‌نشده تغییر دهید."
+      );
+    }
+    if (wantsUnmarkPaid && installment.status !== "paid") {
+      throw new BadRequestException("این قسط در حال حاضر پرداخت‌نشده است.");
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -511,7 +549,7 @@ export class InstallmentsService {
           ...(wantsMarkPaid
             ? { status: "paid", paidAt: new Date() }
             : wantsUnmarkPaid
-              ? { status: "pending", paidAt: null }
+              ? { status: "pending", paidAt: null, paymentId: null }
               : {}),
         },
       });
@@ -529,10 +567,18 @@ export class InstallmentsService {
           tx
         );
       } else if (wantsUnmarkPaid) {
+        if (installment.paymentId) {
+          await tx.payment
+            .update({
+              where: { id: installment.paymentId },
+              data: { status: "cancelled" },
+            })
+            .catch(() => null);
+        }
         await this.cashback.reverse(
           {
             sourceKey: cashbackInstallmentSourceKey(id),
-            reasonFa: "لغو تسویهٔ دستی قسط",
+            reasonFa: "لغو تسویهٔ قسط",
           },
           tx
         );
@@ -552,9 +598,7 @@ export class InstallmentsService {
             ? "paid"
             : anyPaid
               ? "partially_paid"
-              : installment.order.orderStatus === "pending_payment"
-                ? "pending"
-                : undefined,
+              : "pending",
         },
         select: { paymentStatus: true },
       });
@@ -572,7 +616,7 @@ export class InstallmentsService {
       if (wantsAmount) notes.push(`مبلغ قسط به ${Number(updated.amountToman).toLocaleString("fa-IR")} تومان تغییر کرد`);
       if (wantsDueAt) notes.push("سررسید قسط به‌روزرسانی شد");
       if (wantsMarkPaid) notes.push("قسط به‌صورت دستی تسویه شد");
-      if (wantsUnmarkPaid) notes.push("تسویهٔ دستی قسط لغو شد");
+      if (wantsUnmarkPaid) notes.push("تسویهٔ قسط لغو شد (تغییر به پرداخت‌نشده)");
       await tx.orderEvent.create({
         data: {
           orderId: installment.orderId,

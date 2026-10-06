@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw, MapPin } from "lucide-react";
+import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw, RotateCcw, MapPin } from "lucide-react";
 import type { OrderStatus } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -134,6 +134,7 @@ export default function OrderDetailPage() {
   const [productOptions, setProductOptions] = useState<{ id: string; titleFa: string }[]>([]);
   const [addProductId, setAddProductId] = useState("");
   const [addQty, setAddQty] = useState("1");
+  const [addCustomPrice, setAddCustomPrice] = useState("");
   const [itemBusy, setItemBusy] = useState(false);
   const [itemError, setItemError] = useState<string | null>(null);
 
@@ -218,12 +219,17 @@ export default function OrderDetailPage() {
       setItemBusy(true);
       setItemError(null);
       try {
-        await api.orders.addItem(id, {
+        const body: { productId: string; quantity: number; unitPriceToman?: number } = {
           productId: addProductId,
           quantity: Math.max(1, Number(addQty) || 1),
-        });
+        };
+        if (addCustomPrice.trim()) {
+          body.unitPriceToman = Number(addCustomPrice);
+        }
+        await api.orders.addItem(id, body);
         setAddProductId("");
         setAddQty("1");
+        setAddCustomPrice("");
         fetchOrder();
       } catch (err) {
         setItemError(err instanceof Error ? err.message : "خطا در افزودن آیتم");
@@ -231,7 +237,7 @@ export default function OrderDetailPage() {
         setItemBusy(false);
       }
     },
-    [api, id, addProductId, addQty, fetchOrder]
+    [api, id, addProductId, addQty, addCustomPrice, fetchOrder]
   );
 
   const removeItem = useCallback(
@@ -296,6 +302,22 @@ export default function OrderDetailPage() {
         fetchOrder();
       } catch (err) {
         setError(err instanceof Error ? err.message : "خطا در تسویهٔ دستی قسط");
+      } finally {
+        setInstBusy(false);
+      }
+    },
+    [api, fetchOrder]
+  );
+
+  const markInstallmentUnpaid = useCallback(
+    async (instId: string) => {
+      setInstBusy(true);
+      setError(null);
+      try {
+        await api.installments.update(instId, { markPaid: false });
+        fetchOrder();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "خطا در لغو تسویهٔ قسط");
       } finally {
         setInstBusy(false);
       }
@@ -527,15 +549,29 @@ export default function OrderDetailPage() {
                     ))}
                   </select>
                 </div>
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  value={addQty}
-                  onChange={(e) => setAddQty(e.target.value)}
-                  aria-label="تعداد"
-                  className="w-16 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs tabular-nums outline-none focus:border-sky-400"
-                />
+                <div className="w-16">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">تعداد</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={addQty}
+                    onChange={(e) => setAddQty(e.target.value)}
+                    aria-label="تعداد"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-center text-xs tabular-nums outline-none focus:border-sky-400"
+                  />
+                </div>
+                <div className="w-32">
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">قیمت واحد (اختیاری)</label>
+                  <input
+                    type="number"
+                    placeholder="پیش‌فرض"
+                    value={addCustomPrice}
+                    onChange={(e) => setAddCustomPrice(e.target.value)}
+                    aria-label="قیمت واحد به تومان"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs tabular-nums outline-none focus:border-sky-400"
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={itemBusy || !addProductId}
@@ -676,7 +712,7 @@ export default function OrderDetailPage() {
                                 <Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>
                                   {statusMeta(PAYMENT_STATUS, inst.status).label}
                                 </Badge>
-                                {inst.status !== "paid" && (
+                                {inst.status !== "paid" ? (
                                   <>
                                     <button
                                       type="button"
@@ -699,6 +735,16 @@ export default function OrderDetailPage() {
                                       <CheckCircle2 className="h-4 w-4" />
                                     </button>
                                   </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={instBusy}
+                                    title="لغو تسویه (تغییر به پرداخت‌نشده)"
+                                    onClick={() => markInstallmentUnpaid(inst.id)}
+                                    className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-amber-50 hover:text-amber-600 disabled:opacity-40"
+                                  >
+                                    <RotateCcw className="h-4 w-4" />
+                                  </button>
                                 )}
                               </>
                             )}

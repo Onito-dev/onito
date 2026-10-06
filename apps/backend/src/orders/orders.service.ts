@@ -1364,6 +1364,7 @@ export class OrdersService {
       campaignTierId?: string;
       installmentPlanId?: string;
       addons?: { addonId: string; quantity: number }[];
+      unitPriceToman?: number;
     },
     user: AuthUser,
     ip?: string
@@ -1413,10 +1414,13 @@ export class OrdersService {
       throw new ForbiddenException("فقط می‌توانید محصول خودتان را اضافه کنید.");
     }
 
-    let unitPriceToman = product.priceToman;
+    let unitPriceToman =
+      body.unitPriceToman !== undefined
+        ? BigInt(body.unitPriceToman)
+        : product.priceToman;
     // Same discount snapshot rule as create: the offer at add time is kept.
     let originalPriceToman = product.originalPriceToman;
-    if (body.campaignTierId) {
+    if (body.unitPriceToman === undefined && body.campaignTierId) {
       const tier = await this.prisma.campaignTier.findUnique({
         where: { id: body.campaignTierId },
         select: {
@@ -1498,20 +1502,17 @@ export class OrdersService {
         data: { totalItemsToman, discountToman: discount, finalPayableToman },
       });
 
-      // Installment handling: when the added line uses a plan that already
-      // has a pending schedule on this order, spread the added amount over
-      // the REMAINING installments instead of creating a fresh schedule.
-      const merged = body.installmentPlanId
-        ? await this.installments.mergeIntoPending(
-            id,
-            { installmentPlanId: body.installmentPlanId, lineTotalToman },
-            tx
-          )
-        : 0;
-      if (!merged) {
+      // Installment handling: when the order has pending installments,
+      // distribute the added line's amount across the remaining installments.
+      const merged = await this.installments.mergeIntoPending(
+        id,
+        { installmentPlanId: body.installmentPlanId, lineTotalToman },
+        tx
+      );
+      if (!merged && body.installmentPlanId) {
         await this.installments.generateForOrderItems(
           id,
-          [{ id: item.id, lineTotalToman, installmentPlanId: body.installmentPlanId ?? null }],
+          [{ id: item.id, lineTotalToman, installmentPlanId: body.installmentPlanId }],
           tx
         );
       }
@@ -1600,27 +1601,12 @@ export class OrdersService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      // If the removed line's amount was merged into a shared same-plan
-      // schedule, prorate it back out; otherwise delete its own schedule.
-      const removedPlanId = item.installmentPlanId;
-      const samePlanPending = removedPlanId
-        ? await tx.paymentInstallment.findMany({
-            where: {
-              orderId: id,
-              paymentPlanId: removedPlanId,
-              status: { in: ["pending", "overdue"] },
-              orderItemId: { not: itemId },
-            },
-            select: { id: true },
-          })
-        : [];
-      if (samePlanPending.length > 0 && removedPlanId) {
-        await this.installments.prorateRemoval(
-          id,
-          { installmentPlanId: removedPlanId, lineTotalToman: item.lineTotalToman },
-          tx
-        );
-      } else {
+      const proratedCount = await this.installments.prorateRemoval(
+        id,
+        { installmentPlanId: item.installmentPlanId, lineTotalToman: item.lineTotalToman },
+        tx
+      );
+      if (!proratedCount) {
         await tx.paymentInstallment.deleteMany({
           where: { orderItemId: itemId, status: { in: ["pending", "overdue"] } },
         });
@@ -1859,25 +1845,24 @@ export class OrdersService {
           tx,
           paidCountForLine
         );
-      } else if (effectivePlanId) {
+      } else {
         if (delta > 0n) {
-          await this.installments.mergeIntoPending(
+          const merged = await this.installments.mergeIntoPending(
             id,
-            { installmentPlanId: effectivePlanId, lineTotalToman: delta },
+            { installmentPlanId: effectivePlanId ?? undefined, lineTotalToman: delta },
             tx
-          ).then(async (merged) => {
-            if (!merged) {
-              await this.installments.generateForOrderItems(
-                id,
-                [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
-                tx
-              );
-            }
-          });
+          );
+          if (!merged && effectivePlanId) {
+            await this.installments.generateForOrderItems(
+              id,
+              [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
+              tx
+            );
+          }
         } else if (delta < 0n) {
           await this.installments.prorateRemoval(
             id,
-            { installmentPlanId: effectivePlanId, lineTotalToman: -delta },
+            { installmentPlanId: effectivePlanId ?? undefined, lineTotalToman: -delta },
             tx
           );
         }
