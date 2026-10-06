@@ -98,6 +98,10 @@ export async function POST(request: Request) {
       // "paid from wallet" on the way in and an unpaid order afterwards.
       walletFirstInstallment:
         body.walletFirstInstallment === true ? true : undefined,
+      receiptImageUrl:
+        typeof body.receiptImageUrl === "string" && body.receiptImageUrl.trim()
+          ? body.receiptImageUrl.trim()
+          : undefined,
     };
 
     const result = (await backendFetch("/api/v1/orders", {

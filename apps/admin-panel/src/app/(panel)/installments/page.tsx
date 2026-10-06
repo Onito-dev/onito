@@ -997,7 +997,7 @@ export default function InstallmentsPage() {
                                   <th className="px-3 py-1.5 text-start font-bold">مبلغ</th>
                                   <th className="px-3 py-1.5 text-start font-bold">سررسید</th>
                                   <th className="px-3 py-1.5 text-start font-bold">وضعیت</th>
-                                  <th className="px-3 py-1.5 text-start font-bold">تاریخ پرداخت</th>
+                                  <th className="px-3 py-1.5 text-start font-bold">تاریخ پرداخت / رسید</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
@@ -1035,7 +1035,20 @@ export default function InstallmentsPage() {
                                         </span>
                                       </td>
                                       <td className="px-3 py-1.5 text-slate-500">
-                                        {paid ? formatDateFa(s.paidAt) : "—"}
+                                        <div className="flex items-center gap-2">
+                                          <span>{paid ? formatDateFa(s.paidAt) : "—"}</span>
+                                          {s.receiptImageUrl ? (
+                                            <a
+                                              href={s.receiptImageUrl}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                              title="مشاهده تصویر رسید این قسط"
+                                            >
+                                              مشاهده رسید
+                                            </a>
+                                          ) : null}
+                                        </div>
                                       </td>
                                     </tr>
                                   );

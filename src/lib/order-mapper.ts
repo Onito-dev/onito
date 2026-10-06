@@ -228,6 +228,10 @@ export function mapBackendOrder(raw: JsonObject): Order {
   const installmentsRaw = Array.isArray(raw.installments) ? raw.installments : [];
   const paymentsRaw = Array.isArray(raw.payments) ? raw.payments : [];
   const latestPayment = (paymentsRaw[0] as JsonObject | undefined) ?? undefined;
+  const paymentWithReceipt = paymentsRaw.find(
+    (p) => p && typeof p === 'object' && Boolean((p as JsonObject).receiptImageUrl)
+  ) as JsonObject | undefined;
+  const receiptPayment = paymentWithReceipt ?? latestPayment;
   const address = mapAddress((raw.address as JsonObject | null | undefined) ?? null);
 
   const items: CartItem[] = itemsRaw.map((itemRaw) => {
@@ -338,9 +342,14 @@ export function mapBackendOrder(raw: JsonObject): Order {
   else paymentMethod = 'card_to_card';
 
   const createdAtRaw = raw.createdAt ? String(raw.createdAt) : new Date().toISOString();
+  const firstInstReceipt = installments.find((inst) => Boolean(inst.receiptImageUrl))?.receiptImageUrl;
+  const effectiveReceiptUrl = receiptPayment?.receiptImageUrl
+    ? String(receiptPayment.receiptImageUrl)
+    : firstInstReceipt;
+
   const hasCardDetails =
     paymentMethod === 'card_to_card' ||
-    Boolean(latestPayment?.receiptImageUrl);
+    Boolean(effectiveReceiptUrl);
 
   return {
     id: String(raw.id ?? ''),
@@ -379,17 +388,23 @@ export function mapBackendOrder(raw: JsonObject): Order {
           cardNumber: '',
           shebaNumber: '',
           accountHolder: '',
-          receiptImageUrl: latestPayment?.receiptImageUrl
-            ? String(latestPayment.receiptImageUrl)
+          receiptImageUrl: effectiveReceiptUrl,
+          trackingNumber: receiptPayment?.trackingCode
+            ? String(receiptPayment.trackingCode)
             : undefined,
-          trackingNumber: latestPayment?.trackingCode
-            ? String(latestPayment.trackingCode)
+          senderCardLast4: receiptPayment?.senderCardLast4
+            ? String(receiptPayment.senderCardLast4)
             : undefined,
-          senderCardLast4: latestPayment?.senderCardLast4
-            ? String(latestPayment.senderCardLast4)
+          depositDate: receiptPayment?.createdAt
+            ? toFaDate(String(receiptPayment.createdAt))
             : undefined,
-          depositDate: latestPayment?.createdAt
-            ? toFaDate(String(latestPayment.createdAt))
+        }
+      : undefined,
+    bankReceipt: effectiveReceiptUrl
+      ? {
+          receiptImageUrl: effectiveReceiptUrl,
+          trackingCode: receiptPayment?.trackingCode
+            ? String(receiptPayment.trackingCode)
             : undefined,
         }
       : undefined,

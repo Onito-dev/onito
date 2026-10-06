@@ -721,6 +721,7 @@ export class OrdersService {
       recipientPhone?: string;
       addressId?: string;
       customerNotes?: string;
+      receiptImageUrl?: string;
     },
     user: AuthUser,
     ip?: string
@@ -1163,6 +1164,51 @@ export class OrdersService {
         await this.installments.settleAdvanceFromWallet(o.id, customer.id, user.id, tx);
       }
 
+      // If customer attached a card-to-card receipt at checkout, record payment atomically.
+      if (body.receiptImageUrl && paymentMethod === "card_to_card") {
+        const hasInstallments = createdItems.some((i) => Boolean(i.installmentPlanId));
+        if (!hasInstallments) {
+          await tx.payment.create({
+            data: {
+              orderId: o.id,
+              customerId: customer.id,
+              amountToman: o.finalPayableToman,
+              method: "card_to_card",
+              status: "pending",
+              receiptImageUrl: body.receiptImageUrl,
+            },
+          });
+          await tx.order.update({
+            where: { id: o.id },
+            data: { paymentStatus: "receipt_uploaded", orderStatus: "in_review" },
+          });
+        } else if (!walletFirstInstallment) {
+          const firstInstallments = await tx.paymentInstallment.findMany({
+            where: { orderId: o.id, installmentNumber: 1, amountToman: { gt: 0n } },
+          });
+          for (const inst of firstInstallments) {
+            const payment = await tx.payment.create({
+              data: {
+                orderId: o.id,
+                customerId: customer.id,
+                amountToman: inst.amountToman,
+                method: "card_to_card",
+                status: "pending",
+                receiptImageUrl: body.receiptImageUrl,
+              },
+            });
+            await tx.paymentInstallment.update({
+              where: { id: inst.id },
+              data: { status: "under_review", paymentId: payment.id },
+            });
+          }
+          await tx.order.update({
+            where: { id: o.id },
+            data: { paymentStatus: "receipt_uploaded", orderStatus: "in_review" },
+          });
+        }
+      }
+
       // Create the shipment record when a shipping method was chosen.
       let shipment: { id: string } | null = null;
       if (body.shippingMethodId) {
@@ -1174,8 +1220,8 @@ export class OrdersService {
           orderId: o.id,
           actorId: user.id,
           fromStatus: null,
-          toStatus: "pending_payment",
-          note: "سفارش ثبت شد",
+          toStatus: body.receiptImageUrl ? "receipt_uploaded" : "pending_payment",
+          note: body.receiptImageUrl ? "سفارش با رسید پرداخت ثبت شد" : "سفارش ثبت شد",
         },
       });
 
@@ -1193,7 +1239,43 @@ export class OrdersService {
         tx
       );
 
-      return { order: o, shipment };
+      const fullOrder = await tx.order.findUnique({
+        where: { id: o.id },
+        include: {
+          items: {
+            include: {
+              addonLines: true,
+              product: {
+                select: {
+                  titleEn: true,
+                  coverUrl: true,
+                  publisherId: true,
+                  publisher: { select: { nameFa: true } },
+                },
+              },
+              campaign: { select: { titleFa: true, heroBannerUrl: true } },
+              installmentPlan: { select: { nameFa: true, installmentCount: true } },
+            },
+          },
+          installments: {
+            orderBy: { installmentNumber: "asc" },
+            include: {
+              payment: {
+                select: {
+                  receiptImageUrl: true,
+                  trackingCode: true,
+                  senderCardLast4: true,
+                },
+              },
+            },
+          },
+          payments: {
+            orderBy: { createdAt: "desc" },
+          },
+        },
+      });
+
+      return { order: fullOrder ?? o, shipment };
     });
 
     await this.audit.write({
@@ -1283,7 +1365,9 @@ export class OrdersService {
         : 0n;
     const maxReceiptToman = order.finalPayableToman + couponBeyondScheduleToman;
     const receiptAmount =
-      body.amountToman != null ? BigInt(body.amountToman) : order.finalPayableToman;
+      body.amountToman != null
+        ? BigInt(Math.round(Number(body.amountToman)))
+        : order.finalPayableToman;
     if (receiptAmount <= 0n || receiptAmount > maxReceiptToman) {
       throw new BadRequestException("مبلغ رسید با مبلغ سفارش هم‌خوانی ندارد.");
     }

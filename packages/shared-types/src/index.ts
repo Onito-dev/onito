@@ -804,6 +804,7 @@ export const createOrderBodySchema = z.object({
   couponCode: z.string().optional(),
   customerNotes: z.string().optional(),
   shippingMethodId: uuid().optional(),
+  receiptImageUrl: z.string().optional(),
 });
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
 
@@ -1751,6 +1752,7 @@ export const productInstallmentReportSchema = z.object({
           status: z.string(),
           dueAt: timestamptz().nullable().optional(),
           paidAt: timestamptz().nullable().optional(),
+          receiptImageUrl: z.string().nullable().optional(),
         })
       ),
       addons: z

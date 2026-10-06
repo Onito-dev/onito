@@ -459,7 +459,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
         // Order-level first: it accepts a receipt while the order is still
         // awaiting payment (or after a rejected one).
-        if (externalDue > 0 && created.id) {
+        if (externalDue > 0 && created.id && created.paymentStatus !== 'receipt_uploaded' && !created.cardToCardDetails?.receiptImageUrl) {
           await fetch(`/api/orders/${created.id}/upload-receipt`, {
             method: 'POST',
             headers: authHeaders,
@@ -478,12 +478,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         // An advance the wallet already settled needs no receipt: the server
         // marked those installments paid when it created the order, and paying
         // them again here would open a review nobody could approve.
-        const firstInstallments = (created.installmentSchedule ?? [])
-          .filter(inst => inst.installmentNumber === 1 && inst.id && (inst.amountToman ?? 0) > 0);
+        const schedule = created.installmentSchedule ?? (created as any).installments ?? [];
+        const firstInstallments = schedule
+          .filter((inst: any) => inst.installmentNumber === 1 && inst.id && (inst.amountToman ?? 0) > 0 && inst.status !== 'under_review' && !inst.receiptImageUrl);
         if (hasInstallmentItems && !walletPaysAdvance && firstInstallments.length > 0) {
           // One installment per plan line: the first one of each line.
           await Promise.all(
-            firstInstallments.map(inst =>
+            firstInstallments.map((inst: any) =>
               fetch(`/api/installments/${inst.id}/pay`, {
                 method: 'POST',
                 headers: authHeaders,
@@ -497,7 +498,30 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       // A wallet-settled order just debited the balance server-side.
       if (walletApplied > 0) void refreshWallet();
 
-      onOrderSuccess(created);
+      const patchedOrder: Order = {
+        ...created,
+        paymentStatus: receiptImage ? 'receipt_uploaded' : created.paymentStatus,
+        cardToCardDetails: receiptImage
+          ? {
+              vendorId: created.cardToCardDetails?.vendorId || '',
+              vendorName: created.cardToCardDetails?.vendorName || '',
+              bankName: created.cardToCardDetails?.bankName || '',
+              cardNumber: created.cardToCardDetails?.cardNumber || '',
+              shebaNumber: created.cardToCardDetails?.shebaNumber || '',
+              accountHolder: created.cardToCardDetails?.accountHolder || '',
+              receiptImageUrl: receiptImage,
+              depositTime,
+              depositDate: now.toLocaleDateString('fa-IR'),
+            }
+          : created.cardToCardDetails,
+        installmentSchedule: created.installmentSchedule?.map((inst) =>
+          inst.installmentNumber === 1 && receiptImage && !walletPaysAdvance
+            ? { ...inst, status: 'under_review', receiptImageUrl: receiptImage }
+            : inst,
+        ),
+      };
+
+      onOrderSuccess(patchedOrder);
     } catch (error) {
       console.warn('Order API unavailable.', error);
       setSubmitError('ارتباط با سرور برقرار نشد. لطفاً چند لحظه بعد دوباره تلاش کنید.');

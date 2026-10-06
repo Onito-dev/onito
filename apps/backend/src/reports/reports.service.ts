@@ -930,6 +930,7 @@ export class ReportsService {
             status: true,
             dueAt: true,
             paidAt: true,
+            payment: { select: { receiptImageUrl: true } },
           },
           orderBy: { installmentNumber: "asc" as const },
         },
@@ -959,6 +960,7 @@ export class ReportsService {
         dueAt: true,
         paidAt: true,
         paymentPlanId: true,
+        payment: { select: { receiptImageUrl: true } },
       },
       orderBy: [{ orderId: "asc" as const }, { installmentNumber: "asc" as const }],
     });
@@ -991,6 +993,7 @@ export class ReportsService {
           status: inst.status,
           dueAt: inst.dueAt,
           paidAt: inst.paidAt,
+          payment: inst.payment,
         });
         // Attach the plan title for the legacy label (پیش‌پرداخت/قسط N).
         if (!target.installmentPlanId && inst.paymentPlanId) {
@@ -1130,6 +1133,7 @@ export class ReportsService {
           status: i.status,
           dueAt: i.dueAt,
           paidAt: i.paidAt,
+          receiptImageUrl: i.payment?.receiptImageUrl ?? null,
         })),
         addons:
           it.addonLines.length > 0

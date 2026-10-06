@@ -93,7 +93,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
             : 'pending'),
         paidDate: s.paidDate,
         trackingCode: s.trackingCode,
-        receiptImageUrl: s.receiptImageUrl
+        receiptImageUrl: s.receiptImageUrl || s.receiptUrl
       }))
       : [
         {

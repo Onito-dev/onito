@@ -83,6 +83,16 @@ interface OrderInstallment {
   status: string;
   paidAt?: string | null;
   orderItemId?: string | null;
+  paymentId?: string | null;
+  payment?: {
+    id?: string;
+    receiptImageUrl?: string | null;
+    trackingCode?: string | null;
+    senderCardLast4?: string | null;
+    amountToman?: number;
+    status?: string;
+    createdAt?: string;
+  } | null;
 }
 
 interface OrderDetail {
@@ -336,6 +346,22 @@ export default function OrderDetailPage() {
         fetchOrder();
       } catch (err) {
         setError(err instanceof Error ? err.message : "خطا در لغو تسویهٔ قسط");
+      } finally {
+        setInstBusy(false);
+      }
+    },
+    [api, fetchOrder]
+  );
+
+  const verifyInstallment = useCallback(
+    async (instId: string, action: "approve" | "reject") => {
+      setInstBusy(true);
+      setError(null);
+      try {
+        await api.installments.verify(instId, { action });
+        fetchOrder();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "خطا در بررسی رسید قسط");
       } finally {
         setInstBusy(false);
       }
@@ -608,73 +634,128 @@ export default function OrderDetailPage() {
                   <div key={itemTitle}>
                     <div className="mb-1.5 text-xs font-semibold text-violet-600">{itemTitle}</div>
                     <div className="divide-y divide-slate-100">
-                      {insts.map((inst) => (
-                        <div key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                          <div className="text-slate-700">{inst.dueLabelFa ?? `قسط ${formatNumberFa(inst.installmentNumber)}`}<span className="ms-2 text-[11px] text-slate-400">{inst.dueAt ? formatDateFa(inst.dueAt) : ""}</span></div>
-                          <div className="flex items-center gap-2">
-                            {editingInstallment === inst.id ? (
-                              <span className="flex items-center gap-1.5">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={instAmount}
-                                  onChange={(e) => setInstAmount(e.target.value)}
-                                  aria-label="مبلغ قسط"
-                                  className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs tabular-nums outline-none focus:border-indigo-400"
-                                />
-                                <button
-                                  type="button"
-                                  disabled={instBusy}
-                                  onClick={() => saveInstallment(inst.id)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
+                      {insts.map((inst) => {
+                        const receiptUrl =
+                          inst.payment?.receiptImageUrl ||
+                          (inst.paymentId ? order.payments.find((p) => p.id === inst.paymentId)?.receiptImageUrl : null);
+                        const isUnderReview = inst.status === "under_review" || inst.status === "pending_review";
+
+                        return (
+                          <div key={inst.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                            <div className="text-slate-700">
+                              <span className="font-medium">{inst.dueLabelFa ?? `قسط ${formatNumberFa(inst.installmentNumber)}`}</span>
+                              <span className="ms-2 text-[11px] text-slate-400">{inst.dueAt ? formatDateFa(inst.dueAt) : ""}</span>
+                              {inst.paidAt && inst.status === "paid" ? (
+                                <span className="ms-2 text-[11px] text-emerald-600">تسویه در {formatDateFa(inst.paidAt)}</span>
+                              ) : null}
+                              {inst.payment?.trackingCode ? (
+                                <span className="ms-2 text-[11px] text-slate-400 font-mono">کد: {inst.payment.trackingCode}</span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {receiptUrl ? (
+                                <a
+                                  href={receiptUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+                                  title="مشاهده تصویر رسید این قسط"
                                 >
-                                  <Save className="h-3.5 w-3.5" />ذخیره
-                                </button>
-                                <button type="button" onClick={() => setEditingInstallment(null)} className="px-1.5 text-xs text-slate-400 hover:text-slate-600">انصراف</button>
-                              </span>
-                            ) : (
-                              <>
-                                <span className="tabular-nums text-slate-800">{formatToman(inst.amountToman)}</span>
-                                <Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>{statusMeta(PAYMENT_STATUS, inst.status).label}</Badge>
-                                {inst.status !== "paid" ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      title="ویرایش مبلغ قسط"
-                                      onClick={() => {
-                                        setEditingInstallment(inst.id);
-                                        setInstAmount(String(inst.amountToman));
-                                      }}
-                                      className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
-                                    >
-                                      <Pencil className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={instBusy}
-                                      title="تسویهٔ دستی (بدون رسید)"
-                                      onClick={() => markInstallmentPaid(inst.id)}
-                                      className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-40"
-                                    >
-                                      <CheckCircle2 className="h-4 w-4" />
-                                    </button>
-                                  </>
-                                ) : (
+                                  <ReceiptText className="h-3.5 w-3.5 text-indigo-600" />
+                                  <span>مشاهده رسید</span>
+                                </a>
+                              ) : null}
+
+                              {editingInstallment === inst.id ? (
+                                <span className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={instAmount}
+                                    onChange={(e) => setInstAmount(e.target.value)}
+                                    aria-label="مبلغ قسط"
+                                    className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs tabular-nums outline-none focus:border-indigo-400"
+                                  />
                                   <button
                                     type="button"
                                     disabled={instBusy}
-                                    title="لغو تسویه (تغییر به پرداخت‌نشده)"
-                                    onClick={() => markInstallmentUnpaid(inst.id)}
-                                    className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-amber-50 hover:text-amber-600 disabled:opacity-40"
+                                    onClick={() => saveInstallment(inst.id)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
                                   >
-                                    <RotateCcw className="h-4 w-4" />
+                                    <Save className="h-3.5 w-3.5" />ذخیره
                                   </button>
-                                )}
-                              </>
-                            )}
+                                  <button type="button" onClick={() => setEditingInstallment(null)} className="px-1.5 text-xs text-slate-400 hover:text-slate-600">انصراف</button>
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="tabular-nums text-slate-800">{formatToman(inst.amountToman)}</span>
+                                  <Badge tone={statusMeta(PAYMENT_STATUS, inst.status).tone}>{statusMeta(PAYMENT_STATUS, inst.status).label}</Badge>
+
+                                  {isUnderReview ? (
+                                    <span className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={instBusy}
+                                        title="تأیید رسید قسط"
+                                        onClick={() => verifyInstallment(inst.id, "approve")}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                                      >
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        تأیید رسید
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={instBusy}
+                                        title="رد رسید قسط"
+                                        onClick={() => verifyInstallment(inst.id, "reject")}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
+                                      >
+                                        <XCircle className="h-3.5 w-3.5" />
+                                        رد
+                                      </button>
+                                    </span>
+                                  ) : null}
+
+                                  {inst.status !== "paid" ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        title="ویرایش مبلغ قسط"
+                                        onClick={() => {
+                                          setEditingInstallment(inst.id);
+                                          setInstAmount(String(inst.amountToman));
+                                        }}
+                                        className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={instBusy}
+                                        title="تسویهٔ دستی (بدون رسید)"
+                                        onClick={() => markInstallmentPaid(inst.id)}
+                                        className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-40"
+                                      >
+                                        <CheckCircle2 className="h-4 w-4" />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={instBusy}
+                                      title="لغو تسویه (تغییر به پرداخت‌نشده)"
+                                      onClick={() => markInstallmentUnpaid(inst.id)}
+                                      className="rounded-lg p-1 text-slate-300 transition-colors hover:bg-amber-50 hover:text-amber-600 disabled:opacity-40"
+                                    >
+                                      <RotateCcw className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
