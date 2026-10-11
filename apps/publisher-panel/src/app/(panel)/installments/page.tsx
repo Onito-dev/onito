@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Banknote,
   CalendarClock,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,
@@ -15,7 +16,14 @@ import {
   Printer,
   Puzzle,
   Search,
+  Shuffle,
+  Trash2,
 } from "lucide-react";
+import DatePicker from "react-multi-date-picker";
+import DateObject from "react-date-object";
+import persian from "react-date-object/calendars/persian";
+import gregorian from "react-date-object/calendars/gregorian";
+import persian_fa from "react-date-object/locales/persian_fa";
 import type { Paginated } from "@onito/api-client";
 import type {
   Product,
@@ -80,12 +88,38 @@ function isRowOverdue(r: Row): boolean {
   return r.stages.some((s) => s.status === "overdue");
 }
 
+/**
+ * Tehran is a fixed UTC+03:30 (no DST since 2022). A schedule the publisher
+ * typed in the Shamsi calendar is anchored on that local day, so a pick must be
+ * converted to the instant of 00:00 Tehran rather than to the browser's zone.
+ */
+const TEHRAN_OFFSET_MS = (3 * 60 + 30) * 60_000;
+
+/** A Shamsi pick → the ISO instant of 00:00 Tehran on the chosen day. */
+function pickToTehranIso(pick: DateObject): string {
+  const g = new DateObject(pick).convert(gregorian);
+  const utc = Date.UTC(g.year, g.month.number - 1, g.day);
+  return new Date(utc - TEHRAN_OFFSET_MS).toISOString();
+}
+
+/** A stored ISO instant → a Shamsi DateObject for the picker (Tehran day). */
+function tehranIsoToPick(iso: string): DateObject {
+  const shifted = new Date(new Date(iso).getTime() + TEHRAN_OFFSET_MS);
+  return new DateObject({
+    calendar: gregorian,
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  }).convert(persian, persian_fa);
+}
+
 export default function InstallmentsPage() {
   const { api } = useAuth();
 
   // ── product picker ────────────────────────────────────────────────
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
+  const [productsReloadKey, setProductsReloadKey] = useState(0);
   const [productSearch, setProductSearch] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [productId, setProductId] = useState<string | null>(null);
@@ -101,6 +135,17 @@ export default function InstallmentsPage() {
   const [sortKey, setSortKey] = useState<SortKey>("newest");
   const [extras, setExtras] = useState<Set<ExtraKey>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  // ── schedule management ───────────────────────────────────────────
+  const [scheduleStart, setScheduleStart] = useState<DateObject | null>(null);
+  const [intervalMonths, setIntervalMonths] = useState(1);
+  const [shiftDays, setShiftDays] = useState(14);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleMsg, setScheduleMsg] = useState<{
+    tone: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const product = useMemo(
     () => products.find((p) => p.id === productId) ?? null,
@@ -128,9 +173,27 @@ export default function InstallmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, productsReloadKey]);
 
-  // Load report when a product is picked.
+  // Seed the schedule controls from the picked product.
+  useEffect(() => {
+    if (!product) {
+      setScheduleStart(null);
+      setIntervalMonths(1);
+      return;
+    }
+    setScheduleStart(
+      product.installmentStartAt ? tehranIsoToPick(product.installmentStartAt) : null
+    );
+    setIntervalMonths(product.installmentIntervalMonths ?? 1);
+  }, [product]);
+
+  // A fresh product clears any leftover status message.
+  useEffect(() => {
+    setScheduleMsg(null);
+  }, [productId]);
+
+  // Load report when a product is picked (and after any schedule change).
   useEffect(() => {
     if (!productId) {
       setReport(null);
@@ -155,7 +218,7 @@ export default function InstallmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [api, productId]);
+  }, [api, productId, reloadKey]);
 
   const filteredRows: Row[] = useMemo(() => {
     if (!report) return [];
@@ -231,6 +294,91 @@ export default function InstallmentsPage() {
       else next.add(id);
       return next;
     });
+  }
+
+  // ── schedule actions ──────────────────────────────────────────────
+  /** Persist the product's start date + spacing and re-anchor unpaid installments. */
+  async function saveSchedule() {
+    if (!productId || !scheduleStart) return;
+    setScheduleBusy(true);
+    setScheduleMsg(null);
+    try {
+      const res = await api.installments.setProductSchedule({
+        productId,
+        startAt: pickToTehranIso(scheduleStart),
+        intervalMonths,
+      });
+      setScheduleMsg({
+        tone: "ok",
+        text:
+          res.updatedInstallments > 0
+            ? `ثبت شد — ${formatNumberFa(res.updatedInstallments)} قسط در ${formatNumberFa(
+                res.affectedOrders
+              )} سفارش بر اساس تاریخ شروع بازچینی شد.`
+            : "ثبت شد — قسط پرداخت‌نشده‌ای برای بازچینی پیدا نشد.",
+      });
+      setReloadKey((k) => k + 1);
+      setProductsReloadKey((k) => k + 1);
+    } catch (err) {
+      setScheduleMsg({
+        tone: "err",
+        text: err instanceof Error ? err.message : "خطا در ثبت زمان‌بندی اقساط",
+      });
+    } finally {
+      setScheduleBusy(false);
+    }
+  }
+
+  /** Clear the product's start date (existing schedules are left untouched). */
+  async function clearSchedule() {
+    if (!productId) return;
+    setScheduleBusy(true);
+    setScheduleMsg(null);
+    try {
+      await api.installments.setProductSchedule({ productId, startAt: null });
+      setScheduleStart(null);
+      setProductsReloadKey((k) => k + 1);
+      setScheduleMsg({
+        tone: "ok",
+        text: "تاریخ شروع حذف شد؛ سفارش‌های جدید به روال پیش‌فرض برمی‌گردند و اقساط فعلی دست‌نخورده ماندند.",
+      });
+    } catch (err) {
+      setScheduleMsg({
+        tone: "err",
+        text: err instanceof Error ? err.message : "خطا در حذف تاریخ شروع",
+      });
+    } finally {
+      setScheduleBusy(false);
+    }
+  }
+
+  /** Shift every unpaid installment of the product by ±N days. */
+  async function applyShift(days: number) {
+    if (!productId || !days) return;
+    setScheduleBusy(true);
+    setScheduleMsg(null);
+    try {
+      const res = await api.installments.shiftProduct({ productId, days });
+      setScheduleMsg({
+        tone: "ok",
+        text:
+          res.updatedInstallments > 0
+            ? `${formatNumberFa(Math.abs(days))} روز ${
+                days > 0 ? "به تعویق افتاد" : "جلو افتاد"
+              } — ${formatNumberFa(res.updatedInstallments)} قسط در ${formatNumberFa(
+                res.affectedOrders
+              )} سفارش جابجا شد.`
+            : "قسط پرداخت‌نشده‌ای برای جابجایی پیدا نشد.",
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setScheduleMsg({
+        tone: "err",
+        text: err instanceof Error ? err.message : "خطا در جابجایی اقساط",
+      });
+    } finally {
+      setScheduleBusy(false);
+    }
   }
 
   const has = (key: ExtraKey) => extras.has(key);
@@ -630,6 +778,170 @@ export default function InstallmentsPage() {
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
+
+      {productId && product ? (
+        <section className="mb-4 rounded-xl border border-sky-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-start gap-2">
+            <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" />
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">مدیریت زمان‌بندی اقساط</h2>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                تاریخ شروع اقساط این بازی را تعیین کنید تا سررسید همهٔ اقساط (به‌جز پیش‌پرداخت)
+                از همان تاریخ و بر مبنای تقویم شمسی بازچینی شود؛ یا همهٔ اقساط پرداخت‌نشده را با
+                حفظ فاصله، چند روز جابجا کنید. اقساط پرداخت‌شده و پیش‌پرداخت هیچ‌گاه تغییر نمی‌کنند.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-3">
+            {/* start date + spacing */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <CalendarDays className="h-3.5 w-3.5 text-sky-500" />
+                تاریخ شروع اقساط (شمسی)
+              </label>
+              <DatePicker
+                value={scheduleStart}
+                onChange={(d) => setScheduleStart(d)}
+                calendar={persian}
+                locale={persian_fa}
+                format="YYYY/MM/DD"
+                calendarPosition="bottom-start"
+                editable
+                inputClass="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-sky-500"
+                placeholder="مثلاً ۱۴۰۴/۰۶/۱۰"
+              />
+
+              <div className="mt-2 flex items-center gap-2">
+                <label className="text-xs text-slate-600">فاصله اقساط:</label>
+                <select
+                  value={intervalMonths}
+                  onChange={(e) => setIntervalMonths(Number(e.target.value))}
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((m) => (
+                    <option key={m} value={m}>
+                      هر {formatNumberFa(m)} ماه شمسی
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={saveSchedule}
+                  disabled={scheduleBusy || !scheduleStart}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {scheduleBusy ? <Spinner className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+                  ثبت و بازچینی اقساط
+                </button>
+                <button
+                  type="button"
+                  onClick={clearSchedule}
+                  disabled={scheduleBusy || !product.installmentStartAt}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  حذف تاریخ شروع
+                </button>
+              </div>
+            </div>
+
+            {/* bulk shift */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <Shuffle className="h-3.5 w-3.5 text-amber-500" />
+                جابجایی اقساط پرداخت‌نشده (روز)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={shiftDays}
+                  onChange={(e) => setShiftDays(Number(e.target.value))}
+                  className="w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-800 outline-none focus:border-sky-500"
+                />
+                <span className="text-xs text-slate-500">روز</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[7, 14, 30, -7, -14].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setShiftDays(d)}
+                    className={`rounded-md border px-2 py-1 text-[11px] font-bold tabular-nums transition-colors ${
+                      shiftDays === d
+                        ? "border-sky-400 bg-sky-50 text-sky-700"
+                        : "border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
+                    }`}
+                  >
+                    {d > 0 ? `+${formatNumberFa(d)}` : `−${formatNumberFa(Math.abs(d))}`}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => applyShift(shiftDays)}
+                disabled={scheduleBusy || !shiftDays}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {scheduleBusy ? <Spinner className="h-3.5 w-3.5" /> : <Shuffle className="h-3.5 w-3.5" />}
+                اعمال جابجایی
+              </button>
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+                عدد مثبت = تعویق (به عقب)، منفی = جلو افتادن. فاصله بین اقساط ثابت می‌ماند و
+                اقساط پرداخت‌شده جابجا نمی‌شوند.
+              </p>
+            </div>
+
+            {/* current setting */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+              <div className="mb-1.5 text-xs font-bold text-slate-700">وضعیت فعلی این بازی</div>
+              <dl className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-500">تاریخ شروع ثبت‌شده</dt>
+                  <dd className="font-bold text-slate-800">
+                    {product.installmentStartAt ? (
+                      formatDateFa(product.installmentStartAt)
+                    ) : (
+                      <span className="text-slate-400">پیش‌فرض (۳۰ روزه)</span>
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-500">فاصله اقساط</dt>
+                  <dd className="font-bold text-slate-800">
+                    هر {formatNumberFa(product.installmentIntervalMonths ?? 1)} ماه شمسی
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-slate-500">تعداد خریداران</dt>
+                  <dd className="font-bold tabular-nums text-slate-800">
+                    {formatNumberFa(report?.totals.buyers ?? 0)}
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+                اولین قسط هر سفارش روی بیشترین مقدار بین «تاریخ شروع» و «تاریخ سفارش + یک ماه»
+                تنظیم می‌شود.
+              </p>
+            </div>
+          </div>
+
+          {scheduleMsg ? (
+            <div
+              className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
+                scheduleMsg.tone === "ok"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-rose-200 bg-rose-50 text-rose-700"
+              }`}
+            >
+              {scheduleMsg.text}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {!productId ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-16 text-center">

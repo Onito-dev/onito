@@ -553,6 +553,14 @@ export const productSchema = z.object({
   galleryUrls: z.array(z.string()),
   videoUrl: z.string().optional(),
   installmentSupported: z.boolean(),
+  /**
+   * Per-product installment schedule: the Jalaali start date from which a
+   * buyer's monthly installments begin, as an ISO instant (00:00 Tehran of the
+   * chosen day). null/absent = the default 30-day steps.
+   */
+  installmentStartAt: timestamptz().nullable().optional(),
+  /** Spacing between installments, in Jalaali calendar months (default 1). */
+  installmentIntervalMonths: z.number().int().min(1).max(12).optional(),
   paymentPlanIds: z.array(uuid()).optional(),
   targetQuotaCount: z.number().int().optional(),
   minAdvanceDepositPercent: z.number().int().optional(),
@@ -969,6 +977,36 @@ export const updateInstallmentBodySchema = z.object({
   markPaid: z.boolean().optional(),
 });
 export type UpdateInstallmentBody = z.infer<typeof updateInstallmentBodySchema>;
+
+/**
+ * Panel management of a product's installment timing.
+ *
+ * `startAt` is the Jalaali start date as an ISO instant (00:00 Tehran); null
+ * clears it. Setting it re-anchors the unpaid installments of the product's
+ * existing orders, and new orders follow it too.
+ */
+export const productInstallmentScheduleBodySchema = z.object({
+  productId: uuid(),
+  startAt: timestamptz().nullable(),
+  intervalMonths: z.number().int().min(1).max(12).optional(),
+});
+export type ProductInstallmentScheduleBody = z.infer<
+  typeof productInstallmentScheduleBodySchema
+>;
+
+/** Shift a product's unpaid installments by ±N days (spacing preserved). */
+export const shiftProductInstallmentsBodySchema = z.object({
+  productId: uuid(),
+  days: z
+    .number()
+    .int()
+    .min(-3650)
+    .max(3650)
+    .refine((days) => days !== 0, "تعداد روز باید غیرصفر باشد"),
+});
+export type ShiftProductInstallmentsBody = z.infer<
+  typeof shiftProductInstallmentsBodySchema
+>;
 
 // ─── Wallet ─────────────────────────────────────────────────────────────
 

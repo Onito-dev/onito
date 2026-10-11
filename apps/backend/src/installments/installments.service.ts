@@ -16,6 +16,11 @@ import {
 import { InventoryService } from "../inventory/inventory.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import {
+  addJalaliMonths,
+  maxInstant,
+  startOfTehranDay,
+} from "../common/utils/jalali";
 
 const INSTALLMENT_LIST_INCLUDE = {
   order: {
@@ -57,6 +62,8 @@ export interface InstallmentSourceItem {
   id: string;
   lineTotalToman: bigint;
   installmentPlanId?: string | null;
+  /** The product the line belongs to — its per-product schedule applies. */
+  productId?: string | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -124,7 +131,11 @@ export class InstallmentsService {
         item.lineTotalToman + totalInterest + fixedFee * BigInt(count);
 
       const amounts = this.splitAmount(totalWithFees, count);
-      const now = Date.now();
+      const now = new Date();
+      // The advance (installment 1) is always today; every later installment
+      // follows the product's schedule when one is configured (see
+      // buildDueDates), otherwise the historical 30-day step.
+      const dueDates = await this.buildDueDates(db, item, count, now);
 
       await db.paymentInstallment.createMany({
         data: amounts.map((amount, i) => ({
@@ -135,12 +146,51 @@ export class InstallmentsService {
           // line (plan swaps keep paid rows — see orders.updateItem).
           installmentNumber: numberOffset + i + 1,
           amountToman: amount,
-          dueAt: new Date(now + i * 30 * DAY_MS),
+          dueAt: dueDates[i],
           dueLabelFa: numberOffset + i === 0 ? "پیش‌پرداخت" : `قسط ${numberOffset + i + 1}`,
           status: "pending",
         })),
       });
     }
+  }
+
+  /**
+   * Due dates for one plan line's installments.
+   *
+   * The advance («پیش‌پرداخت», index 0) is always `orderedAt`. Every later
+   * installment follows the product's schedule when one is set:
+   *   first = max(installmentStartAt, orderedAt + 1 Jalaali month)
+   *   then  = first + (n - 1) × installmentIntervalMonths
+   * so an order placed before the start date is anchored to it while one placed
+   * after keeps its own day of month. Without a schedule the historical 30-day
+   * step is kept.
+   */
+  private async buildDueDates(
+    db: Prisma.TransactionClient | PrismaService,
+    item: InstallmentSourceItem,
+    count: number,
+    orderedAt: Date
+  ): Promise<Date[]> {
+    const legacy = (i: number) => new Date(orderedAt.getTime() + i * 30 * DAY_MS);
+
+    const product = item.productId
+      ? await db.product.findUnique({
+          where: { id: item.productId },
+          select: { installmentStartAt: true, installmentIntervalMonths: true },
+        })
+      : null;
+    if (!product?.installmentStartAt) {
+      return Array.from({ length: count }, (_, i) => legacy(i));
+    }
+
+    const interval = Math.max(1, product.installmentIntervalMonths);
+    const base = maxInstant(
+      startOfTehranDay(product.installmentStartAt),
+      addJalaliMonths(startOfTehranDay(orderedAt), 1)
+    );
+    return Array.from({ length: count }, (_, i) =>
+      i === 0 ? legacy(0) : addJalaliMonths(base, (i - 1) * interval)
+    );
   }
 
   /**
@@ -648,6 +698,230 @@ export class InstallmentsService {
     });
 
     return result.updated;
+  }
+
+  /**
+   * Where-clause for the UNPAID installments of one product — the only rows a
+   * reschedule may move. Installment 1 («پیش‌پرداخت») is excluded: it is the
+   * advance paid at checkout and is never re-dated. Legacy orders (whose
+   * installments carry no `orderItemId`) are matched through their order.
+   */
+  private unpaidProductInstallments(
+    productId: string
+  ): Prisma.PaymentInstallmentWhereInput {
+    return {
+      status: { not: "paid" },
+      installmentNumber: { gte: 2 },
+      OR: [
+        { orderItem: { productId } },
+        { orderItemId: null, order: { items: { some: { productId } } } },
+      ],
+    };
+  }
+
+  /** Throw unless the caller may manage this product's schedule. */
+  private async assertProductOwned(productId: string, user: AuthUser) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        publisherId: true,
+        installmentStartAt: true,
+        installmentIntervalMonths: true,
+      },
+    });
+    if (!product) throw new NotFoundException("محصول یافت نشد.");
+    if (isStaff(user)) return product;
+    if (isPublisher(user) && product.publisherId === user.publisherId) {
+      return product;
+    }
+    throw new ForbiddenException("دسترسی غیرمجاز — این محصول متعلق به شما نیست.");
+  }
+
+  /**
+   * Set a product's installment start date (and spacing) and re-anchor the
+   * UNPAID installments of its existing orders. The advance is untouched; every
+   * later installment `n` becomes:
+   *   max(startAt, order.createdAt + 1 Jalaali month) + (n - 2) × interval
+   * New orders pick the same rule up at creation (see buildDueDates). Passing a
+   * NULL start date clears the setting without moving anything already issued.
+   */
+  async applyProductSchedule(
+    productId: string,
+    body: { startAt: string | null; intervalMonths?: number },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const product = await this.assertProductOwned(productId, user);
+    const intervalMonths = Math.min(
+      12,
+      Math.max(1, body.intervalMonths ?? product.installmentIntervalMonths ?? 1)
+    );
+    const startAt = body.startAt ? new Date(body.startAt) : null;
+    if (startAt && Number.isNaN(startAt.getTime())) {
+      throw new BadRequestException("تاریخ شروع نامعتبر است.");
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id: productId },
+        data: {
+          installmentStartAt: startAt,
+          installmentIntervalMonths: intervalMonths,
+        },
+      });
+
+      // Clearing the setting moves nothing: it only stops applying to new
+      // orders. Existing schedules are left exactly as the publisher last set.
+      if (!startAt) {
+        return { updatedInstallments: 0, affectedOrders: 0 };
+      }
+
+      const installments = await tx.paymentInstallment.findMany({
+        where: this.unpaidProductInstallments(productId),
+        select: {
+          id: true,
+          installmentNumber: true,
+          dueAt: true,
+          orderId: true,
+          order: { select: { createdAt: true } },
+        },
+      });
+
+      // Group by order so the (order-independent) anchor is computed once.
+      const byOrder = new Map<
+        string,
+        { createdAt: Date; rows: typeof installments }
+      >();
+      for (const inst of installments) {
+        const group = byOrder.get(inst.orderId);
+        if (group) group.rows.push(inst);
+        else byOrder.set(inst.orderId, { createdAt: inst.order.createdAt, rows: [inst] });
+      }
+
+      let updatedInstallments = 0;
+      const anchorDay = startOfTehranDay(startAt);
+      for (const [orderId, group] of byOrder) {
+        const base = maxInstant(
+          anchorDay,
+          addJalaliMonths(startOfTehranDay(group.createdAt), 1)
+        );
+        for (const inst of group.rows) {
+          const dueAt = addJalaliMonths(
+            base,
+            (inst.installmentNumber - 2) * intervalMonths
+          );
+          if (inst.dueAt && inst.dueAt.getTime() === dueAt.getTime()) continue;
+          await tx.paymentInstallment.update({
+            where: { id: inst.id },
+            data: { dueAt },
+          });
+          updatedInstallments += 1;
+        }
+        await tx.orderEvent.create({
+          data: {
+            orderId,
+            actorId: user.id,
+            fromStatus: null,
+            toStatus: null,
+            note: `زمان‌بندی اقساط بر اساس تاریخ شروع اعلامی ناشر بازچینی شد`,
+          },
+        });
+      }
+
+      return { updatedInstallments, affectedOrders: byOrder.size };
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "SET_PRODUCT_INSTALLMENT_SCHEDULE",
+      entityKind: "Product",
+      entityId: productId,
+      previousValue: {
+        startAt: product.installmentStartAt,
+        intervalMonths: product.installmentIntervalMonths,
+      },
+      newValue: {
+        startAt,
+        intervalMonths,
+        updatedInstallments: result.updatedInstallments,
+        affectedOrders: result.affectedOrders,
+      },
+    });
+
+    return {
+      productId,
+      startAt: startAt ? startAt.toISOString() : null,
+      intervalMonths,
+      updatedInstallments: result.updatedInstallments,
+      affectedOrders: result.affectedOrders,
+    };
+  }
+
+  /**
+   * Shift every UNPAID installment (2..N) of a product by `days`, keeping the
+   * spacing between them. The advance is untouched. A negative `days` pulls the
+   * schedule earlier.
+   */
+  async shiftProductInstallments(
+    productId: string,
+    days: number,
+    user: AuthUser,
+    ip?: string
+  ) {
+    await this.assertProductOwned(productId, user);
+    if (!Number.isInteger(days) || days === 0 || Math.abs(days) > 3650) {
+      throw new BadRequestException("تعداد روز جابجایی نامعتبر است.");
+    }
+    const deltaMs = days * DAY_MS;
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const installments = await tx.paymentInstallment.findMany({
+        where: { ...this.unpaidProductInstallments(productId), dueAt: { not: null } },
+        select: { id: true, dueAt: true, orderId: true },
+      });
+
+      let updatedInstallments = 0;
+      const orderIds = new Set<string>();
+      for (const inst of installments) {
+        if (!inst.dueAt) continue;
+        await tx.paymentInstallment.update({
+          where: { id: inst.id },
+          data: { dueAt: new Date(inst.dueAt.getTime() + deltaMs) },
+        });
+        updatedInstallments += 1;
+        orderIds.add(inst.orderId);
+      }
+
+      for (const orderId of orderIds) {
+        await tx.orderEvent.create({
+          data: {
+            orderId,
+            actorId: user.id,
+            fromStatus: null,
+            toStatus: null,
+            note:
+              days > 0
+                ? `سررسید اقساط ${days} روز عقب افتاد`
+                : `سررسید اقساط ${-days} روز جلو افتاد`,
+          },
+        });
+      }
+
+      return { updatedInstallments, affectedOrders: orderIds.size };
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "SHIFT_PRODUCT_INSTALLMENTS",
+      entityKind: "Product",
+      entityId: productId,
+      newValue: { days, ...result },
+    });
+
+    return { productId, days, ...result };
   }
 
   /** Where-clause scoping installments to the caller's own data. */

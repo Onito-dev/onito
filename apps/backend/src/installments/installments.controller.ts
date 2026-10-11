@@ -14,11 +14,15 @@ import type {
   PayInstallmentBody,
   VerifyReceiptBody,
   UpdateInstallmentBody,
+  ProductInstallmentScheduleBody,
+  ShiftProductInstallmentsBody,
 } from "@onito/shared-types";
 import {
   payInstallmentBodySchema,
   verifyReceiptBodySchema,
   updateInstallmentBodySchema,
+  productInstallmentScheduleBodySchema,
+  shiftProductInstallmentsBodySchema,
 } from "@onito/shared-types";
 import { InstallmentsService } from "./installments.service";
 import { AuthGuard } from "../common/guards/auth.guard";
@@ -95,5 +99,42 @@ export class InstallmentsController {
     @Req() req: FastifyRequest
   ) {
     return { success: true, data: await this.installments.update(id, body, user, req.ip) };
+  }
+
+  /**
+   * Finance / publisher: set a product's installment start date (and spacing)
+   * and re-anchor the unpaid installments of its existing orders. New orders of
+   * the product follow the same schedule.
+   */
+  @Post("product-schedule")
+  @Permissions("payments.verify")
+  async setProductSchedule(
+    @Body(new ZodValidationPipe(productInstallmentScheduleBodySchema))
+    body: ProductInstallmentScheduleBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return {
+      success: true,
+      data: await this.installments.applyProductSchedule(body.productId, body, user, req.ip),
+    };
+  }
+
+  /**
+   * Finance / publisher: shift every unpaid installment of a product by ±N
+   * days, preserving the spacing between them.
+   */
+  @Post("product-shift")
+  @Permissions("payments.verify")
+  async shiftProductInstallments(
+    @Body(new ZodValidationPipe(shiftProductInstallmentsBodySchema))
+    body: ShiftProductInstallmentsBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return {
+      success: true,
+      data: await this.installments.shiftProductInstallments(body.productId, body.days, user, req.ip),
+    };
   }
 }

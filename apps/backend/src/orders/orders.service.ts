@@ -1149,7 +1149,12 @@ export class OrdersService {
       // Generate per-line payment installments from the chosen plans.
       const createdItems = await tx.orderItem.findMany({
         where: { orderId: o.id },
-        select: { id: true, lineTotalToman: true, installmentPlanId: true },
+        select: {
+          id: true,
+          lineTotalToman: true,
+          installmentPlanId: true,
+          productId: true,
+        },
       });
       await this.installments.generateForOrderItems(o.id, createdItems, tx);
       // The coupon must reduce the schedule itself, not just the order's
@@ -1596,7 +1601,14 @@ export class OrdersService {
       if (!merged && body.installmentPlanId) {
         await this.installments.generateForOrderItems(
           id,
-          [{ id: item.id, lineTotalToman, installmentPlanId: body.installmentPlanId }],
+          [
+            {
+              id: item.id,
+              lineTotalToman,
+              installmentPlanId: body.installmentPlanId,
+              productId: product.id,
+            },
+          ],
           tx
         );
       }
@@ -1925,7 +1937,14 @@ export class OrdersService {
       if (planChanged) {
         await this.installments.generateForOrderItems(
           id,
-          [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
+          [
+            {
+              id: itemId,
+              lineTotalToman: newLineTotal,
+              installmentPlanId: effectivePlanId,
+              productId: item.productId,
+            },
+          ],
           tx,
           paidCountForLine
         );
@@ -1939,7 +1958,14 @@ export class OrdersService {
           if (!merged && effectivePlanId) {
             await this.installments.generateForOrderItems(
               id,
-              [{ id: itemId, lineTotalToman: newLineTotal, installmentPlanId: effectivePlanId }],
+              [
+                {
+                  id: itemId,
+                  lineTotalToman: newLineTotal,
+                  installmentPlanId: effectivePlanId,
+                  productId: item.productId,
+                },
+              ],
               tx
             );
           }

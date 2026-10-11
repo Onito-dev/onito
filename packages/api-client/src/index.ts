@@ -23,6 +23,8 @@ import type {
   PaymentInstallment,
   Product,
   ProductAddon,
+  ProductInstallmentScheduleBody,
+  ShiftProductInstallmentsBody,
   CashbackReport,
   ProductInstallmentReport,
   ProductSalesReport,
@@ -503,6 +505,29 @@ export function createClient(options: ClientOptions) {
       update: (id: string, body: UpdateInstallmentBody) =>
         request<PaymentInstallment>(`/v1/installments/${id}`, {
           method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      /** Panel: set a product's installment start date (re-anchors unpaid installments). */
+      setProductSchedule: (body: ProductInstallmentScheduleBody) =>
+        request<{
+          productId: string;
+          startAt: string | null;
+          intervalMonths: number;
+          updatedInstallments: number;
+          affectedOrders: number;
+        }>("/v1/installments/product-schedule", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      /** Panel: shift a product's unpaid installments by ±N days (spacing preserved). */
+      shiftProduct: (body: ShiftProductInstallmentsBody) =>
+        request<{
+          productId: string;
+          days: number;
+          updatedInstallments: number;
+          affectedOrders: number;
+        }>("/v1/installments/product-shift", {
+          method: "POST",
           body: JSON.stringify(body),
         }),
     },

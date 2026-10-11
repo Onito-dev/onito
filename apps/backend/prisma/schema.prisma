@@ -341,6 +341,14 @@ model Product {
   galleryUrls               Json     @default("[]") @map("gallery_urls")
   videoUrl                  String?  @map("video_url")
   installmentSupported      Boolean  @default(false) @map("installment_supported")
+  // Per-product installment schedule («زمان‌بندی اقساط»): the date from which a
+  // buyer's monthly installments begin. NULL = the default (each installment 30
+  // days after the order). The advance («پیش‌پرداخت», installment 1) is NEVER
+  // moved by it — only the installments after it are anchored to this date.
+  // Interpreted on the Jalaali (Persian) calendar in Tehran time.
+  installmentStartAt        DateTime? @map("installment_start_at") @db.Timestamptz()
+  // Spacing between installments, in Jalaali calendar months. Default 1 (monthly).
+  installmentIntervalMonths Int      @default(1) @map("installment_interval_months")
   targetQuotaCount          Int?     @map("target_quota_count")
   minAdvanceDepositPercent  Int?     @map("min_advance_deposit_percent")
   // Per-product cashback override (کشبک اختصاصی هر محصول). NULL = the global
