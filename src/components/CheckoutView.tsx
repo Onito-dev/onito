@@ -545,7 +545,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       <div>
         <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">تسویه حساب و نهایی‌سازی سفارش</h1>
         <p className="text-xs text-[var(--cs-text-muted)] mt-1">
-          طرح پرداخت هر محصول از صفحه همان محصول به سبد منتقل شده و در این مرحله فقط نمایش داده می‌شود.
+          طرح پرداخت هر محصول در صفحهٔ خودش انتخاب شده و اینجا فقط نمایش داده می‌شود.
         </p>
       </div>
 
@@ -574,7 +574,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
             {user.addresses.length === 0 && !addressFormOpen && (
               <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                هنوز آدرسی ثبت نکرده‌اید. برای ثبت سفارش، همین‌جا با دکمهٔ «افزودن آدرس جدید» آدرس تحویل را وارد کنید (بعداً از پنل کاربری هم قابل ویرایش است).
+                هنوز آدرسی ثبت نکرده‌اید. برای ثبت سفارش، با دکمهٔ «افزودن آدرس جدید» آدرس تحویل را وارد کنید.
               </p>
             )}
 
@@ -718,18 +718,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             {walletCoversAll && (
               <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
-                <span>پرداخت کامل این سفارش از موجودی کیف پول ({formatToman(walletBalance)})</span>
+                <span>پرداخت کامل سفارش از کیف پول ({formatToman(walletBalance)})</span>
               </label>
             )}
             {walletCoversAdvance && (
               <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-3 cursor-pointer">
                 <input className="mt-0.5" type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
                 <span>
-                  <strong className="block font-black">پرداخت قسط اول ({formatToman(advanceToman)}) از موجودی کیف پول</strong>
+                  <strong className="block font-black">پرداخت قسط اول ({formatToman(advanceToman)}) از کیف پول</strong>
                   <span className="block text-[10px] mt-0.5 leading-relaxed">
-                    موجودی شما {formatToman(walletBalance)} است. فقط قسط اول قابل پرداخت از کیف پول است؛ بقیهٔ اقساط
-                    {finalPayable > 0 ? ` و ${formatToman(finalPayable)} باقی‌مانده امروز ` : ' '}
-                    فقط با کارت‌به‌کارت و ارسال رسید پرداخت می‌شوند.
+                    موجودی شما {formatToman(walletBalance)} است. فقط قسط اول از کیف پول پرداخت می‌شود؛ بقیهٔ اقساط کارت‌به‌کارت است.
                   </span>
                 </span>
               </label>
@@ -737,14 +735,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             {walletBalance > 0 && !walletCoversAll && !walletCoversAdvance && (
               <p className="text-[10px] text-[var(--cs-text-muted)]">
                 {hasInstallmentItems
-                  ? `موجودی کیف پول (${formatToman(walletBalance)}) برای قسط اول (${formatToman(advanceToman)}) کافی نیست؛ قسط اول و بقیه را کارت‌به‌کارت پرداخت کنید.`
-                  : `موجودی کیف پول (${formatToman(walletBalance)}) برای تسویه کامل این سفارش کافی نیست؛ کیف پول یا کل سفارش را می‌پردازد یا (در سفارش اقساطی) فقط قسط اول را.`}
+                  ? `موجودی کیف پول (${formatToman(walletBalance)}) برای قسط اول (${formatToman(advanceToman)}) کافی نیست؛ با کارت‌به‌کارت پرداخت کنید.`
+                  : `موجودی کیف پول (${formatToman(walletBalance)}) برای تسویهٔ کامل این سفارش کافی نیست.`}
               </p>
             )}
-            <div className="p-3.5 rounded-2xl border border-violet-500/40 bg-violet-500/10 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
-              <Check className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
-              <span>انتخاب پلن در صفحه محصول انجام شده است؛ در سبد خرید گزینه جداگانه‌ای برای کارت‌به‌کارت یا اقساط وجود ندارد.</span>
-            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {itemLines.map(line => (
@@ -782,8 +776,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                 <span>
                   {walletPaysAdvance
-                    ? 'قسط اول این سفارش هنگام ثبت، از موجودی کیف پول پرداخت می‌شود؛ بقیهٔ اقساط را در سررسید کارت‌به‌کارت واریز می‌کنید.'
-                    : 'برای قسط اول همه محصولات اقساطی، یک رسید کارت‌به‌کارت در بخش زیر ارسال می‌شود و تا تایید مالی هیچ قسطی پرداخت‌شده محسوب نمی‌شود.'}
+                    ? 'قسط اول هنگام ثبت از کیف پول پرداخت می‌شود؛ بقیهٔ اقساط را در سررسید کارت‌به‌کارت واریز کنید.'
+                    : 'برای قسط اول، یک رسید کارت‌به‌کارت ارسال می‌شود؛ تا تأیید مالی هیچ قسطی پرداخت‌شده نیست.'}
                 </span>
               </div>
             )}
@@ -888,7 +882,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold leading-relaxed pt-2 border-t border-[var(--cs-border-subtle)]">
                   {walletPaysAdvance
                     ? 'قسط اول امروز از کیف پول پرداخت می‌شود؛ قسط‌های بعدی را کارت‌به‌کارت به همین کارت واریز کنید.'
-                    : 'کل مبلغ این سفارش امروز از کیف پول پرداخت می‌شود و واریز کارت‌به‌کارت لازم نیست.'}
+                    : 'کل مبلغ امروز از کیف پول پرداخت می‌شود؛ واریز کارت‌به‌کارت لازم نیست.'}
                 </p>
               ) : (
               <div className="space-y-3 pt-2 border-t border-[var(--cs-border-subtle)]">
@@ -906,14 +900,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 <ReceiptImageUploader
                   receiptImage={receiptImage}
                   onImageChange={image => setReceiptImage(image || '')}
-                  label="تصویر رسید یا اسکرین‌شات واریز (الزامی)"
+                  label="تصویر رسید واریز (الزامی)"
                 />
               </div>
               )}
             </div>
 
           <div className="bg-[var(--cs-surface-deep)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] space-y-1.5">
-            <label className="text-xs font-bold text-[var(--cs-text-secondary)] block">یادداشت برای بسته‌بندی یا ناشر (اختیاری):</label>
+            <label className="text-xs font-bold text-[var(--cs-text-secondary)] block">یادداشت برای بسته‌بندی (اختیاری):</label>
             <textarea
               value={orderNotes}
               onChange={event => setOrderNotes(event.target.value)}
@@ -979,7 +973,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               )}
               {checkoutSavedToman > 0 && (
                 <div className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-300 font-bold">
-                  <span>سود شما نسبت به قیمت قبلی محصولات:</span>
+                  <span>سود شما از تخفیف محصولات:</span>
                   <span className="shrink-0">{formatToman(checkoutSavedToman)}</span>
                 </div>
               )}
@@ -1005,8 +999,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     🎁 {formatToman(checkoutCashback.totalToman)} کشبک به کیف پول شما برمی‌گردد
                   </strong>
                   <span>
-                    به‌ازای هر پرداخت تأییدشده (رسید سفارش یا هر قسط) واریز می‌شود؛ هزینهٔ ارسال و سود/کارمزد اقساط
-                    در محاسبهٔ کشبک حساب نمی‌شوند.
+                    به‌ازای هر پرداخت تأییدشده واریز می‌شود؛ هزینهٔ ارسال و کارمزد اقساط در کشبک حساب نمی‌شوند.
                   </span>
                 </div>
               )}
@@ -1019,7 +1012,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   برای ثبت سفارش ابتدا وارد حساب خود شوید.
                 </p>
                 <p className="text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
-                  سفارش‌ها به‌صورت واقعی در سیستم ثبت می‌شوند و با ورود/ثبت‌نام (کد تایید پیامکی) می‌توانید ادامه دهید.
+                  با ورود یا ثبت‌نام (کد تأیید پیامکی) ادامه دهید.
                 </p>
                 <a
                   href="/profile"
@@ -1054,7 +1047,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             </button>
 
             <p className="text-[10px] text-[var(--cs-text-muted)] text-center">
-              رسید ارسالی پس از بررسی مالی، وضعیت سفارش را به پرداخت‌شده تغییر می‌دهد.
+              رسید شما پس از تأیید مالی، وضعیت سفارش را به «پرداخت‌شده» تغییر می‌دهد.
             </p>
           </div>
         </div>

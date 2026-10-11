@@ -182,7 +182,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 <h3 className="font-bold text-[var(--cs-text)] text-sm">سبد خرید شما خالی است</h3>
                 <p className="text-xs text-[var(--cs-text-muted)] max-w-xs">
-                  بازی‌ها یا پیش‌خریدهای مورد نظر خود را انتخاب کنید تا در اینجا نمایش داده شوند.
+                  بازی یا پیش‌خرید مورد نظرتان را انتخاب کنید.
                 </p>
               </div>
             ) : (
@@ -245,7 +245,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       <div className="bg-[var(--cs-surface)] p-2.5 rounded-xl border border-[var(--cn-200)]/60 dark:border-white/5 space-y-1 text-[11px]">
                         <span className="text-violet-600 dark:text-violet-400 font-bold flex items-center gap-1">
                           <Sparkles className="w-3 h-3" />
-                          افزودنی‌های اختیاری انتخابی:
+                          افزودنی‌های انتخابی:
                         </span>
                         {item.selectedAddons.map((addon) => (
                           <div key={addon.addonId} className="flex items-center justify-between text-[var(--cs-text-muted)]">
@@ -368,7 +368,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 )}
                 <div className="flex justify-between">
                   <span>هزینه ارسال:</span>
-                  <span className="text-[var(--cs-text-muted)]">در مرحله تسویه بر اساس روش انتخابی</span>
+                  <span className="text-[var(--cs-text-muted)]">در مرحلهٔ تسویه</span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-[var(--cs-text)] pt-2 border-t border-[var(--cn-200)]/60 dark:border-white/10">
                   <span>مبلغ قابل پرداخت امروز:</span>
@@ -386,7 +386,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </span>
                   <span className="min-w-0">
                     <strong className="block text-xs font-black text-emerald-700 dark:text-emerald-300">
-                      میزان تخفیف و سود شما از این خرید: {formatToman(savedToman)}
+                      سود شما از تخفیف محصولات: {formatToman(savedToman)}
                     </strong>
                   </span>
                 </div>
@@ -403,7 +403,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       کشبک این سفارش: {formatToman(cashback.totalToman)}
                     </strong>
                     <span className="block text-[10px] font-bold text-[var(--cs-text-secondary)] mt-0.5 leading-relaxed">
-                      پس از تأیید هر پرداخت، همین مبلغ به کیف پول شما برمی‌گردد.
+                      پس از تأیید هر پرداخت به کیف پول برمی‌گردد.
                     </span>
                   </span>
                 </div>
@@ -415,7 +415,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onClick={onProceedToCheckout}
                 className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-violet-600/25 text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2"
               >
-                <span>ادامه فرآیند تسویه حساب و واریز پیش‌ثبت‌نام</span>
+                <span>ادامه و تسویه حساب</span>
                 <ArrowLeft className="w-4 h-4" />
               </button>
 

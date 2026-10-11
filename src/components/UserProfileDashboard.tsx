@@ -525,7 +525,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               </div>
 
               <div className="my-6 relative z-10">
-                <span className="text-xs font-bold text-white/80 block mb-1">موجودی در دسترس برای پرداخت سفارش‌های جدید:</span>
+                <span className="text-xs font-bold text-white/80 block mb-1">موجودی قابل استفاده:</span>
                 <div className="text-3xl sm:text-4xl font-black tracking-tight font-mono">
                   {formatToman(wallet.balanceToman)}
                 </div>
@@ -558,15 +558,16 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                   <span>مزایای پرداخت با کیف پول</span>
-                </h3>                  <p className="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">شارژ کیف پول فقط توسط مدیر مالی انجام می‌شود (خودتان نمی‌توانید موجودی اضافه کنید). با موجودی کافی می‌توانید هزینهٔ سفارش‌های جدید را کامل از کیف پول بپردازید؛ در سفارش‌های اقساطی هم تنها قسط اول (پیش‌پرداخت) از کیف پول قابل پرداخت است و بقیهٔ اقساط فقط با کارت‌به‌کارت.</p>
+                </h3>
+
                 <ul className="text-xs text-[var(--cs-text-secondary)] space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    <span>استفاده از موجودی اعتبار برای تسویه کامل سفارش‌های جدید، در صورت کافی بودن موجودی</span>
+                    <span>تسویهٔ کامل سفارش‌های نقدی، در صورت کافی بودن موجودی</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    <span>در سفارش‌های اقساطی، پرداخت قسط اول (پیش‌پرداخت) از موجودی — بقیهٔ اقساط فقط کارت‌به‌کارت</span>
+                    <span>پرداخت قسط اول سفارش‌های اقساطی — بقیهٔ اقساط فقط کارت‌به‌کارت</span>
                   </li>
                   {/* The default rate is only the fallback now: a product may carry its
                       own override, so the wallet never hides the subject just because
@@ -575,17 +576,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>
                       {liveWallet.cashbackPolicy.isActive && liveWallet.cashbackPolicy.ratePercent > 0
-                        ? `${formatNumberFa(liveWallet.cashbackPolicy.ratePercent)}٪ نرخ پیش‌فرض کش‌بک نقدی`
-                        : 'کش‌بک نقدی روی سفارش‌ها'}
-                      ، به‌ازای هر پرداخت تأییدشده — نرخ اختصاصی هر محصول در صفحهٔ آن و در فاکتور سفارش
-                      نمایش داده می‌شود؛ بدون احتساب هزینهٔ ارسال و سود/کارمزد اقساط
+                        ? `کشبک نقدی ٪${formatNumberFa(liveWallet.cashbackPolicy.ratePercent)} روی هر پرداخت تأییدشده`
+                        : 'کشبک نقدی روی هر پرداخت تأییدشده'}
                     </span>
                   </li>
-                  <li className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    <span>افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود</span>
-                  </li>
                 </ul>
+
+                <p className="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">
+                  شارژ کیف پول فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود.
+                </p>
               </div>
 
               <div className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] flex items-center justify-between text-xs">
@@ -605,10 +604,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   <span>تاریخچه و گردش تراکنش‌های کیف پول</span>
                 </h3>
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">ریز افزایش موجودی، پرداخت سفارش‌ها و پاداش‌های ثبت‌شده</p>
-              </div>                <span className="text-[11px] text-[var(--cs-text-muted)]">
-                  افزایش موجودی فقط توسط مدیر مالی یا کش‌بک سیستم انجام می‌شود؛ موجودی برای تسویهٔ کامل سفارش‌های
-                  جدید و برای قسط اول سفارش‌های اقساطی قابل استفاده است — پرداخت قسط‌های بعدی فقط با کارت‌به‌کارت و ارسال رسید.
-                </span>
+              </div>
             </div>
 
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
@@ -726,7 +722,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   <span>مدیریت و پرداخت اقساط پروژه‌ها</span>
                 </h3>
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
-                  اقساط بر اساس مراحل تولید زمان‌بندی شده‌اند. پس از ارسال فیش، پرداخت تا زمان تایید قفل می‌شود.
+                  اقساط بر اساس مراحل تولید زمان‌بندی شده‌اند؛ پس از ارسال فیش، پرداخت تا تأیید قفل می‌شود.
                 </p>
               </div>
 
@@ -751,7 +747,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <CreditCard className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
                 <h4 className="text-sm font-bold text-[var(--cs-text)]">شما هیچ قسط فعالی ندارید</h4>
                 <p className="text-xs text-[var(--cs-text-muted)] max-w-sm mx-auto">
-                  با ثبت پیش‌خرید در کمپین‌های کیک‌استارتر و انتخاب طرح اقساط، مراحل پرداخت در این قسمت نمایش داده می‌شوند.
+                  با پیش‌خرید و انتخاب طرح اقساط، مراحل پرداخت اینجا نمایش داده می‌شود.
                 </p>
                 {onNavigateHome && (
                   <button
@@ -1162,7 +1158,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <span>اطلاعات حساب کاربری و تنظیمات ورود</span>
               </h3>
               <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
-                نام نمایشی جدا از نام واقعی شماست. نام روی فاکتور و بسته، همان نام گیرندهٔ هر آدرس است.
+                نام نمایشی همان نامی است که در فروشگاه با آن خطاب می‌شوید؛ نام روی بسته، نام گیرندهٔ هر آدرس است.
               </p>
             </div>
 

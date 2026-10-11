@@ -179,7 +179,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
       setReceiptImage(null);
       setReceiptNotes('');
       setSuccessMessage(
-        `رسید قسط شماره ${formatNumberFa(stageNumber)} ثبت شد و در حال بررسی توسط ناشر است؛ تا اعلام نتیجه نیازی به ارسال مجدد نیست.`
+        `رسید قسط شماره ${formatNumberFa(stageNumber)} ثبت شد و در حال بررسی است؛ ارسال مجدد لازم نیست.`
       );
       setTimeout(() => setSuccessMessage(null), 6000);
     } finally {
@@ -322,7 +322,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
           </div>
 
           <p className="text-[11px] text-[var(--cs-text-muted)] leading-relaxed">
-            مبالغ اقساط را مستقیماً به شماره کارت فروشنده واریز کرده و سپس تصویر رسید را در بخش زیر ثبت کنید؛ شماره پیگیری فقط اطلاعات تکمیلی است.
+            مبلغ قسط را به کارت فروشنده واریز کنید و تصویر رسید را در بخش زیر ثبت کنید.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
@@ -453,7 +453,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
                         <div className="space-y-0.5">
                           {isUnderReview && (
                             <span className="block font-bold text-amber-600 dark:text-amber-400">
-                              رسید این قسط ثبت شده و در حال بررسی است؛ لطفاً تا اعلام نتیجه منتظر بمانید.
+                              رسید ثبت شده و در حال بررسی است؛ تا اعلام نتیجه منتظر بمانید.
                             </span>
                           )}
                           {stage.trackingCode && (
@@ -549,7 +549,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
 
         {/* Footer info */}
         <div className="border-t border-[var(--cs-border-subtle)] pt-3 flex items-center justify-between text-[11px] text-[var(--cs-text-muted)]">
-          <span>پرداخت‌ها تماماً به صورت کارت به کارت مستقیم به حساب ناشران انجام می‌پذیرد.</span>
+          <span>پرداخت‌ها فقط کارت‌به‌کارت به حساب ناشر انجام می‌شود.</span>
           <button
             onClick={onClose}
             className="text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 font-bold transition-colors"
