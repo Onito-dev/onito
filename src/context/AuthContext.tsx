@@ -52,6 +52,8 @@ interface AuthContextType {
    * without sending the customer off to the profile page first.
    */
   addAddress: (input: AddressInput) => Promise<UserAddress>;
+  deleteAddress: (id: string) => Promise<void>;
+  setDefaultAddress: (id: string) => Promise<void>;
   refreshAddresses: () => Promise<UserAddress[]>;
   /**
    * Rotate the access token with the stored refresh token.
@@ -450,6 +452,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [tokens]
   );
 
+  /** Delete a customer delivery address and refresh user state. */
+  const deleteAddress = useCallback(
+    async (id: string): Promise<void> => {
+      if (!tokens?.accessToken) {
+        throw new Error('برای حذف آدرس ابتدا وارد حساب خود شوید.');
+      }
+      const res = await fetch(`/api/me/addresses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.message || 'حذف آدرس ناموفق بود.');
+      }
+      const fresh = await loadCustomerAddresses(tokens.accessToken);
+      setUser((prev) => (prev ? { ...prev, addresses: fresh } : prev));
+    },
+    [tokens]
+  );
+
+  /** Set default delivery address and refresh user state. */
+  const setDefaultAddress = useCallback(
+    async (id: string): Promise<void> => {
+      if (!tokens?.accessToken) {
+        throw new Error('برای تغییر آدرس پیش‌فرض ابتدا وارد حساب خود شوید.');
+      }
+      const res = await fetch(`/api/me/addresses/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({ isDefault: true }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.message || 'تغییر آدرس پیش‌فرض ناموفق بود.');
+      }
+      const fresh = await loadCustomerAddresses(tokens.accessToken);
+      setUser((prev) => (prev ? { ...prev, addresses: fresh } : prev));
+    },
+    [tokens]
+  );
+
   /**
    * Rotate the access token. Reads the freshest stored pair, so a concurrent
    * rotation anywhere in the app is not overwritten by a stale closure.
@@ -492,6 +540,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         registerWithOtp,
         updateProfile,
         addAddress,
+        deleteAddress,
+        setDefaultAddress,
         refreshAddresses,
         refreshSession,
         logout,

@@ -727,11 +727,13 @@ export class OrdersService {
     ip?: string
   ) {
     // Resolve the customer record for this user.
-    const customer = await this.prisma.customer.findUnique({
+    let customer = await this.prisma.customer.findUnique({
       where: { userId: user.id },
     });
     if (!customer) {
-      throw new ForbiddenException("پروفایل مشتری یافت نشد.");
+      customer = await this.prisma.customer.create({
+        data: { userId: user.id },
+      });
     }
     if (body.addressId) {
       const address = await this.prisma.customerAddress.findFirst({ where: { id: body.addressId, customerId: customer.id }, select: { id: true } });

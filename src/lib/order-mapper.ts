@@ -31,7 +31,32 @@ function toFaDate(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('fa-IR');
+  return d.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function resolveDueDateDescription(
+  dueAt?: string | null,
+  dueLabelFa?: string | null,
+  installmentNumber?: number
+): string {
+  const number = installmentNumber || 1;
+  const formattedDate = dueAt ? toFaDate(dueAt) : '';
+  const label = dueLabelFa ? String(dueLabelFa).trim() : '';
+  const isGeneric = !label || /^قسط\s*[\d۰-۹]+$/i.test(label) || label === 'پیش‌پرداخت';
+
+  if (formattedDate) {
+    if (number === 1 && !label.includes('روز')) {
+      return `${formattedDate} (هنگام ثبت سفارش)`;
+    }
+    return formattedDate;
+  }
+  if (!isGeneric && label) {
+    return label;
+  }
+  if (number === 1) {
+    return 'هنگام ثبت سفارش (امروز)';
+  }
+  return `${(number - 1) * 30} روز پس از ثبت سفارش`;
 }
 
 /**
@@ -283,17 +308,23 @@ export function mapBackendOrder(raw: JsonObject): Order {
     const inst = (instRaw ?? {}) as JsonObject;
     const payment = (inst.payment ?? {}) as JsonObject;
     const number = toNumber(inst.installmentNumber) || 1;
+    const dueAtStr = inst.dueAt ? String(inst.dueAt) : null;
+    const labelStr = inst.dueLabelFa ? String(inst.dueLabelFa) : null;
+    const dueDateFa = resolveDueDateDescription(dueAtStr, labelStr, number);
+
     return {
       id: inst.id ? String(inst.id) : undefined,
       cartItemId: inst.orderItemId ? String(inst.orderItemId) : undefined,
       installmentNumber: number,
-      title: inst.dueLabelFa
-        ? String(inst.dueLabelFa)
-        : `قسط ${new Intl.NumberFormat('fa-IR').format(number)}`,
+      title: labelStr
+        ? labelStr
+        : number === 1
+          ? 'پیش‌پرداخت'
+          : `قسط ${new Intl.NumberFormat('fa-IR').format(number)}`,
       amountToman: toNumber(inst.amountToman),
       status: mapInstallmentStatus(String(inst.status ?? 'pending')),
-      dueDate: inst.dueAt ? new Date(String(inst.dueAt)).toISOString().slice(0, 10) : '',
-      dueDateFa: inst.dueLabelFa ? String(inst.dueLabelFa) : '',
+      dueDate: dueAtStr ? new Date(dueAtStr).toISOString().slice(0, 10) : '',
+      dueDateFa,
       paidDate: inst.paidAt ? toFaDate(String(inst.paidAt)) : undefined,
       receiptImageUrl: payment.receiptImageUrl
         ? String(payment.receiptImageUrl)
@@ -309,14 +340,20 @@ export function mapBackendOrder(raw: JsonObject): Order {
     const inst = (instRaw ?? {}) as JsonObject;
     const payment = (inst.payment ?? {}) as JsonObject;
     const number = toNumber(inst.installmentNumber) || 1;
+    const dueAtStr = inst.dueAt ? String(inst.dueAt) : null;
+    const labelStr = inst.dueLabelFa ? String(inst.dueLabelFa) : null;
+    const dueDateFa = resolveDueDateDescription(dueAtStr, labelStr, number);
+
     return {
       id: inst.id ? String(inst.id) : undefined,
       cartItemId: inst.orderItemId ? String(inst.orderItemId) : undefined,
       stageNumber: number,
-      stageName: inst.dueLabelFa
-        ? String(inst.dueLabelFa)
-        : `قسط ${new Intl.NumberFormat('fa-IR').format(number)}`,
-      dueDateDescription: inst.dueLabelFa ? String(inst.dueLabelFa) : '',
+      stageName: labelStr
+        ? labelStr
+        : number === 1
+          ? 'پیش‌پرداخت'
+          : `قسط ${new Intl.NumberFormat('fa-IR').format(number)}`,
+      dueDateDescription: dueDateFa,
       amountToman: toNumber(inst.amountToman),
       status: mapInstallmentStatus(String(inst.status ?? 'pending')),
       paidDate: inst.paidAt ? toFaDate(String(inst.paidAt)) : undefined,

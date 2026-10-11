@@ -758,7 +758,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     <div className="space-y-1 border-t border-[var(--cs-border-subtle)] pt-2">
                       {line.breakdown.stages.map(stage => (
                         <div key={stage.stageNumber} className="flex items-center justify-between gap-2 text-[10px]">
-                          <span className="text-[var(--cs-text-secondary)] truncate">{stage.stageName}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[var(--cs-text-secondary)] font-medium shrink-0">{stage.stageName}</span>
+                            {stage.dueDateDescription && (
+                              <span className="text-[9px] text-[var(--cs-text-muted)] bg-[var(--cs-surface)] px-1.5 py-0.5 rounded border border-[var(--cs-border-subtle)] truncate">
+                                {stage.dueDateDescription}
+                              </span>
+                            )}
+                          </div>
                           <span className="text-violet-600 dark:text-violet-400 font-mono shrink-0">{formatToman(stage.amountToman)}</span>
                         </div>
                       ))}

@@ -11,12 +11,12 @@ import { buildPaginated, contains, parsePagination } from "../common/utils/pagin
  * Persian/Arabic digits, `ي`/`ك` variants, punctuation and extra spaces all
  * differ between the imported WooCommerce rows and a hand-typed copy. This key
  * normalizes all of that so duplicates can be merged.
- */
-function normalizeAddressKey(address: {
+ */function normalizeAddressKey(address: {
   postalCode?: string | null;
   fullAddress?: string | null;
   city?: string | null;
   province?: string | null;
+  recipientName?: string | null;
 }): string {
   const clean = (value?: string | null) =>
     String(value ?? "")
@@ -29,8 +29,8 @@ function normalizeAddressKey(address: {
       .toLowerCase();
   const fullAddress = clean(address.fullAddress);
   // The street address identifies the place; a blank one falls back to the
-  // postal code + city so two empty-address rows still collapse together.
-  return fullAddress || `${clean(address.postalCode)}|${clean(address.city)}`;
+  // postal code + city + recipient so distinct addresses without street detail do not collide.
+  return fullAddress || `${clean(address.postalCode)}|${clean(address.city)}|${clean(address.recipientName)}`;
 }
 
 const CUSTOMER_INCLUDE = {
@@ -113,8 +113,10 @@ export class CustomersService {
    * rows are left untouched rather than deleted: orders still reference them.
    */
   async listMyAddresses(user: AuthUser) {
-    const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
-    if (!customer) throw new NotFoundException("پروفایل مشتری یافت نشد.");
+    let customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
+    if (!customer) {
+      customer = await this.prisma.customer.create({ data: { userId: user.id }, select: { id: true } });
+    }
     const addresses = await this.prisma.customerAddress.findMany({
       where: { customerId: customer.id },
       orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
@@ -129,20 +131,42 @@ export class CustomersService {
   }
 
   async createMyAddress(body: CreateCustomerAddressBody, user: AuthUser, ip?: string) {
-    const customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
-    if (!customer) throw new NotFoundException("پروفایل مشتری یافت نشد.");
+    let customer = await this.prisma.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
+    if (!customer) {
+      customer = await this.prisma.customer.create({ data: { userId: user.id }, select: { id: true } });
+    }
 
-    // Idempotent create: re-submitting an address the customer already has (the
-    // same place, whatever the title) returns the existing row instead of adding
-    // yet another duplicate. The ordering matches `listMyAddresses`, so the row
-    // returned is the one the merged list keeps.
+    // Idempotent create / update: if an address for the same place already exists
+    // (e.g. from historical imports or re-typing), refresh it with the user's latest
+    // inputs (recipient, phone, postal code, title, isDefault) instead of discarding them.
     const existing = await this.prisma.customerAddress.findMany({
       where: { customerId: customer.id },
       orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     });
     const key = normalizeAddressKey(body);
     const duplicate = existing.find((address) => normalizeAddressKey(address) === key);
-    if (duplicate) return duplicate;
+    if (duplicate) {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (body.isDefault) {
+          await tx.customerAddress.updateMany({ where: { customerId: customer.id }, data: { isDefault: false } });
+        }
+        return tx.customerAddress.update({
+          where: { id: duplicate.id },
+          data: {
+            title: body.title !== undefined ? body.title : duplicate.title,
+            recipientName: body.recipientName || duplicate.recipientName,
+            phone: body.phone || duplicate.phone,
+            province: body.province || duplicate.province,
+            city: body.city || duplicate.city,
+            postalCode: body.postalCode ?? duplicate.postalCode,
+            fullAddress: body.fullAddress || duplicate.fullAddress,
+            isDefault: body.isDefault !== undefined ? body.isDefault : duplicate.isDefault,
+          },
+        });
+      });
+      await this.audit.write({ actor: user, ip, action: "UPDATE_CUSTOMER_ADDRESS", entityKind: "CustomerAddress", entityId: duplicate.id, newValue: body });
+      return updated;
+    }
 
     const address = await this.prisma.$transaction(async (tx) => {
       if (body.isDefault || !(await tx.customerAddress.count({ where: { customerId: customer.id } }))) {

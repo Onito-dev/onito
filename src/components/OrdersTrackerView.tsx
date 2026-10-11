@@ -839,13 +839,19 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
               {(currentUser?.addresses || []).map(addr => (
                 <div key={addr.id} className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-[var(--cs-border-subtle)] text-xs space-y-1">
                   <div className="flex items-center justify-between">
-                    <strong className="text-[var(--cs-text)] font-bold">{addr.title}</strong>
-                    <span className="text-[10px] bg-violet-500/10 text-violet-600 dark:text-violet-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
+                    <strong className="text-[var(--cs-text)] font-bold">
+                      {addr.title || addr.recipientName || addr.receiverName || 'آدرس تحویل'}
+                    </strong>
+                    {addr.isDefault && (
+                      <span className="text-[10px] bg-violet-500/10 text-violet-600 dark:text-violet-400 px-2 py-0.5 rounded font-bold">پیش‌فرض</span>
+                    )}
                   </div>
-                  <p className="text-[var(--cs-text-secondary)]">{addr.fullAddress}</p>
+                  <p className="text-[var(--cs-text-secondary)]">
+                    {addr.province ? `${addr.province}، ${addr.city}، ` : ''}{addr.fullAddress}
+                  </p>
                   <div className="flex items-center gap-4 text-[var(--cs-text-muted)] text-[11px] pt-1">
                     <span>کد پستی: <strong className="text-[var(--cs-text-secondary)] font-mono">{addr.postalCode}</strong></span>
-                    <span>تحویل‌گیرنده: <strong className="text-[var(--cs-text-secondary)]">{addr.receiverName}</strong></span>
+                    <span>تحویل‌گیرنده: <strong className="text-[var(--cs-text-secondary)]">{addr.recipientName || addr.receiverName || '-'}</strong></span>
                   </div>
                 </div>
               ))}

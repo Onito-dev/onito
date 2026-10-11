@@ -13,7 +13,7 @@
 
 import { storeLogger } from "@onito/logger";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:4200";
+const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:4000";
 
 /** Public catalog endpoints that are safe to cache server-side. */
 const CATALOG_CACHE_PATHS = new Set([

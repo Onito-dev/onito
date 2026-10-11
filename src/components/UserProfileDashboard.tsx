@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Wallet,
   CreditCard,
@@ -67,7 +67,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'wallet' | 'installments' | 'orders' | 'addresses' | 'settings'>(initialTab);
   const { mode, setMode } = useTheme();
-  const { tokens, updateProfile } = useAuth();
+  const {
+    tokens,
+    user: authUser,
+    addAddress,
+    deleteAddress,
+    setDefaultAddress,
+    refreshAddresses,
+    updateProfile,
+  } = useAuth();
 
   // Dedicated Order Installment Payment Modal state
   const [selectedOrderForInstallments, setSelectedOrderForInstallments] = useState<Order | null>(null);
@@ -76,6 +84,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
   // Add Address Modal state
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
+  const [addressSaving, setAddressSaving] = useState(false);
+  const [addressSaveError, setAddressSaveError] = useState<string | null>(null);
   // A recipient (invoice/parcel) name defaults to the customer's REAL name when
   // we know it — never to the display name, which is a nickname.
   const [newRecipientName, setNewRecipientName] = useState(user.fullName || user.displayName);
@@ -84,6 +94,27 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   const [newCity, setNewCity] = useState('تهران');
   const [newFullAddress, setNewFullAddress] = useState('');
   const [newPostalCode, setNewPostalCode] = useState('');
+
+  // Sync recipient name and phone once user credentials load
+  useEffect(() => {
+    if (user.fullName || user.displayName) {
+      setNewRecipientName((prev) => prev || user.fullName || user.displayName || '');
+    }
+    if (user.phone) {
+      setNewPhone((prev) => prev || user.phone || '');
+    }
+  }, [user.fullName, user.displayName, user.phone]);
+
+  // Refresh addresses from backend on mount so customer panel always has the latest persisted data
+  useEffect(() => {
+    if (tokens?.accessToken) {
+      void refreshAddresses().then((fresh) => {
+        if (fresh && fresh.length > 0) {
+          onUpdateUser({ ...user, addresses: fresh });
+        }
+      });
+    }
+  }, [tokens?.accessToken]);
 
   // Toast / Copy notification
   const [copiedText, setCopiedText] = useState<string | null>(null);
@@ -162,56 +193,90 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   // Add Address Handler
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRecipientName || !newFullAddress || !newPostalCode) return;
+    if (!newRecipientName.trim()) {
+      setAddressSaveError('نام تحویل‌گیرنده را وارد کنید.');
+      return;
+    }
+    if (!newPhone.trim()) {
+      setAddressSaveError('شماره تلفن تحویل‌گیرنده را وارد کنید.');
+      return;
+    }
+    if (!newProvince.trim() || !newCity.trim()) {
+      setAddressSaveError('استان و شهر را مشخص کنید.');
+      return;
+    }
+    if (!newFullAddress.trim()) {
+      setAddressSaveError('نشانی کامل پستی را وارد کنید.');
+      return;
+    }
+    if (!newPostalCode.trim()) {
+      setAddressSaveError('کد پستی ۱۰ رقمی را وارد کنید.');
+      return;
+    }
+    if (!tokens?.accessToken) {
+      setAddressSaveError('برای ثبت آدرس ابتدا وارد حساب خود شوید.');
+      return;
+    }
 
-    if (!tokens?.accessToken) return;
-    const response = await fetch('/api/me/addresses', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.accessToken}` }, body: JSON.stringify({ title: 'آدرس تحویل', recipientName: newRecipientName, phone: newPhone, province: newProvince, city: newCity, fullAddress: newFullAddress, postalCode: newPostalCode, isDefault: (user.addresses || []).length === 0 }) });
-    const result = await response.json();
-    if (!response.ok || !result.success) { alert(result.message || 'ثبت آدرس ناموفق بود.'); return; }
-    const newAddr: UserAddress = {
-      id: `addr_${Date.now()}`,
-      recipientName: newRecipientName,
-      phone: newPhone,
-      province: newProvince,
-      city: newCity,
-      fullAddress: newFullAddress,
-      postalCode: newPostalCode,
-      isDefault: (user.addresses || []).length === 0
-    };
+    setAddressSaving(true);
+    setAddressSaveError(null);
+    try {
+      const isFirst = (user.addresses || []).length === 0;
+      const created = await addAddress({
+        title: 'آدرس تحویل',
+        recipientName: newRecipientName.trim(),
+        phone: newPhone.trim(),
+        province: newProvince.trim(),
+        city: newCity.trim(),
+        fullAddress: newFullAddress.trim(),
+        postalCode: newPostalCode.trim(),
+        isDefault: isFirst,
+      });
 
-    const updatedAddresses = [...(user.addresses || []), result.data || newAddr];
-    onUpdateUser({ ...user, addresses: updatedAddresses });
+      const fresh = await refreshAddresses();
+      const updated = fresh.length > 0 ? fresh : [...(user.addresses || []), created];
+      onUpdateUser({ ...user, addresses: updated });
 
-    setIsAddressModalOpen(false);
-    setNewFullAddress('');
-    setNewPostalCode('');
+      setIsAddressModalOpen(false);
+      setNewFullAddress('');
+      setNewPostalCode('');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'ثبت آدرس ناموفق بود.';
+      setAddressSaveError(msg);
+      alert(msg);
+    } finally {
+      setAddressSaving(false);
+    }
   };
 
   // Delete Address
   const handleDeleteAddress = async (addrId: string) => {
     if (!tokens?.accessToken) return;
-    const response = await fetch(`/api/me/addresses/${addrId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${tokens.accessToken}` } });
-    if (!response.ok) { alert('حذف آدرس ناموفق بود.'); return; }
-    const updatedAddresses = (user.addresses || []).filter(a => a.id !== addrId);
-    onUpdateUser({
-      ...user,
-      addresses: updatedAddresses
-    });
+    try {
+      await deleteAddress(addrId);
+      const fresh = await refreshAddresses();
+      onUpdateUser({
+        ...user,
+        addresses: fresh,
+      });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'حذف آدرس ناموفق بود.');
+    }
   };
 
   // Set Default Address
   const handleSetDefaultAddress = async (addrId: string) => {
     if (!tokens?.accessToken) return;
-    const response = await fetch(`/api/me/addresses/${addrId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.accessToken}` }, body: JSON.stringify({ isDefault: true }) });
-    if (!response.ok) { alert('تغییر آدرس پیش‌فرض ناموفق بود.'); return; }
-    const updatedAddresses = (user.addresses || []).map(a => ({
-      ...a,
-      isDefault: a.id === addrId
-    }));
-    onUpdateUser({
-      ...user,
-      addresses: updatedAddresses
-    });
+    try {
+      await setDefaultAddress(addrId);
+      const fresh = await refreshAddresses();
+      onUpdateUser({
+        ...user,
+        addresses: fresh,
+      });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'تغییر آدرس پیش‌فرض ناموفق بود.');
+    }
   };
 
   // Save Profile Details
@@ -742,7 +807,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                             <div className="flex items-center gap-3 text-[11px] text-[var(--cs-text-muted)]">
                               <span className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3 text-[var(--cs-text-muted)]" />
-                                <span>موعد: {item.stage.dueDateDescription}</span>
+                                <span>موعد سررسید: {item.stage.dueDateDescription || 'زمان ثبت سفارش'}</span>
                               </span>
 
                               {item.stage.trackingCode && (
@@ -844,6 +909,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   // the customer to pay installments that do not exist.
                   const orderInstallments = allInstallments.filter(item => item.orderId === order.id);
                   const hasPayableInstallment = orderInstallments.some(item => item.stage.status === 'pending');
+                  const nextPendingInstallment = orderInstallments.find(item => item.stage.status === 'pending');
 
                   return (
                     <div
@@ -851,12 +917,18 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       className="bg-[var(--cs-surface-raised)] p-5 rounded-3xl border border-[var(--cs-border-subtle)] space-y-4 hover:border-[var(--cs-border-medium)] transition-all"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-3 text-xs">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                           <span className="font-bold text-[var(--cs-text)]">سفارش #{order.orderNumber}</span>
                           <span className="text-[var(--cs-text-muted)] font-mono">{order.createdAtFa}</span>
                           {isInstallmentOrder && (
                             <span className="bg-violet-500/20 text-violet-600 dark:text-violet-300 border border-violet-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
                               پرداخت اقساطی
+                            </span>
+                          )}
+                          {nextPendingInstallment && (
+                            <span className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              <span>موعد قسط بعدی: {nextPendingInstallment.stage.dueDateDescription || 'مشخص‌نشده'}</span>
                             </span>
                           )}
                         </div>
@@ -998,69 +1070,82 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               </button>
             </div>
 
-            {(!user.addresses || user.addresses.length === 0) ? (
-              <div className="text-center py-12 space-y-3">
-                <MapPin className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
-                <p className="text-sm text-[var(--cs-text-muted)]">هنوز هیچ آدرسی ثبت نکرده‌اید.</p>
-                <button
-                  onClick={() => setIsAddressModalOpen(true)}
-                  className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline"
-                >
-                  + ثبت اولین آدرس پستی
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {user.addresses.map((addr) => (
-                  <div
-                    key={addr.id}
-                    className={`p-5 rounded-3xl border transition-all space-y-3 relative ${
-                      addr.isDefault
-                        ? 'bg-violet-500/10 border-violet-500/40 shadow-lg'
-                        : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <strong className="text-sm font-bold text-[var(--cs-text)]">{addr.recipientName}</strong>
-                        {addr.isDefault && (
-                          <span className="text-[10px] bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-2 py-0.5 rounded-full">
-                            آدرس پیش‌فرض
-                          </span>
-                        )}
-                      </div>
+            {(() => {
+              const effectiveAddresses =
+                user.addresses && user.addresses.length > 0
+                  ? user.addresses
+                  : authUser?.addresses || [];
 
-                      <div className="flex items-center gap-2">
-                        {!addr.isDefault && (
-                          <button
-                            onClick={() => handleSetDefaultAddress(addr.id)}
-                            className="text-[11px] text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 underline"
-                          >
-                            انتخاب به عنوان پیش‌فرض
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleDeleteAddress(addr.id)}
-                          className="text-[var(--cs-text-muted)] hover:text-rose-600 dark:hover:text-rose-400 p-1 transition-colors"
-                          title="حذف آدرس"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-[var(--cs-text-secondary)] leading-relaxed">
-                      {addr.province}، {addr.city}، {addr.fullAddress}
-                    </p>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)] font-mono">
-                      <span>کد پستی: {addr.postalCode}</span>
-                      <span>تلفن: {addr.phone}</span>
-                    </div>
+              if (effectiveAddresses.length === 0) {
+                return (
+                  <div className="text-center py-12 space-y-3">
+                    <MapPin className="w-12 h-12 text-[var(--cs-text-muted)] mx-auto" />
+                    <p className="text-sm text-[var(--cs-text-muted)]">هنوز هیچ آدرسی ثبت نکرده‌اید.</p>
+                    <button
+                      onClick={() => setIsAddressModalOpen(true)}
+                      className="text-xs font-bold text-violet-600 dark:text-violet-400 hover:underline"
+                    >
+                      + ثبت اولین آدرس پستی
+                    </button>
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {effectiveAddresses.map((addr) => (
+                    <div
+                      key={addr.id}
+                      className={`p-5 rounded-3xl border transition-all space-y-3 relative ${
+                        addr.isDefault
+                          ? 'bg-violet-500/10 border-violet-500/40 shadow-lg'
+                          : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-medium)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <strong className="text-sm font-bold text-[var(--cs-text)]">
+                            {addr.recipientName || addr.receiverName || addr.title || 'تحویل‌گیرنده'}
+                          </strong>
+                          {addr.isDefault && (
+                            <span className="text-[10px] bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-2 py-0.5 rounded-full">
+                              آدرس پیش‌فرض
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {!addr.isDefault && (
+                            <button
+                              onClick={() => handleSetDefaultAddress(addr.id)}
+                              className="text-[11px] text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 underline"
+                            >
+                              انتخاب به عنوان پیش‌فرض
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteAddress(addr.id)}
+                            className="text-[var(--cs-text-muted)] hover:text-rose-600 dark:hover:text-rose-400 p-1 transition-colors"
+                            title="حذف آدرس"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-[var(--cs-text-secondary)] leading-relaxed">
+                        {addr.province}، {addr.city}، {addr.fullAddress}
+                      </p>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-[var(--cs-border-subtle)] text-[11px] text-[var(--cs-text-muted)] font-mono">
+                        <span>کد پستی: {addr.postalCode}</span>
+                        <span>تلفن: {addr.phone || addr.receiverPhone || '-'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1320,11 +1405,26 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 />
               </div>
 
+              {addressSaveError && (
+                <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{addressSaveError}</span>
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold py-3.5 rounded-2xl transition-colors text-xs"
+                disabled={addressSaving}
+                className="w-full bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl transition-colors text-xs flex items-center justify-center gap-2 shadow-lg shadow-violet-600/20"
               >
-                ثبت و ذخیره آدرس
+                {addressSaving ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>در حال ذخیره آدرس...</span>
+                  </>
+                ) : (
+                  'ثبت و ذخیره آدرس'
+                )}
               </button>
             </form>
           </div>
