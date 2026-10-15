@@ -160,21 +160,35 @@ export class OrdersService {
    */
   async pendingReceipts(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
-    const where: Prisma.OrderWhereInput = {
-      paymentStatus: { in: ["receipt_uploaded", "under_review"] },
-      orderStatus: { notIn: ["cancelled", "refunded"] },
-    };
+    const andConditions: Prisma.OrderWhereInput[] = [
+      {
+        orderStatus: { notIn: ["cancelled", "refunded"] },
+      },
+      {
+        OR: [
+          { paymentStatus: { in: ["receipt_uploaded", "under_review"] } },
+          { installments: { some: { status: { in: ["under_review", "pending_review"] } } } },
+          { payments: { some: { status: { in: ["pending", "under_review"] }, receiptImageUrl: { not: null } } } },
+        ],
+      },
+    ];
 
     if (params.search) {
-      where.OR = [
-        { orderNumber: contains(params.search) },
-        { recipientName: contains(params.search) },
-        { recipientPhone: contains(params.search) },
-      ];
+      andConditions.push({
+        OR: [
+          { orderNumber: contains(params.search) },
+          { recipientName: contains(params.search) },
+          { recipientPhone: contains(params.search) },
+        ],
+      });
     }
     if (user.publisherId && user.roles.includes("publisher")) {
-      where.items = { some: { product: { publisherId: user.publisherId } } };
+      andConditions.push({
+        items: { some: { product: { publisherId: user.publisherId } } },
+      });
     }
+
+    const where: Prisma.OrderWhereInput = { AND: andConditions };
 
     const [data, total] = await Promise.all([
       this.prisma.order.findMany({
@@ -205,6 +219,51 @@ export class OrdersService {
               trackingCode: true,
               senderCardLast4: true,
               createdAt: true,
+              installments: {
+                select: {
+                  id: true,
+                  installmentNumber: true,
+                  orderItem: { select: { titleFa: true } },
+                },
+              },
+            },
+          },
+          installments: {
+            where: {
+              OR: [
+                { status: { in: ["under_review", "pending_review"] } },
+                { payment: { status: { in: ["pending", "under_review"] }, receiptImageUrl: { not: null } } },
+              ],
+              ...(user.publisherId && user.roles.includes("publisher")
+                ? { orderItem: { product: { publisherId: user.publisherId } } }
+                : {}),
+            },
+            select: {
+              id: true,
+              installmentNumber: true,
+              amountToman: true,
+              status: true,
+              dueAt: true,
+              dueLabelFa: true,
+              orderItem: {
+                select: {
+                  id: true,
+                  titleFa: true,
+                  product: { select: { id: true, titleFa: true } },
+                },
+              },
+              payment: {
+                select: {
+                  id: true,
+                  amountToman: true,
+                  method: true,
+                  status: true,
+                  receiptImageUrl: true,
+                  trackingCode: true,
+                  senderCardLast4: true,
+                  createdAt: true,
+                },
+              },
             },
           },
         },
@@ -256,6 +315,14 @@ export class OrdersService {
           reviewedAt: true,
           reviewedBy: true,
           createdAt: true,
+          installments: {
+            select: {
+              id: true,
+              installmentNumber: true,
+              dueLabelFa: true,
+              orderItem: { select: { titleFa: true } },
+            },
+          },
           order: {
             select: {
               id: true,

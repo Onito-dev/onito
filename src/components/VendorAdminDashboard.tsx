@@ -99,25 +99,42 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
   }, []);
 
   // 1. Direct order receipts
-  const pendingReceiptOrders = orders.filter(o => o.paymentStatus === 'receipt_uploaded' || o.paymentStatus === 'under_review');
+  const pendingReceiptOrders = orders.filter(
+    (o) =>
+      o.paymentStatus === 'receipt_uploaded' ||
+      o.paymentStatus === 'under_review' ||
+      (Boolean(o.cardToCardDetails?.receiptImageUrl) &&
+        o.paymentStatus !== 'paid' &&
+        o.paymentStatus !== 'verified_paid')
+  );
 
   // 2. Installment stage receipts
   const pendingInstallments: PendingInstallmentItem[] = [];
-  orders.forEach(order => {
-    const rawStages = order.installmentStages || (order.installmentSchedule ? order.installmentSchedule.map(s => ({
-      id: s.id,
-      stageNumber: s.installmentNumber,
-      stageName: s.title,
-      amountToman: s.amountToman,
-      dueDateDescription: s.dueDateFa,
-      status: s.status,
-      paidDate: s.paidDate,
-      trackingCode: s.trackingCode,
-      receiptImageUrl: s.receiptImageUrl
-    })) : []);
+  orders.forEach((order) => {
+    const rawStages =
+      order.installmentStages && order.installmentStages.length > 0
+        ? order.installmentStages
+        : order.installmentSchedule && order.installmentSchedule.length > 0
+          ? order.installmentSchedule.map((s) => ({
+              id: s.id,
+              stageNumber: s.installmentNumber,
+              stageName: s.title,
+              amountToman: s.amountToman,
+              dueDateDescription: s.dueDateFa,
+              status: s.status,
+              paidDate: s.paidDate,
+              trackingCode: s.trackingCode,
+              receiptImageUrl: s.receiptImageUrl,
+            }))
+          : [];
 
-    rawStages.forEach(stage => {
-      if (stage.status === 'under_review' || stage.status === 'pending_review') {
+    rawStages.forEach((stage) => {
+      const isUnderReview =
+        stage.status === 'under_review' ||
+        stage.status === 'pending_review' ||
+        (Boolean(stage.receiptImageUrl) && stage.status !== 'paid');
+
+      if (isUnderReview) {
         pendingInstallments.push({
           orderId: order.id,
           orderNumber: order.orderNumber,
@@ -132,7 +149,7 @@ export const VendorAdminDashboard: React.FC<VendorAdminDashboardProps> = ({
           dueDateFa: stage.dueDateDescription,
           trackingCode: stage.trackingCode,
           receiptImageUrl: stage.receiptImageUrl,
-          campaignTitle: order.items[0]?.gameTitleFa || order.items[0]?.titleFa || 'سفارش بردگیم'
+          campaignTitle: order.items[0]?.gameTitleFa || order.items[0]?.titleFa || 'سفارش بردگیم',
         });
       }
     });

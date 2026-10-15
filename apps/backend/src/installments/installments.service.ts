@@ -40,6 +40,18 @@ const INSTALLMENT_LIST_INCLUDE = {
     },
   },
   paymentPlan: { select: { id: true, nameFa: true, installmentCount: true } },
+  payment: {
+    select: {
+      id: true,
+      status: true,
+      method: true,
+      receiptImageUrl: true,
+      trackingCode: true,
+      senderCardLast4: true,
+      reviewedAt: true,
+      createdAt: true,
+    },
+  },
 } satisfies Prisma.PaymentInstallmentInclude;
 
 const INSTALLMENT_DETAIL_INCLUDE = {
