@@ -76,9 +76,8 @@ const TYPE_OPTIONS = [
 ];
 
 const STATUS_OPTIONS = [
-  { value: "draft", label: "پیش‌نویس" },
-  { value: "active", label: "فعال (نمایش در سایت)" },
-  { value: "archived", label: "بایگانی" },
+  { value: "draft", label: "پیش‌نویس (نیازمند تأیید مدیر برای انتشار)" },
+  { value: "archived", label: "بایگانی (غیرفعال)" },
 ];
 
 function toForm(p: ProductDetail | null, defaultPublisherId: string = ""): FormState {
@@ -373,7 +372,7 @@ export default function ProductForm({ productId }: { productId?: string }) {
             <Field label="وضعیت">
               <select
                 className={inputCls}
-                value={form.status}
+                value={form.status === "archived" ? "archived" : "draft"}
                 onChange={(e) => set({ status: e.target.value })}
               >
                 {STATUS_OPTIONS.map((o) => (
@@ -382,6 +381,9 @@ export default function ProductForm({ productId }: { productId?: string }) {
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                ایجاد یا هرگونه ویرایش محصول پس از ذخیره نیازمند تأیید نهایی مدیر است و پس از تأیید در سایت فعال می‌شود.
+              </p>
             </Field>
           </div>
         </section>

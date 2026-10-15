@@ -280,6 +280,10 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
         </div>
       ) : null}
 
+      <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800">
+        کمپین‌های ایجاد یا ویرایش‌شده توسط ناشر در وضعیت پیش‌نویس ذخیره می‌شوند و پس از بررسی و تأیید نهایی توسط مدیر سامانه منتشر و فعال خواهند شد.
+      </div>
+
       <form onSubmit={submit} className="space-y-4">
         {/* Basic info */}
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

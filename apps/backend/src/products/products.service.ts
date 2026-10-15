@@ -35,6 +35,14 @@ function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
 
 const publisherSelect = { id: true, nameFa: true, slug: true };
 
+function isPublisherOnly(actor: AuthUser): boolean {
+  return (
+    Boolean(actor.roles.includes("publisher")) &&
+    !actor.roles.includes("admin") &&
+    !actor.roles.includes("super_admin")
+  );
+}
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -123,10 +131,27 @@ export class ProductsService {
       data.publisher = { connect: { id: body.publisherId } };
     }
 
+    if (isPublisherOnly(actor)) {
+      data.status = "draft";
+    }
+
     // `slug`/`sku` are unique — a duplicate is a 409, not a 500.
     const product = await withUniqueConflict("محصول", () =>
       this.prisma.product.create({ data })
     );
+
+    if (isPublisherOnly(actor) && actor.publisherId) {
+      await this.prisma.approvalRequest.create({
+        data: {
+          publisherId: actor.publisherId,
+          requesterId: actor.id,
+          entityKind: "Product",
+          entityId: product.id,
+          proposedChanges: { status: "active" },
+          status: "pending",
+        },
+      });
+    }
 
     if (body.paymentPlanIds && body.paymentPlanIds.length > 0) {
       await this.prisma.productPaymentPlan.createMany({
@@ -190,9 +215,51 @@ export class ProductsService {
     delete data.publisher;
     if (publisherReassign) data.publisher = publisherReassign;
 
+    if (isPublisherOnly(actor)) {
+      data.status = "draft";
+    }
+
     const product = await withUniqueConflict("محصول", () =>
       this.prisma.product.update({ where: { id }, data })
     );
+
+    if (isPublisherOnly(actor) && actor.publisherId) {
+      const existingReq = await this.prisma.approvalRequest.findFirst({
+        where: { entityKind: "Product", entityId: id, status: "pending" },
+      });
+      if (existingReq) {
+        await this.prisma.approvalRequest.update({
+          where: { id: existingReq.id },
+          data: {
+            proposedChanges: { status: "active" },
+            reviewedAt: null,
+            reviewerId: null,
+            reviewNote: null,
+          },
+        });
+      } else {
+        await this.prisma.approvalRequest.create({
+          data: {
+            publisherId: actor.publisherId,
+            requesterId: actor.id,
+            entityKind: "Product",
+            entityId: id,
+            proposedChanges: { status: "active" },
+            status: "pending",
+          },
+        });
+      }
+    } else if (!isPublisherOnly(actor) && data.status === "active") {
+      await this.prisma.approvalRequest.updateMany({
+        where: { entityKind: "Product", entityId: id, status: "pending" },
+        data: {
+          status: "approved",
+          reviewerId: actor.id,
+          reviewedAt: new Date(),
+          reviewNote: "تأیید نهایی و فعال‌سازی توسط مدیر",
+        },
+      });
+    }
 
     if (body.paymentPlanIds !== undefined) {
       await this.prisma.productPaymentPlan.deleteMany({

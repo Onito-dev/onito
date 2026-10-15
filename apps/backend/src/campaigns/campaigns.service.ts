@@ -112,6 +112,14 @@ function isPublisher(user: AuthUser): boolean {
   return Boolean(user.publisherId && user.roles.includes("publisher"));
 }
 
+function isPublisherOnly(actor: AuthUser): boolean {
+  return (
+    Boolean(actor.roles.includes("publisher")) &&
+    !actor.roles.includes("admin") &&
+    !actor.roles.includes("super_admin")
+  );
+}
+
 /** Pick only whitelisted fields that are present in the body. */
 function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
   const out: Record<string, unknown> = {};
@@ -176,9 +184,8 @@ export class CampaignsService {
   }
 
   async create(body: CreateCampaignBody, actor: AuthUser, ip?: string) {
-    // Publishers may only create campaigns for their own publisher account.
-    if (isPublisher(actor) && body.publisherId !== actor.publisherId) {
-      throw new ForbiddenException("دسترسی غیرمجاز.");
+    if (isPublisher(actor)) {
+      body.publisherId = actor.publisherId!;
     }
 
     // The linked product must exist and belong to the campaign's publisher.
@@ -201,7 +208,9 @@ export class CampaignsService {
     );
     data.publisher = { connect: { id: body.publisherId } };
     data.product = { connect: { id: body.productId } };
-    if (!data.status) data.status = "draft";
+    if (!data.status || isPublisherOnly(actor)) {
+      data.status = "draft";
+    }
     // Price parity with the product. The order transaction prices a campaign
     // line (without a tier) from `products.price_toman`, so a campaign that
     // advertises its own "base price" shows the buyer a number nothing ever
@@ -229,6 +238,20 @@ export class CampaignsService {
     const campaign = await withUniqueConflict("کمپین", () =>
       this.prisma.campaign.create({ data })
     );
+
+    if (isPublisherOnly(actor) && actor.publisherId) {
+      await this.prisma.approvalRequest.create({
+        data: {
+          publisherId: actor.publisherId,
+          requesterId: actor.id,
+          entityKind: "Campaign",
+          entityId: campaign.id,
+          proposedChanges: { status: "active" },
+          status: "pending",
+        },
+      });
+    }
+
     await this.audit.write({
       actor,
       ip,
@@ -302,9 +325,52 @@ export class CampaignsService {
       ) as unknown as Prisma.CampaignUpdateInput["faqs"];
     }
 
+    if (isPublisherOnly(actor)) {
+      data.status = "draft";
+    }
+
     const campaign = await withUniqueConflict("کمپین", () =>
       this.prisma.campaign.update({ where: { id }, data })
     );
+
+    if (isPublisherOnly(actor) && actor.publisherId) {
+      const existingReq = await this.prisma.approvalRequest.findFirst({
+        where: { entityKind: "Campaign", entityId: id, status: "pending" },
+      });
+      if (existingReq) {
+        await this.prisma.approvalRequest.update({
+          where: { id: existingReq.id },
+          data: {
+            proposedChanges: { status: "active" },
+            reviewedAt: null,
+            reviewerId: null,
+            reviewNote: null,
+          },
+        });
+      } else {
+        await this.prisma.approvalRequest.create({
+          data: {
+            publisherId: actor.publisherId,
+            requesterId: actor.id,
+            entityKind: "Campaign",
+            entityId: id,
+            proposedChanges: { status: "active" },
+            status: "pending",
+          },
+        });
+      }
+    } else if (!isPublisherOnly(actor) && data.status === "active") {
+      await this.prisma.approvalRequest.updateMany({
+        where: { entityKind: "Campaign", entityId: id, status: "pending" },
+        data: {
+          status: "approved",
+          reviewerId: actor.id,
+          reviewedAt: new Date(),
+          reviewNote: "تأیید نهایی و فعال‌سازی توسط مدیر",
+        },
+      });
+    }
+
     await this.audit.write({
       actor,
       ip,
@@ -317,8 +383,12 @@ export class CampaignsService {
     return campaign;
   }
 
-  /** Publish a draft/scheduled campaign — makes it live (active). */
+  /** Publish a draft/scheduled campaign — makes it live (active). Only admins can approve and publish. */
   async publish(id: string, actor: AuthUser, ip?: string) {
+    if (isPublisherOnly(actor)) {
+      throw new ForbiddenException("انتشار و تأیید نهایی کمپین فقط توسط مدیر امکان‌پذیر است.");
+    }
+
     const existing = await this.prisma.campaign.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("کمپین یافت نشد.");
 
@@ -335,6 +405,17 @@ export class CampaignsService {
       where: { id },
       data: { status: "active" },
     });
+
+    await this.prisma.approvalRequest.updateMany({
+      where: { entityKind: "Campaign", entityId: id, status: "pending" },
+      data: {
+        status: "approved",
+        reviewerId: actor.id,
+        reviewedAt: new Date(),
+        reviewNote: "انتشار مستقیم توسط مدیر",
+      },
+    });
+
     await this.audit.write({
       actor,
       ip,

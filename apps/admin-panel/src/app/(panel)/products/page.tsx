@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle } from "lucide-react";
+import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { Product } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -50,6 +50,20 @@ export default function ProductsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
+  const approveProduct = async (id: string) => {
+    setApprovingId(id);
+    setError(null);
+    try {
+      await api.products.update(id, { status: "active" });
+      fetchPage(page);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "خطا در تأیید محصول");
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   const fetchPage = useCallback(
     (targetPage: number) => {
@@ -256,6 +270,18 @@ export default function ProductsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
+                        {row.status === "draft" ? (
+                          <button
+                            type="button"
+                            onClick={() => approveProduct(row.id)}
+                            disabled={approvingId === row.id}
+                            title="تأیید نهایی و فعال‌سازی در سایت"
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 transition-colors hover:bg-emerald-100 border border-emerald-200 shadow-xs cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {approvingId === row.id ? "در حال تأیید…" : "تأیید و انتشار"}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => router.push(`/products/${row.id}/edit`)}
