@@ -381,10 +381,101 @@ export const publisherSchema = z.object({
   contactPerson: z.string().optional(),
   contactEmail: z.string().email().optional(),
   contactPhone: z.string().optional(),
+  permissions: z.array(z.string()).optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });
 export type Publisher = z.infer<typeof publisherSchema>;
+
+export interface PublisherPermissionDefinition {
+  slug: string;
+  labelFa: string;
+  descriptionFa?: string;
+}
+
+export interface PublisherPermissionGroup {
+  id: string;
+  nameFa: string;
+  descriptionFa?: string;
+  permissions: PublisherPermissionDefinition[];
+}
+
+export const PUBLISHER_PERMISSION_GROUPS: PublisherPermissionGroup[] = [
+  {
+    id: "products",
+    nameFa: "مدیریت محصولات",
+    descriptionFa: "دسترسی به محصولات و بازی‌های تولیدی ناشر",
+    permissions: [
+      { slug: "products.read", labelFa: "مشاهده محصولات", descriptionFa: "مشاهده لیست و جزئیات محصولات ناشر" },
+      { slug: "products.create", labelFa: "ثبت محصول جدید", descriptionFa: "ایجاد پیش‌نویس محصول جدید جهت بررسی و تأیید ادمین" },
+      { slug: "products.update", labelFa: "ویرایش محصولات", descriptionFa: "ویرایش مشخصات، تصاویر و توضیحات محصولات" },
+      { slug: "products.delete", labelFa: "حذف محصولات", descriptionFa: "حذف یا آرشیو محصولات ناشر" },
+    ],
+  },
+  {
+    id: "campaigns",
+    nameFa: "کمپین‌های پیش‌خرید",
+    descriptionFa: "ایجاد و پیگیری کمپین‌های پیش‌فروش",
+    permissions: [
+      { slug: "campaigns.read", labelFa: "مشاهده کمپین‌ها", descriptionFa: "مشاهده کمپین‌های فعال و گذشته ناشر" },
+      { slug: "campaigns.create", labelFa: "ایجاد کمپین جدید", descriptionFa: "ثبت کمپین پیش‌فروش جدید جهت بررسی و انتشار توسط ادمین" },
+      { slug: "campaigns.update", labelFa: "ویرایش کمپین", descriptionFa: "ویرایش جزئیات، پاداش‌ها و اطلاعات کمپین" },
+    ],
+  },
+  {
+    id: "orders_shipping",
+    nameFa: "سفارش‌ها و ارسال",
+    descriptionFa: "مدیریت پردازش سفارش‌ها و مرسولات پستی",
+    permissions: [
+      { slug: "orders.read", labelFa: "مشاهده سفارش‌ها", descriptionFa: "مشاهده سفارش‌های شامل بازی‌های این ناشر" },
+      { slug: "orders.update", labelFa: "به‌روزرسانی سفارش", descriptionFa: "تغییر وضعیت آماده‌سازی و ارسال سفارشات" },
+      { slug: "shipping.read", labelFa: "مشاهده مرسوله‌ها", descriptionFa: "مشاهده وضعیت مرسوله‌ها و کدهای رهگیری پستی" },
+    ],
+  },
+  {
+    id: "payments",
+    nameFa: "پرداخت‌ها و رسیدها",
+    descriptionFa: "بررسی فیش‌ها و سوابق تراکنش‌ها",
+    permissions: [
+      { slug: "payments.read", labelFa: "مشاهده پرداخت‌ها", descriptionFa: "مشاهده تراکنش‌های مربوط به سفارشات ناشر" },
+      { slug: "payments.verify", labelFa: "بررسی و تأیید فیش بانکی", descriptionFa: "بررسی رسیدهای کارت‌به‌کارت و تأیید آنها" },
+    ],
+  },
+  {
+    id: "inventory",
+    nameFa: "انبار و موجودی",
+    descriptionFa: "کنترل موجودی اقلام در انبار",
+    permissions: [
+      { slug: "inventory.read", labelFa: "مشاهده موجودی انبار", descriptionFa: "مشاهده تعداد موجودی فیزیکی و رزروشده" },
+      { slug: "inventory.adjust", labelFa: "تغییر و ثبت موجودی", descriptionFa: "ثبت ورود/خروج و اصلاح موجودی کالا" },
+    ],
+  },
+  {
+    id: "coupons",
+    nameFa: "کدهای تخفیف",
+    descriptionFa: "تعریف و مدیریت بن‌ها و کوپن‌های اختصاصی",
+    permissions: [
+      { slug: "coupons.read", labelFa: "مشاهده کدهای تخفیف", descriptionFa: "مشاهده تخفیف‌های اختصاصی ناشر" },
+      { slug: "coupons.create", labelFa: "ایجاد کد تخفیف", descriptionFa: "تعریف کد تخفیف جدید برای محصولات خود" },
+      { slug: "coupons.update", labelFa: "ویرایش کد تخفیف", descriptionFa: "تغییر درصد یا سقف تخفیف" },
+      { slug: "coupons.delete", labelFa: "حذف کد تخفیف", descriptionFa: "غیرفعال‌سازی یا حذف کدهای تخفیف" },
+    ],
+  },
+  {
+    id: "reports_approvals",
+    nameFa: "گزارشات و پیگیری‌ها",
+    descriptionFa: "آمار فروش و سابقه درخواست‌های تایید",
+    permissions: [
+      { slug: "dashboard.read", labelFa: "دسترسی به داشبورد", descriptionFa: "مشاهده خلاصه وضعیت و شاخص‌های کلیدی" },
+      { slug: "reports.read", labelFa: "گزارش‌های فروش", descriptionFa: "دریافت آمار فروش و عملکرد بازی‌ها" },
+      { slug: "approvals.read", labelFa: "پیگیری تاییدها", descriptionFa: "مشاهده وضعیت تایید محصولات و کمپین‌ها توسط ادمین" },
+    ],
+  },
+];
+
+export const DEFAULT_PUBLISHER_PERMISSIONS: string[] = PUBLISHER_PERMISSION_GROUPS.flatMap(
+  (g) => g.permissions.map((p) => p.slug)
+);
 
 /**
  * Publisher create/update: the admin modal sends `null` for untouched fields
@@ -448,10 +539,14 @@ const nullablePartialPublisher = publisherSchema
 
 export type CreatePublisherBody = Partial<
   Omit<z.infer<typeof publisherSchema>, "id" | "createdAt" | "updatedAt">
-> & { nameFa: string; slug: string };
+> & { nameFa: string; slug: string; permissions?: string[] };
 
 export const createPublisherBodySchema = nullablePartialPublisher
-  .extend({ nameFa: z.string().min(1), slug: slug() })
+  .extend({
+    nameFa: z.string().min(1),
+    slug: slug(),
+    permissions: z.array(z.string()).optional(),
+  })
   .transform((v) => stripNulls(v) as CreatePublisherBody);
 
 export const publisherCredentialsSchema = z.object({
@@ -481,7 +576,7 @@ export type UpdatePublisherCredentialsBody = z.infer<typeof updatePublisherCrede
 
 export type UpdatePublisherBody = Partial<
   Omit<z.infer<typeof publisherSchema>, "id" | "createdAt" | "updatedAt">
-> & { panelPassword?: string; panelPhone?: string };
+> & { panelPassword?: string; panelPhone?: string; permissions?: string[] };
 
 /**
  * Result of DELETE /v1/publishers/:id.
@@ -505,6 +600,7 @@ export const updatePublisherBodySchema = nullablePartialPublisher
   .extend({
     panelPassword: z.string().optional(),
     panelPhone: z.string().optional(),
+    permissions: z.array(z.string()).optional(),
   })
   .transform((v) => keepMeaningfulNulls(v) as UpdatePublisherBody);
 

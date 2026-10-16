@@ -2,12 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink, Pencil, Trash2, Plus, AlertTriangle, Key } from "lucide-react";
+import { Search, ExternalLink, Pencil, Trash2, Plus, AlertTriangle, Key, ShieldCheck } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import { formatNumberFa } from "@/lib/format";
 import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, primaryBtn, ghostBtn } from "@/components/ui";
 import PublisherEditModal, { PublisherFormData } from "@/components/PublisherEditModal";
+import PublisherPermissionsModal from "@/components/PublisherPermissionsModal";
 
 interface PublisherRow {
   id: string;
@@ -39,6 +40,9 @@ export default function PublishersPage() {
   // Edit modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingPublisher, setEditingPublisher] = useState<PublisherFormData | null>(null);
+
+  // Permissions modal state
+  const [permissionsTarget, setPermissionsTarget] = useState<PublisherRow | null>(null);
 
   // Delete modal state
   const [deleteTarget, setDeleteTarget] = useState<PublisherRow | null>(null);
@@ -208,6 +212,15 @@ export default function PublishersPage() {
                           <Key className="h-3.5 w-3.5" />
                           <span>رمز پنل</span>
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => setPermissionsTarget(row)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-50 cursor-pointer"
+                          title="تنظیم مجوزها و دسترسی‌های پنل ناشر"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>مجوزها</span>
+                        </button>
                         <Link
                           href={`/publishers/${row.id}`}
                           className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100"
@@ -258,6 +271,14 @@ export default function PublishersPage() {
         onClose={() => setEditModalOpen(false)}
         onSaved={() => fetchPage(page)}
         publisher={editingPublisher}
+      />
+
+      {/* Permissions Modal */}
+      <PublisherPermissionsModal
+        open={permissionsTarget !== null}
+        onClose={() => setPermissionsTarget(null)}
+        onSaved={() => fetchPage(page)}
+        publisher={permissionsTarget}
       />
 
       {/* Delete Confirmation Modal */}

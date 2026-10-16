@@ -26,6 +26,11 @@ import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatDateFa } from "@/lib/format";
 import { Badge, Spinner, ErrorBox, Modal, Field, inputCls, primaryBtn, ghostBtn } from "@/components/ui";
 import PublisherEditModal, { PublisherFormData } from "@/components/PublisherEditModal";
+import PublisherPermissionsModal from "@/components/PublisherPermissionsModal";
+import {
+  PUBLISHER_PERMISSION_GROUPS,
+  DEFAULT_PUBLISHER_PERMISSIONS,
+} from "@onito/shared-types";
 
 interface PublisherDetail {
   id: string;
@@ -46,6 +51,7 @@ interface PublisherDetail {
   contactEmail?: string | null;
   contactPhone?: string | null;
   createdAt: string;
+  permissions?: string[] | null;
   credentials?: {
     publisherId: string;
     publisherName: string;
@@ -90,6 +96,9 @@ export default function PublisherDetailPage() {
 
   // Edit modal
   const [editModalOpen, setEditModalOpen] = useState(false);
+
+  // Permissions modal
+  const [permissionsModalOpen, setPermissionsModalOpen] = useState(false);
 
   // Delete modal
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -224,6 +233,14 @@ export default function PublisherDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPermissionsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-700 shadow-xs hover:bg-sky-100 active:scale-95 transition-all cursor-pointer"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>مدیریت مجوزها</span>
+          </button>
           <button
             type="button"
             onClick={() => setEditModalOpen(true)}
@@ -411,6 +428,91 @@ export default function PublisherDetailPage() {
               </a>
             </div>
           </section>
+
+          {/* Granular Permissions Overview Card */}
+          <section className="rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/70 via-white to-blue-50/40 p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-600 text-white shadow-xs">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <span>دسترسی‌ها و اختیارات پنل اختصاصی</span>
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                      {(publisher.permissions ?? DEFAULT_PUBLISHER_PERMISSIONS).length} از{" "}
+                      {DEFAULT_PUBLISHER_PERMISSIONS.length} دسترسی فعال
+                    </span>
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    سطح دسترسی‌های این تولیدکننده در پنل اختصاصی ناشران
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPermissionsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 shadow-xs hover:bg-sky-100 active:scale-95 transition-all cursor-pointer"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>تغییر و ویرایش دسترسی‌ها</span>
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {PUBLISHER_PERMISSION_GROUPS.map((group) => {
+                const activePerms = group.permissions.filter((p) =>
+                  (publisher.permissions ?? DEFAULT_PUBLISHER_PERMISSIONS).includes(p.slug)
+                );
+                const hasAny = activePerms.length > 0;
+                const isAll = activePerms.length === group.permissions.length;
+
+                return (
+                  <div
+                    key={group.id}
+                    className="rounded-xl border border-slate-200/80 bg-white/90 p-3 shadow-2xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-1 text-xs font-bold text-slate-800">
+                      <span>{group.nameFa}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
+                          isAll
+                            ? "bg-emerald-50 text-emerald-700"
+                            : hasAny
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-400"
+                        }`}
+                      >
+                        {activePerms.length} / {group.permissions.length}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {group.permissions.map((p) => {
+                        const active = (publisher.permissions ?? DEFAULT_PUBLISHER_PERMISSIONS).includes(
+                          p.slug
+                        );
+                        return (
+                          <span
+                            key={p.slug}
+                            className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                              active
+                                ? "bg-sky-50 text-sky-800 border border-sky-100"
+                                : "bg-slate-50 text-slate-300 line-through"
+                            }`}
+                            title={p.descriptionFa}
+                          >
+                            {p.labelFa}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
           {publisher.descriptionFa && (
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="mb-3 text-sm font-bold text-slate-900">درباره ناشر</h2>
@@ -482,6 +584,14 @@ export default function PublisherDetailPage() {
         onClose={() => setEditModalOpen(false)}
         onSaved={fetchData}
         publisher={publisher as unknown as PublisherFormData}
+      />
+
+      {/* Granular Permissions Modal */}
+      <PublisherPermissionsModal
+        open={permissionsModalOpen}
+        onClose={() => setPermissionsModalOpen(false)}
+        onSaved={fetchData}
+        publisher={publisher}
       />
 
       {/* Delete Confirmation Modal */}

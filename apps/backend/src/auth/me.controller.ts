@@ -10,6 +10,7 @@ import {
 import type { UpdateProfileBody } from "@onito/shared-types";
 import { updateProfileBodySchema } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
+import { RbacService } from "./rbac.service";
 import { AuthGuard } from "../common/guards/auth.guard";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { CurrentUser, AuthUser } from "../common/decorators/current-user.decorator";
@@ -35,7 +36,10 @@ const PROFILE_FIELDS = {
 
 @Controller("v1/me")
 export class MeController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rbac: RbacService
+  ) {}
 
   @Get()
   @UseGuards(AuthGuard)
@@ -47,13 +51,15 @@ export class MeController {
 
     if (!found) throw new NotFoundException("کاربر یافت نشد.");
 
+    const rbac = await this.rbac.loadUserRbac(user.id);
+
     return {
       success: true,
       data: {
         user: found,
-        roles: user.roles,
-        permissions: user.permissions,
-        publisherId: user.publisherId ?? null,
+        roles: rbac.roleSlugs,
+        permissions: rbac.permissions,
+        publisherId: rbac.publisherId ?? null,
       },
     };
   }

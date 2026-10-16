@@ -31,6 +31,8 @@ import type {
   Publisher,
   PublisherCredentials,
   PublisherRemoveResult,
+  CreatePublisherBody,
+  UpdatePublisherBody,
   ProductReview,
   ReviewComment,
   ReviewSummary,
@@ -375,9 +377,9 @@ export function createClient(options: ClientOptions) {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Publisher>>("/v1/publishers", {}, params),
       get: (id: string) => request<Publisher & { credentials?: PublisherCredentials }>(`/v1/publishers/${id}`),
-      create: (body: Partial<Publisher>) =>
+      create: (body: CreatePublisherBody) =>
         request<Publisher>("/v1/publishers", { method: "POST", body: JSON.stringify(body) }),
-      update: (id: string, body: Partial<Publisher> & { panelPassword?: string; panelPhone?: string }) =>
+      update: (id: string, body: UpdatePublisherBody) =>
         request<Publisher>(`/v1/publishers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
       /** Removes the publisher, or deactivates it when it owns any history. */
       remove: (id: string) =>

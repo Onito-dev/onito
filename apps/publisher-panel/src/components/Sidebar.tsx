@@ -23,17 +23,17 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { NavProgress } from "@/components/ui";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard },
-  { href: "/campaigns", label: "کمپین‌ها", icon: Megaphone },
-  { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText },
-  { href: "/products", label: "محصولات", icon: Package },
-  { href: "/inventory", label: "موجودی", icon: Warehouse },
-  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
-  { href: "/installments", label: "اقساط", icon: CalendarClock },
-  { href: "/coupons", label: "کدهای تخفیف", icon: Ticket },
-  { href: "/approvals", label: "درخواست‌های من", icon: ClipboardList },
-  { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3 },
+const NAV_ITEMS: { href: string; label: string; icon: LucideIcon; permission?: string }[] = [
+  { href: "/dashboard", label: "داشبورد", icon: LayoutDashboard, permission: "dashboard.read" },
+  { href: "/campaigns", label: "کمپین‌ها", icon: Megaphone, permission: "campaigns.read" },
+  { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText, permission: "payments.verify" },
+  { href: "/products", label: "محصولات", icon: Package, permission: "products.read" },
+  { href: "/inventory", label: "موجودی", icon: Warehouse, permission: "inventory.read" },
+  { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.read" },
+  { href: "/installments", label: "اقساط", icon: CalendarClock, permission: "orders.read" },
+  { href: "/coupons", label: "کدهای تخفیف", icon: Ticket, permission: "coupons.read" },
+  { href: "/approvals", label: "درخواست‌های من", icon: ClipboardList, permission: "approvals.read" },
+  { href: "/reports/product-sales", label: "گزارش فروش محصولات", icon: BarChart3, permission: "reports.read" },
 ];
 
 /**
@@ -108,7 +108,11 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-        {NAV_ITEMS.map(({ href, label, icon }) => {
+        {NAV_ITEMS.filter((item) => {
+          if (!item.permission) return true;
+          if (!me) return true;
+          return Array.isArray(me.permissions) ? me.permissions.includes(item.permission) : true;
+        }).map(({ href, label, icon }) => {
           const pending = pendingHref === href;
           return (
             <Link

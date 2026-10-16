@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { CreatePublisherBody, UpdatePublisherBody } from "@onito/shared-types";
+import { DEFAULT_PUBLISHER_PERMISSIONS } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
@@ -86,8 +87,13 @@ export class PublishersService {
         : null,
     };
 
+    const permissions = Array.isArray(payloadObj.permissions)
+      ? (payloadObj.permissions as string[])
+      : DEFAULT_PUBLISHER_PERMISSIONS;
+
     return {
       ...publisher,
+      permissions,
       credentials,
     };
   }
@@ -267,6 +273,12 @@ export class PublishersService {
       }
     }
 
+    if (body.permissions !== undefined) {
+      data.payload = {
+        permissions: body.permissions,
+      };
+    }
+
     // `slug` is unique — a duplicate publisher slug is a 409, not a 500.
     const publisher = await withUniqueConflict("ناشر", () =>
       this.prisma.publisher.create({ data })
@@ -291,6 +303,17 @@ export class PublishersService {
       if (body[f as keyof UpdatePublisherBody] !== undefined) {
         (data as Record<string, unknown>)[f] = body[f as keyof UpdatePublisherBody];
       }
+    }
+
+    if (body.permissions !== undefined) {
+      const currentPayload =
+        existing.payload && typeof existing.payload === "object"
+          ? (existing.payload as Record<string, unknown>)
+          : {};
+      data.payload = {
+        ...currentPayload,
+        permissions: body.permissions,
+      };
     }
 
     const publisher = await withUniqueConflict("ناشر", () =>
@@ -327,6 +350,21 @@ export class PublishersService {
       previousValue: { nameFa: existing.nameFa, status: existing.status },
       newValue: { nameFa: publisher.nameFa, status: publisher.status },
     });
+
+    if (body.permissions !== undefined) {
+      await this.audit.write({
+        actor,
+        ip,
+        action: "UPDATE_PUBLISHER_PERMISSIONS",
+        entityKind: "Publisher",
+        entityId: id,
+        previousValue: {
+          permissions: (existing.payload as Record<string, unknown> | null)?.permissions ?? null,
+        },
+        newValue: { permissions: body.permissions },
+      });
+    }
+
     return this.get(id);
   }
 
