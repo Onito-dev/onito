@@ -39,6 +39,7 @@ const SUITES = [
   "test-wallet-advance.mjs",
   "test-coupons.mjs",
   "test-order-edit.mjs",
+  "test-publisher-order-create.mjs",
   "test-shipping.mjs",
   "test-inventory.mjs",
   "test-inventory-orders.mjs",

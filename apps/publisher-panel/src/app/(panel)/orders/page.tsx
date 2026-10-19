@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink } from "lucide-react";
+import { Search, ExternalLink, Plus } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -13,7 +13,7 @@ import {
   ORDER_STATUS,
   PAYMENT_STATUS,
 } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, primaryBtn } from "@/components/ui";
 
 /** Row shape returned by GET /v1/orders (list projection). */
 interface OrderRow {
@@ -61,7 +61,9 @@ const PAYMENT_STATUS_OPTIONS = [
 const PAGE_SIZE = 10;
 
 export default function OrdersPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
+
+  const canCreate = Boolean(me?.permissions?.includes("orders.create"));
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -128,11 +130,19 @@ export default function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-6">
-        <h1 className="text-xl font-bold text-slate-900">سفارش‌ها</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          سفارش‌هایی که شامل محصولات شما هستند
-        </p>
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">سفارش‌ها</h1>
+          <p className="mt-1 text-xs text-slate-500">
+            سفارش‌هایی که شامل محصولات شما هستند
+          </p>
+        </div>
+        {canCreate ? (
+          <Link href="/orders/new" className={primaryBtn}>
+            <Plus className="me-1 h-4 w-4" />
+            ثبت سفارش جدید
+          </Link>
+        ) : null}
       </header>
 
       {/* Toolbar */}

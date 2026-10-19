@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
 const ALL_PERMISSIONS = [
   "dashboard.read",
   "products.read", "products.create", "products.update", "products.delete",
-  "orders.read", "orders.update", "orders.cancel", "orders.refund",
+  "orders.read", "orders.create", "orders.update", "orders.cancel", "orders.refund",
   "customers.read", "customers.update",
   "publishers.read", "publishers.create", "publishers.update",
   // Historical settlement rows only: Onito has no publisher payout flow (the
@@ -49,7 +49,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   support_agent: [
     "dashboard.read",
     "products.read",
-    "orders.read", "orders.update",
+    "orders.read", "orders.create", "orders.update",
     "customers.read", "customers.update",
     "payments.read",
     "campaigns.read",
@@ -57,14 +57,14 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   warehouse_manager: [
     "dashboard.read",
     "products.read", "products.update",
-    "orders.read", "orders.update",
+    "orders.read", "orders.create", "orders.update",
     "inventory.read", "inventory.adjust",
     "shipping.read", "shipping.update",
   ],
   sales_manager: [
     "dashboard.read",
     "products.read", "products.update",
-    "orders.read", "orders.update", "orders.cancel",
+    "orders.read", "orders.create", "orders.update", "orders.cancel",
     "customers.read", "customers.update",
     "publishers.read", "publishers.create", "publishers.update",
     "campaigns.read", "campaigns.create", "campaigns.update",
@@ -87,7 +87,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     "dashboard.read",
     "products.read", "products.create", "products.update", "products.delete",
     // products.* are service-scoped to the publisher's own products.
-    "orders.read", "orders.update", // scoped to orders containing their own products
+    "orders.read", "orders.create", "orders.update", // scoped to orders containing their own products
     // campaigns.*: the publisher panel creates/edits its own campaigns.
     // Final approval / publish is reserved for staff/admin.
     "campaigns.read", "campaigns.create", "campaigns.update",

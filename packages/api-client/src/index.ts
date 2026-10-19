@@ -1,11 +1,15 @@
 import type {
   AdjustInventoryBody,
+  BulkAdjustInventoryBody,
   AuthTokens,
   Campaign,
   Coupon,
   CreateCampaignBody,
   CreateCouponBody,
   CreateOrderBody,
+  CreateOrderCustomerBody,
+  CreateOrderOnBehalfBody,
+  OrderCustomerOption,
   AddOrderItemBody,
   AdjustOrderCostBody,
   UpdateOrderBody,
@@ -417,6 +421,22 @@ export function createClient(options: ClientOptions) {
       get: (id: string) => request<Order>(`/v1/orders/${id}`),
       create: (body: CreateOrderBody) =>
         request<Order>("/v1/orders", { method: "POST", body: JSON.stringify(body) }),
+      /** Panel: create an order FOR a specific customer (scoped to own products for a publisher). */
+      createOnBehalf: (body: CreateOrderOnBehalfBody) =>
+        request<Order>("/v1/orders/on-behalf", { method: "POST", body: JSON.stringify(body) }),
+      /** Panel: find customers to attach an on-behalf order to (name or phone). */
+      searchCustomers: (q: string) =>
+        request<{ data: OrderCustomerOption[] }>(
+          "/v1/orders/customers/search",
+          {},
+          { q }
+        ),
+      /** Panel: create (or reuse) the customer of an on-behalf order. */
+      createCustomer: (body: CreateOrderCustomerBody) =>
+        request<OrderCustomerOption>("/v1/orders/customers", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       uploadReceipt: (id: string, body: UploadReceiptBody) =>
         request<Order>(`/v1/orders/${id}/receipt`, { method: "POST", body: JSON.stringify(body) }),
       verifyReceipt: (id: string, body: { action: "approve" | "reject"; reason?: string }) =>
@@ -573,6 +593,21 @@ export function createClient(options: ClientOptions) {
         request<Paginated<InventoryTransaction>>("/v1/inventory/transactions", {}, params),
       adjust: (productId: string, body: AdjustInventoryBody) =>
         request<Inventory>(`/v1/inventory/${productId}/adjust`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      /** Edit several products' stock/threshold in one request (bulk). */
+      bulkAdjust: (body: BulkAdjustInventoryBody) =>
+        request<{
+          updated: number;
+          rows: {
+            productId: string;
+            currentStock: number;
+            reservedStock: number;
+            minimumStock: number;
+            availableStock: number;
+          }[];
+        }>("/v1/inventory/bulk-adjust", {
           method: "POST",
           body: JSON.stringify(body),
         }),

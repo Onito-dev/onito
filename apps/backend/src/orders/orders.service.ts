@@ -5,7 +5,13 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import type { UpdateOrderBody, VerifyReceiptBody } from "@onito/shared-types";
+import type {
+  CreateOrderBody,
+  CreateOrderCustomerBody,
+  CreateOrderOnBehalfBody,
+  UpdateOrderBody,
+  VerifyReceiptBody,
+} from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { InstallmentsService } from "../installments/installments.service";
@@ -52,6 +58,25 @@ interface ResolvedAddonLine {
 }
 
 const EDITABLE_PAYMENT_STATUSES = ["pending", "partially_paid"];
+
+/**
+ * The storefront checkout contract plus the extra fields the panels' on-behalf
+ * flow adds (the customer to order for and typo-free delivery details).
+ */
+type PanelOrderBody = CreateOrderBody & {
+  customerId?: string;
+  markAsPaid?: boolean;
+  province?: string;
+  city?: string;
+  fullAddress?: string;
+  postalCode?: string;
+};
+
+/** How `createOrder` resolves the customer and treats the sale. */
+interface CreateOrderContext {
+  /** A panel operator (admin/publisher) is ordering FOR a chosen customer. */
+  onBehalf?: boolean;
+}
 
 @Injectable()
 export class OrdersService {
@@ -763,48 +788,99 @@ export class OrdersService {
   // ── Customer order creation ─────────────────────────────────────────
 
   /**
-   * Customer creates a new order from the store cart.
-   * Requires a valid JWT (customer role). **Prices are resolved entirely
+   * Customer creates a new order from the store cart. Thin wrapper around
+   * `createOrder` that resolves the customer from the signed-in user.
+   */
+  async create(body: CreateOrderBody, user: AuthUser, ip?: string) {
+    return this.createOrder(body, user, ip);
+  }
+
+  /**
+   * Panel operator (admin / publisher) creates an order FOR a chosen customer.
+   * A publisher may only include its own games; `markAsPaid` settles the order
+   * immediately (a counter/phone sale) instead of awaiting a receipt.
+   */
+  async createOnBehalf(body: CreateOrderOnBehalfBody, user: AuthUser, ip?: string) {
+    return this.createOrder(body, user, ip, { onBehalf: true });
+  }
+
+  /**
+   * Create a new order. Requires a valid JWT. **Prices are resolved entirely
    * server-side** — the client only sends product ids and quantities; unit
    * prices and titles come from the product (or the campaign tier, when one
    * is chosen) and discounts come only from a coupon code. Items may carry
    * an `installmentPlanId` — a payment plan whose stages are generated as
    * payment_installments right inside the order transaction.
+   *
+   * `ctx.onBehalf` switches to the panel flow: the customer comes from
+   * `body.customerId`, delivery details may be typed inline, and a publisher
+   * caller is restricted to its own products.
    */
-  async create(
-    body: {
-      items: { productId: string; quantity: number; campaignId?: string; campaignTierId?: string; installmentPlanId?: string; addons?: { addonId: string; quantity: number }[] }[];
-      shippingFeeToman?: number;
-      shippingMethodId?: string;
-      paymentMethod?: "card_to_card" | "wallet";
-      /**
-       * Settle the FIRST installment of every plan line from the wallet — the
-       * only part of an installment order the wallet may ever pay. Refused when
-       * no line carries a plan (that case is `paymentMethod: "wallet"`).
-       */
-      walletFirstInstallment?: boolean;
-      couponCode?: string;
-      recipientName?: string;
-      recipientPhone?: string;
-      addressId?: string;
-      customerNotes?: string;
-      receiptImageUrl?: string;
-    },
+  private async createOrder(
+    body: PanelOrderBody,
     user: AuthUser,
-    ip?: string
+    ip?: string,
+    ctx: CreateOrderContext = {}
   ) {
-    // Resolve the customer record for this user.
-    let customer = await this.prisma.customer.findUnique({
-      where: { userId: user.id },
-    });
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: { userId: user.id },
+    // Resolve the customer the order belongs to. A storefront checkout orders
+    // for the signed-in user; a panel operator picks the customer explicitly.
+    let customer: { id: string };
+    if (ctx.onBehalf) {
+      if (!body.customerId) throw new BadRequestException("مشتری سفارش را انتخاب کنید.");
+      const picked = await this.prisma.customer.findUnique({
+        where: { id: body.customerId },
+        select: { id: true },
       });
+      if (!picked) throw new NotFoundException("مشتری یافت نشد.");
+      customer = picked;
+    } else {
+      const own = await this.prisma.customer.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      });
+      customer =
+        own ??
+        (await this.prisma.customer.create({
+          data: { userId: user.id },
+          select: { id: true },
+        }));
     }
-    if (body.addressId) {
-      const address = await this.prisma.customerAddress.findFirst({ where: { id: body.addressId, customerId: customer.id }, select: { id: true } });
-      if (!address) throw new BadRequestException("آدرس انتخاب‌شده متعلق به این مشتری نیست.");
+
+    // Resolve the delivery address. A chosen `addressId` must belong to the
+    // customer; an on-behalf order with no saved address saves the typed one.
+    let addressId = body.addressId;
+    if (addressId) {
+      const address = await this.prisma.customerAddress.findFirst({
+        where: { id: addressId, customerId: customer.id },
+        select: { id: true },
+      });
+      if (!address) throw new BadRequestException("آدرس انتخابشده متعلق به این مشتری نیست.");
+    } else if (ctx.onBehalf) {
+      if (
+        !body.recipientName ||
+        !body.recipientPhone ||
+        !body.province ||
+        !body.city ||
+        !body.fullAddress ||
+        !body.postalCode
+      ) {
+        throw new BadRequestException(
+          "برای ثبت سفارش، نام گیرنده، تلفن، استان، شهر، کدپستی و نشانی الزامی است."
+        );
+      }
+      const saved = await this.prisma.customerAddress.create({
+        data: {
+          customerId: customer.id,
+          recipientName: body.recipientName,
+          phone: body.recipientPhone,
+          province: body.province,
+          city: body.city,
+          postalCode: body.postalCode,
+          fullAddress: body.fullAddress,
+        },
+        select: { id: true },
+      });
+      addressId = saved.id;
     }
 
     // Validate product ids exist and read the authoritative price/title.
@@ -1013,6 +1089,17 @@ export class OrdersService {
       });
     }
 
+    // A publisher selling on behalf of a customer may only include its OWN
+    // games — the same isolation the rest of the publisher panel relies on.
+    if (ctx.onBehalf && isPublisher(user)) {
+      const foreign = resolvedItems.find((i) => i.publisherId !== user.publisherId);
+      if (foreign) {
+        throw new ForbiddenException(
+          "شما فقط می‌توانید محصولات خودتان را در این سفارش ثبت کنید."
+        );
+      }
+    }
+
     const totalItemsToman = resolvedItems.reduce(
       (sum, i) => sum + i.lineTotalToman,
       0n,
@@ -1071,6 +1158,21 @@ export class OrdersService {
           : 0n);
       const finalPayable = totalItemsToman + shipFee - discount;
       const paymentMethod = body.paymentMethod ?? "card_to_card";
+      // `markAsPaid` (a panel counter/phone sale) settles the order immediately
+      // with a recorded `manual` payment, exactly like a wallet settlement — but
+      // it can never coexist with an installment schedule or the wallet.
+      const markAsPaid = Boolean(body.markAsPaid) && paymentMethod !== "wallet";
+      const settleNow = paymentMethod === "wallet" || markAsPaid;
+      if (markAsPaid && resolvedItems.some((i) => i.installmentPlanId)) {
+        throw new BadRequestException(
+          "ثبت سفارش اقساطی به‌عنوان پرداخت‌شده امکان‌پذیر نیست؛ ابتدا پیش‌پرداخت را دریافت کنید."
+        );
+      }
+      if (ctx.onBehalf && paymentMethod === "wallet") {
+        throw new BadRequestException(
+          "برای سفارش ثبت‌شده توسط پنل، پرداخت با کیف پول امکان‌پذیر نیست."
+        );
+      }
       // Wallet settlement pays the order IN FULL; combining it with an
       // installment plan would charge the whole price from the wallet AND leave
       // a schedule that is still owed.
@@ -1111,11 +1213,11 @@ export class OrdersService {
           shippingFeeToman: shipFee,
           discountToman: discount,
           finalPayableToman: finalPayable,
-          paymentStatus: paymentMethod === "wallet" ? "paid" : "pending",
-          orderStatus: paymentMethod === "wallet" ? "processing" : "pending_payment",
+          paymentStatus: settleNow ? "paid" : "pending",
+          orderStatus: settleNow ? "processing" : "pending_payment",
           recipientName: body.recipientName,
           recipientPhone: body.recipientPhone,
-          addressId: body.addressId,
+          addressId: addressId,
           customerNotes: body.customerNotes,
           couponCode: body.couponCode,
           items: {
@@ -1166,7 +1268,7 @@ export class OrdersService {
       await this.inventory.syncOrderStock(
         tx,
         o.id,
-        paymentMethod === "wallet" ? "sold" : "held",
+        settleNow ? "sold" : "held",
         user.id
       );
 
@@ -1205,6 +1307,29 @@ export class OrdersService {
         // this branch (the combination is refused above), which is one of the
         // two guards keeping cashback from ever paying an installment — the
         // other is InstallmentsService.pay, which refuses the wallet method.
+        await this.cashback.grant(
+          {
+            sourceKey: cashbackPaymentSourceKey(settlement.id),
+            orderId: o.id,
+            receivedToman: finalPayable,
+          },
+          tx
+        );
+      }
+
+      // A panel counter sale marked paid: record a succeeded `manual` payment
+      // and pay its cashback, mirroring the wallet settlement above. The order
+      // never carries an installment plan here (refused above).
+      if (markAsPaid) {
+        const settlement = await tx.payment.create({
+          data: {
+            orderId: o.id,
+            customerId: customer.id,
+            amountToman: finalPayable,
+            method: "manual",
+            status: "succeeded",
+          },
+        });
         await this.cashback.grant(
           {
             sourceKey: cashbackPaymentSourceKey(settlement.id),
@@ -1294,19 +1419,31 @@ export class OrdersService {
           orderId: o.id,
           actorId: user.id,
           fromStatus: null,
-          toStatus: body.receiptImageUrl ? "receipt_uploaded" : "pending_payment",
-          note: body.receiptImageUrl ? "سفارش با رسید پرداخت ثبت شد" : "سفارش ثبت شد",
+          toStatus: body.receiptImageUrl
+            ? "receipt_uploaded"
+            : settleNow
+              ? "processing"
+              : "pending_payment",
+          note: body.receiptImageUrl
+            ? "سفارش با رسید پرداخت ثبت شد"
+            : markAsPaid
+              ? "سفارش به‌صورت پرداخت‌شده ثبت شد"
+              : "سفارش ثبت شد",
         },
       });
 
-      // Notify the order's publishers of the new order (inside the transaction).
+      // Notify the order's publishers — and, for a panel-created order, the
+      // customer it was created for — inside the transaction.
       await this.notifications.notifyForOrder(
         o.id,
         {
           toPublishers: true,
+          ...(ctx.onBehalf ? { toCustomer: true } : {}),
           type: "new_order",
-          titleFa: "سفارش جدید",
-          bodyFa: `سفارش ${orderNumber} ثبت شد`,
+          titleFa: ctx.onBehalf ? "سفارش جدید برای شما ثبت شد" : "سفارش جدید",
+          bodyFa: ctx.onBehalf
+            ? `سفارش ${orderNumber} برای شما ثبت شد`
+            : `سفارش ${orderNumber} ثبت شد`,
           entityKind: "Order",
           entityId: o.id,
         },
@@ -1355,19 +1492,136 @@ export class OrdersService {
     await this.audit.write({
       actor: user,
       ip,
-      action: "CREATE_ORDER",
+      action: ctx.onBehalf ? "CREATE_ORDER_ON_BEHALF" : "CREATE_ORDER",
       entityKind: "Order",
       entityId: order.order.id,
       newValue: {
         orderNumber,
+        customerId: customer.id,
         finalPayableToman: Number(order.order.finalPayableToman),
         shippingFeeToman: Number(order.order.shippingFeeToman),
         couponCode: body.couponCode ?? null,
         shipmentId: order.shipment?.id ?? null,
+        ...(ctx.onBehalf ? { markAsPaid: Boolean(body.markAsPaid) } : {}),
       },
     });
 
     return { ...order.order, shipment: order.shipment };
+  }
+
+  // ── Panel order customers (admin / publisher) ────────────────────────
+
+  /**
+   * Search customers to attach an on-behalf order to. Matches the name (both
+   * fields) or the phone, case-insensitively, and returns each match with its
+   * saved addresses so the panel can offer a one-tap delivery address.
+   */
+  async searchCustomers(query: Record<string, unknown>) {
+    const q = typeof query.q === "string" ? query.q.trim() : "";
+    if (q.length < 2) return { data: [] };
+
+    const customers = await this.prisma.customer.findMany({
+      where: {
+        user: {
+          OR: [
+            { displayName: contains(q) },
+            { fullName: contains(q) },
+            { phone: contains(q) },
+          ],
+        },
+      },
+      take: 20,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        userId: true,
+        user: { select: { displayName: true, fullName: true, phone: true } },
+        addresses: {
+          orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+          select: {
+            id: true,
+            title: true,
+            recipientName: true,
+            phone: true,
+            province: true,
+            city: true,
+            postalCode: true,
+            fullAddress: true,
+            isDefault: true,
+          },
+        },
+      },
+    });
+
+    return {
+      data: customers.map((c) => ({
+        customerId: c.id,
+        userId: c.userId,
+        displayName: c.user.displayName,
+        fullName: c.user.fullName,
+        phone: c.user.phone,
+        addresses: c.addresses,
+      })),
+    };
+  }
+
+  /**
+   * Lazily create the customer an on-behalf order is for. Only the mobile
+   * number is required; a customer that already exists for that number is
+   * returned as-is (an account merge would be wrong here), which also makes the
+   * call idempotent for the panel's "add customer" box.
+   */
+  async createCustomerForOrder(body: CreateOrderCustomerBody, actor: AuthUser, ip?: string) {
+    const phone = body.phone;
+    let user = await this.prisma.user.findFirst({ where: { phone } });
+    let created = false;
+
+    if (!user) {
+      try {
+        user = await this.prisma.user.create({
+          data: {
+            phone,
+            displayName:
+              body.displayName || body.fullName || `کاربر ${phone.slice(-4)}`,
+            fullName: body.fullName ?? "",
+          },
+        });
+        created = true;
+      } catch {
+        // Unique-race: another request created the same phone first.
+        user = await this.prisma.user.findFirst({ where: { phone } });
+        if (!user) throw new BadRequestException("ثبت مشتری ناموفق بود.");
+      }
+    }
+
+    let customer = await this.prisma.customer.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+    if (!customer) {
+      customer = await this.prisma.customer.create({
+        data: { userId: user.id },
+        select: { id: true },
+      });
+    }
+
+    await this.audit.write({
+      actor,
+      ip,
+      action: "CREATE_ORDER_CUSTOMER",
+      entityKind: "Customer",
+      entityId: customer.id,
+      newValue: { phone, created },
+    });
+
+    return {
+      customerId: customer.id,
+      userId: user.id,
+      displayName: user.displayName,
+      fullName: user.fullName,
+      phone: user.phone,
+      addresses: [],
+    };
   }
 
   // ── Customer receipt upload ──────────────────────────────────────────

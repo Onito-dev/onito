@@ -13,6 +13,8 @@ import {
 import type { FastifyRequest } from "fastify";
 import type {
   CreateOrderBody,
+  CreateOrderCustomerBody,
+  CreateOrderOnBehalfBody,
   UploadReceiptBody,
   VerifyReceiptBody,
   AddOrderItemBody,
@@ -22,6 +24,8 @@ import type {
 } from "@onito/shared-types";
 import {
   createOrderBodySchema,
+  createOrderCustomerBodySchema,
+  createOrderOnBehalfBodySchema,
   uploadReceiptBodySchema,
   verifyReceiptBodySchema,
   addOrderItemBodySchema,
@@ -59,6 +63,38 @@ export class OrdersController {
     @Req() req: FastifyRequest
   ) {
     return { success: true, data: await this.orders.create(body, user, req.ip) };
+  }
+
+  /**
+   * Admin/publisher: create an order FOR a chosen customer. A publisher is
+   * restricted (server-side) to its own products by the service.
+   */
+  @Post("on-behalf")
+  @Permissions("orders.create")
+  async createOnBehalf(
+    @Body(new ZodValidationPipe(createOrderOnBehalfBodySchema)) body: CreateOrderOnBehalfBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.createOnBehalf(body, user, req.ip) };
+  }
+
+  /** Admin/publisher: search customers to attach an on-behalf order to. */
+  @Get("customers/search")
+  @Permissions("orders.create")
+  async searchCustomers(@Query() query: Record<string, unknown>) {
+    return { success: true, data: await this.orders.searchCustomers(query) };
+  }
+
+  /** Admin/publisher: create (or reuse) the customer of an on-behalf order. */
+  @Post("customers")
+  @Permissions("orders.create")
+  async createCustomer(
+    @Body(new ZodValidationPipe(createOrderCustomerBodySchema)) body: CreateOrderCustomerBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.createCustomerForOrder(body, user, req.ip) };
   }
 
   /** Customer: list their own orders (no RBAC permissions required). */

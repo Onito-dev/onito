@@ -1,0 +1,842 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Plus,
+  Trash2,
+  Search,
+  UserPlus,
+  CheckCircle2,
+  ShoppingCart,
+} from "lucide-react";
+import type {
+  CreateOrderOnBehalfBody,
+  OrderCustomerOption,
+  PaymentPlan,
+  Product,
+  ShippingMethod,
+} from "@onito/shared-types";
+import type { Paginated } from "@onito/api-client";
+import { useAuth } from "@/context/AuthContext";
+import { formatToman, formatNumberFa } from "@/lib/format";
+import {
+  Spinner,
+  ErrorBox,
+  Field,
+  inputCls,
+  primaryBtn,
+  ghostBtn,
+  EmptyState,
+} from "@/components/ui";
+
+interface Line {
+  key: string;
+  productId: string;
+  titleFa: string;
+  unitPriceToman: number;
+  quantity: number;
+  installmentSupported: boolean;
+  allowedPlanIds: string[];
+  installmentPlanId: string;
+}
+
+const EMPTY_ADDRESS = {
+  recipientName: "",
+  phone: "",
+  province: "",
+  city: "",
+  postalCode: "",
+  fullAddress: "",
+};
+
+/**
+ * Create an order FOR a specific customer (ثبت سفارش جدید برای مشتری).
+ *
+ * A publisher may only add its OWN products — the backend refuses a foreign
+ * product, and the item picker only lists the publisher's active catalog. The
+ * operator can pay by card-to-card (the customer later uploads a receipt) or
+ * mark a counter/phone sale as paid immediately.
+ */
+export default function NewOrderPage() {
+  const { api, me } = useAuth();
+  const router = useRouter();
+
+  const canCreate = Boolean(me?.permissions?.includes("orders.create"));
+
+  // ── Customer ────────────────────────────────────────────────────────
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerResults, setCustomerResults] = useState<OrderCustomerOption[]>([]);
+  const [customerSearching, setCustomerSearching] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<OrderCustomerOption | null>(null);
+
+  const [showNewCustomer, setShowNewCustomer] = useState(false);
+  const [newPhone, setNewPhone] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newCustomerBusy, setNewCustomerBusy] = useState(false);
+  const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
+
+  // ── Catalog ─────────────────────────────────────────────────────────
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [addProductId, setAddProductId] = useState("");
+  const [addQty, setAddQty] = useState("1");
+  const [lines, setLines] = useState<Line[]>([]);
+
+  const [plans, setPlans] = useState<PaymentPlan[]>([]);
+
+  // ── Delivery ────────────────────────────────────────────────────────
+  const [addressChoice, setAddressChoice] = useState<string>("new");
+  const [newAddress, setNewAddress] = useState({ ...EMPTY_ADDRESS });
+  const [shippingMethods, setShippingMethods] = useState<ShippingMethod[]>([]);
+  const [shippingMethodId, setShippingMethodId] = useState("");
+
+  // ── Payment / extras ────────────────────────────────────────────────
+  const [payMode, setPayMode] = useState<"receipt" | "paid">("receipt");
+  const [coupon, setCoupon] = useState("");
+  const [notes, setNotes] = useState("");
+
+  // ── Submit ──────────────────────────────────────────────────────────
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const hasInstallmentLine = lines.some((l) => Boolean(l.installmentPlanId));
+
+  // Load the publisher's active catalog once.
+  useEffect(() => {
+    let cancelled = false;
+    setProductsLoading(true);
+    api.products
+      .list({ pageSize: 100, status: "active" })
+      .then((res) => {
+        if (cancelled) return;
+        const pag = res as unknown as Paginated<Product>;
+        setProducts(pag.data ?? []);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          setLoadError(err instanceof Error ? err.message : "خطا در دریافت محصولات");
+      })
+      .finally(() => {
+        if (!cancelled) setProductsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  // Load installment plans + shipping methods once.
+  useEffect(() => {
+    let cancelled = false;
+    api.paymentPlans
+      .list()
+      .then((res) => {
+        if (!cancelled) setPlans((res as unknown as PaymentPlan[]).filter((p) => p.isActive));
+      })
+      .catch(() => undefined);
+    api.shipping.methods
+      .public()
+      .then((res) => {
+        if (!cancelled) setShippingMethods(res as unknown as ShippingMethod[]);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  // Debounced customer search.
+  useEffect(() => {
+    const q = customerQuery.trim();
+    if (q.length < 2) {
+      setCustomerResults([]);
+      return;
+    }
+    let cancelled = false;
+    setCustomerSearching(true);
+    const t = setTimeout(() => {
+      api.orders
+        .searchCustomers(q)
+        .then((res) => {
+          if (!cancelled) setCustomerResults(res.data ?? []);
+        })
+        .catch(() => {
+          if (!cancelled) setCustomerResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setCustomerSearching(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [api, customerQuery]);
+
+  // Reset the address choice whenever the customer changes.
+  useEffect(() => {
+    if (!selectedCustomer) {
+      setAddressChoice("new");
+      return;
+    }
+    const preferred =
+      selectedCustomer.addresses.find((a) => a.isDefault) ?? selectedCustomer.addresses[0];
+    setAddressChoice(preferred ? preferred.id : "new");
+  }, [selectedCustomer]);
+
+  const pickCustomer = (c: OrderCustomerOption) => {
+    setSelectedCustomer(c);
+    setCustomerQuery("");
+    setCustomerResults([]);
+  };
+
+  async function createCustomer() {
+    setNewCustomerError(null);
+    const phone = newPhone.trim();
+    if (!phone) {
+      setNewCustomerError("شماره موبایل مشتری را وارد کنید.");
+      return;
+    }
+    setNewCustomerBusy(true);
+    try {
+      const created = await api.orders.createCustomer({
+        phone,
+        displayName: newName.trim() || undefined,
+        fullName: newName.trim() || undefined,
+      });
+      pickCustomer(created);
+      setShowNewCustomer(false);
+      setNewPhone("");
+      setNewName("");
+    } catch (err) {
+      setNewCustomerError(err instanceof Error ? err.message : "خطا در ثبت مشتری");
+    } finally {
+      setNewCustomerBusy(false);
+    }
+  }
+
+  function addLine() {
+    if (!addProductId) return;
+    const product = products.find((p) => p.id === addProductId);
+    if (!product) return;
+    const qty = Math.max(1, Number(addQty) || 1);
+    setLines((prev) => {
+      const existing = prev.find((l) => l.productId === product.id && !l.installmentPlanId);
+      if (existing) {
+        return prev.map((l) =>
+          l === existing ? { ...l, quantity: Math.min(99, l.quantity + qty) } : l
+        );
+      }
+      return [
+        ...prev,
+        {
+          key: `${product.id}-${Date.now()}`,
+          productId: product.id,
+          titleFa: product.titleFa,
+          unitPriceToman: Number(product.priceToman) || 0,
+          quantity: qty,
+          installmentSupported: Boolean(product.installmentSupported),
+          allowedPlanIds: product.paymentPlanIds ?? [],
+          installmentPlanId: "",
+        },
+      ];
+    });
+    setAddProductId("");
+    setAddQty("1");
+  }
+
+  const plansForLine = (line: Line) =>
+    line.allowedPlanIds.length > 0
+      ? plans.filter((p) => line.allowedPlanIds.includes(p.id))
+      : plans;
+
+  const estimatedTotal = useMemo(() => {
+    const items = lines.reduce((sum, l) => sum + l.unitPriceToman * l.quantity, 0);
+    const method = shippingMethods.find((m) => m.id === shippingMethodId);
+    return items + (method ? Number(method.baseCostToman) || 0 : 0);
+  }, [lines, shippingMethods, shippingMethodId]);
+
+  async function submit() {
+    setSubmitError(null);
+    if (!selectedCustomer) {
+      setSubmitError("ابتدا مشتری را انتخاب کنید.");
+      return;
+    }
+    if (lines.length === 0) {
+      setSubmitError("حداقل یک محصول به سفارش اضافه کنید.");
+      return;
+    }
+    if (!shippingMethodId) {
+      setSubmitError("روش ارسال را انتخاب کنید.");
+      return;
+    }
+    if (addressChoice === "new") {
+      if (
+        !newAddress.recipientName.trim() ||
+        !newAddress.phone.trim() ||
+        !newAddress.province.trim() ||
+        !newAddress.city.trim() ||
+        !newAddress.postalCode.trim() ||
+        !newAddress.fullAddress.trim()
+      ) {
+        setSubmitError("اطلاعات کامل آدرس تحویل (نام گیرنده، تلفن، استان، شهر، کدپستی و نشانی) را وارد کنید.");
+        return;
+      }
+    }
+
+    const body: CreateOrderOnBehalfBody = {
+      customerId: selectedCustomer.customerId,
+      items: lines.map((l) => ({
+        productId: l.productId,
+        quantity: l.quantity,
+        ...(l.installmentPlanId ? { installmentPlanId: l.installmentPlanId } : {}),
+      })),
+      shippingMethodId,
+      paymentMethod: "card_to_card",
+      ...(payMode === "paid" && !hasInstallmentLine ? { markAsPaid: true } : {}),
+      ...(addressChoice !== "new"
+        ? { addressId: addressChoice }
+        : {
+            recipientName: newAddress.recipientName.trim(),
+            recipientPhone: newAddress.phone.trim(),
+            province: newAddress.province.trim(),
+            city: newAddress.city.trim(),
+            postalCode: newAddress.postalCode.trim(),
+            fullAddress: newAddress.fullAddress.trim(),
+          }),
+      ...(coupon.trim() ? { couponCode: coupon.trim() } : {}),
+      ...(notes.trim() ? { customerNotes: notes.trim() } : {}),
+    };
+
+    setSubmitting(true);
+    try {
+      const created = await api.orders.createOnBehalf(body);
+      router.push(`/orders/${created.id}`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "خطا در ثبت سفارش");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (me && !canCreate) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <ErrorBox message="شما دسترسی «ثبت سفارش جدید» را ندارید." />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <header className="mb-6">
+        <Link
+          href="/orders"
+          className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
+        >
+          <ArrowRight className="h-3.5 w-3.5" />
+          بازگشت به سفارش‌ها
+        </Link>
+        <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+          <ShoppingCart className="h-5 w-5 text-sky-600" />
+          ثبت سفارش جدید
+        </h1>
+        <p className="mt-1 text-xs text-slate-500">
+          سفارشی برای یک مشتری مشخص از میان محصولات خودتان ثبت کنید.
+        </p>
+      </header>
+
+      {loadError ? (
+        <div className="mb-4">
+          <ErrorBox message={loadError} />
+        </div>
+      ) : null}
+
+      {/* ── Customer ── */}
+      <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">۱. مشتری</h2>
+
+        {selectedCustomer ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+            <div className="flex items-center gap-2 text-sm text-emerald-800">
+              <CheckCircle2 className="h-4 w-4" />
+              <span className="font-medium">
+                {selectedCustomer.displayName || selectedCustomer.fullName || "مشتری"}
+              </span>
+              {selectedCustomer.phone ? (
+                <span dir="ltr" className="text-xs text-emerald-700">
+                  {selectedCustomer.phone}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCustomer(null)}
+              className="text-xs font-medium text-emerald-700 hover:underline"
+            >
+              تغییر مشتری
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={customerQuery}
+                onChange={(e) => setCustomerQuery(e.target.value)}
+                placeholder="جستجوی مشتری با نام یا شماره موبایل…"
+                className={`${inputCls} pe-9`}
+              />
+            </div>
+
+            {customerSearching ? (
+              <div className="flex justify-center py-4">
+                <Spinner className="h-5 w-5" />
+              </div>
+            ) : customerResults.length > 0 ? (
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200">
+                {customerResults.map((c) => (
+                  <li key={c.customerId}>
+                    <button
+                      type="button"
+                      onClick={() => pickCustomer(c)}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-start text-sm transition-colors hover:bg-slate-50"
+                    >
+                      <span className="font-medium text-slate-800">
+                        {c.displayName || c.fullName || "بدون نام"}
+                      </span>
+                      {c.phone ? (
+                        <span dir="ltr" className="text-xs text-slate-400">
+                          {c.phone}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : customerQuery.trim().length >= 2 ? (
+              <p className="text-xs text-slate-400">مشتری‌ای یافت نشد.</p>
+            ) : null}
+
+            <div className="border-t border-slate-100 pt-3">
+              {!showNewCustomer ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewCustomer(true)}
+                  className={ghostBtn}
+                >
+                  <UserPlus className="me-1 h-4 w-4" />
+                  افزودن مشتری جدید
+                </button>
+              ) : (
+                <div className="space-y-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="شماره موبایل *">
+                      <input
+                        dir="ltr"
+                        value={newPhone}
+                        onChange={(e) => setNewPhone(e.target.value)}
+                        placeholder="09123456789"
+                        className={inputCls}
+                      />
+                    </Field>
+                    <Field label="نام و نام خانوادگی">
+                      <input
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        placeholder="اختیاری"
+                        className={inputCls}
+                      />
+                    </Field>
+                  </div>
+                  {newCustomerError ? <ErrorBox message={newCustomerError} /> : null}
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowNewCustomer(false)}
+                      className={ghostBtn}
+                    >
+                      انصراف
+                    </button>
+                    <button
+                      type="button"
+                      disabled={newCustomerBusy}
+                      onClick={createCustomer}
+                      className={primaryBtn}
+                    >
+                      {newCustomerBusy ? "در حال ثبت…" : "ثبت مشتری"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* ── Items ── */}
+      <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">۲. اقلام سفارش</h2>
+
+        {productsLoading ? (
+          <div className="flex justify-center py-6">
+            <Spinner className="h-6 w-6" />
+          </div>
+        ) : products.length === 0 ? (
+          <EmptyState title="محصول فعالی ندارید" description="برای ثبت سفارش ابتدا یک محصول فعال بسازید." />
+        ) : (
+          <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 p-3">
+            <div className="min-w-56 flex-1">
+              <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                انتخاب محصول
+              </label>
+              <select
+                value={addProductId}
+                onChange={(e) => setAddProductId(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">انتخاب محصول…</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.titleFa} — {formatToman(Number(p.priceToman))}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="w-20">
+              <label className="mb-1 block text-[11px] font-semibold text-slate-500">تعداد</label>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={addQty}
+                onChange={(e) => setAddQty(e.target.value)}
+                aria-label="تعداد"
+                className={`${inputCls} text-center tabular-nums`}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={!addProductId}
+              onClick={addLine}
+              className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-700 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              افزودن
+            </button>
+          </div>
+        )}
+
+        {lines.length > 0 ? (
+          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-semibold text-slate-500">
+                  <th className="px-3 py-2.5 text-start">محصول</th>
+                  <th className="px-3 py-2.5 text-start">قیمت واحد</th>
+                  <th className="px-3 py-2.5 text-start">تعداد</th>
+                  <th className="px-3 py-2.5 text-start">طرح اقساطی</th>
+                  <th className="px-3 py-2.5 text-start">جمع</th>
+                  <th className="px-3 py-2.5 text-start"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {lines.map((line) => (
+                  <tr key={line.key}>
+                    <td className="px-3 py-2.5 font-medium text-slate-800">{line.titleFa}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-600">
+                      {formatToman(line.unitPriceToman)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setLines((prev) =>
+                            prev.map((l) =>
+                              l.key === line.key
+                                ? { ...l, quantity: Math.max(1, Math.min(99, Number(e.target.value) || 1)) }
+                                : l
+                            )
+                          )
+                        }
+                        aria-label="تعداد"
+                        className="w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-center text-xs tabular-nums outline-none focus:border-sky-500"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {line.installmentSupported && plansForLine(line).length > 0 ? (
+                        <select
+                          value={line.installmentPlanId}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              prev.map((l) =>
+                                l.key === line.key ? { ...l, installmentPlanId: e.target.value } : l
+                              )
+                            )
+                          }
+                          className="w-full max-w-44 rounded-lg border border-slate-300 px-2 py-1.5 text-xs outline-none focus:border-sky-500"
+                        >
+                          <option value="">پرداخت یکجا</option>
+                          {plansForLine(line).map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nameFa} ({formatNumberFa(p.installmentCount)} قسط)
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 tabular-nums font-medium text-slate-900">
+                      {formatToman(line.unitPriceToman * line.quantity)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setLines((prev) => prev.filter((l) => l.key !== line.key))}
+                        className="rounded-lg p-1.5 text-rose-500 transition-colors hover:bg-rose-50"
+                        aria-label="حذف قلم"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
+
+      {/* ── Delivery ── */}
+      <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">۳. آدرس تحویل و ارسال</h2>
+
+        {selectedCustomer && selectedCustomer.addresses.length > 0 ? (
+          <div className="mb-3 space-y-2">
+            {selectedCustomer.addresses.map((a) => (
+              <label
+                key={a.id}
+                className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  addressChoice === a.id
+                    ? "border-sky-500 bg-sky-50"
+                    : "border-slate-200 bg-white hover:bg-slate-50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="address"
+                  checked={addressChoice === a.id}
+                  onChange={() => setAddressChoice(a.id)}
+                  className="mt-1 accent-sky-600"
+                />
+                <span className="text-slate-700">
+                  <span className="font-medium">{a.recipientName}</span>
+                  {a.isDefault ? (
+                    <span className="ms-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">
+                      پیش‌فرض
+                    </span>
+                  ) : null}
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    {a.province}، {a.city} — {a.fullAddress}
+                  </span>
+                </span>
+              </label>
+            ))}
+            <label
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
+                addressChoice === "new"
+                  ? "border-sky-500 bg-sky-50"
+                  : "border-slate-200 bg-white hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name="address"
+                checked={addressChoice === "new"}
+                onChange={() => setAddressChoice("new")}
+                className="accent-sky-600"
+              />
+              آدرس جدید
+            </label>
+          </div>
+        ) : null}
+
+        {addressChoice === "new" ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="نام گیرنده *">
+              <input
+                value={newAddress.recipientName}
+                onChange={(e) => setNewAddress((s) => ({ ...s, recipientName: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="تلفن گیرنده *">
+              <input
+                dir="ltr"
+                value={newAddress.phone}
+                onChange={(e) => setNewAddress((s) => ({ ...s, phone: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="استان *">
+              <input
+                value={newAddress.province}
+                onChange={(e) => setNewAddress((s) => ({ ...s, province: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="شهر *">
+              <input
+                value={newAddress.city}
+                onChange={(e) => setNewAddress((s) => ({ ...s, city: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+            <Field label="کدپستی *">
+              <input
+                dir="ltr"
+                value={newAddress.postalCode}
+                onChange={(e) => setNewAddress((s) => ({ ...s, postalCode: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="نشانی کامل *">
+                <textarea
+                  rows={2}
+                  value={newAddress.fullAddress}
+                  onChange={(e) => setNewAddress((s) => ({ ...s, fullAddress: e.target.value }))}
+                  className={inputCls}
+                />
+              </Field>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-3">
+          <Field label="روش ارسال *">
+            <select
+              value={shippingMethodId}
+              onChange={(e) => setShippingMethodId(e.target.value)}
+              className={inputCls}
+            >
+              <option value="">انتخاب روش ارسال…</option>
+              {shippingMethods.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nameFa}
+                  {m.baseCostToman ? ` — ${formatToman(Number(m.baseCostToman))}` : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      </section>
+
+      {/* ── Payment & extras ── */}
+      <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">۴. پرداخت</h2>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setPayMode("receipt")}
+            className={`rounded-xl border px-3 py-2.5 text-start transition-colors ${
+              payMode === "receipt"
+                ? "border-violet-500 bg-violet-50 ring-1 ring-violet-200"
+                : "border-slate-200 bg-white hover:bg-slate-50"
+            }`}
+          >
+            <span className="block text-sm font-semibold text-slate-800">
+              کارت‌به‌کارت (در انتظار رسید)
+            </span>
+            <span className="mt-0.5 block text-[11px] text-slate-500">
+              مشتری بعداً رسید پرداخت را بارگذاری می‌کند.
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={hasInstallmentLine}
+            onClick={() => setPayMode("paid")}
+            className={`rounded-xl border px-3 py-2.5 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              payMode === "paid"
+                ? "border-violet-500 bg-violet-50 ring-1 ring-violet-200"
+                : "border-slate-200 bg-white hover:bg-slate-50"
+            }`}
+          >
+            <span className="block text-sm font-semibold text-slate-800">
+              ثبت به‌عنوان پرداخت‌شده (تسویه دستی)
+            </span>
+            <span className="mt-0.5 block text-[11px] text-slate-500">
+              برای فروش حضوری/تلفنی؛ سفارش مستقیماً پرداخت‌شده ثبت می‌شود.
+            </span>
+          </button>
+        </div>
+        {hasInstallmentLine ? (
+          <p className="mt-2 text-[11px] text-amber-600">
+            سفارش اقساطی به‌صورت پرداخت‌شده ثبت نمی‌شود؛ پس از دریافت پیش‌پرداخت آن را تأیید کنید.
+          </p>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="کد تخفیف (اختیاری)">
+            <input
+              dir="ltr"
+              value={coupon}
+              onChange={(e) => setCoupon(e.target.value)}
+              placeholder="مثلاً SUMMER10"
+              className={inputCls}
+            />
+          </Field>
+          <Field label="یادداشت مشتری (اختیاری)">
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className={inputCls}
+            />
+          </Field>
+        </div>
+      </section>
+
+      {/* ── Summary ── */}
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between text-sm">
+          <span className="text-slate-500">جمع اقلام</span>
+          <span className="tabular-nums text-slate-800">
+            {formatToman(lines.reduce((s, l) => s + l.unitPriceToman * l.quantity, 0))}
+          </span>
+        </div>
+        <div className="mb-3 flex items-center justify-between border-t border-slate-100 pt-3 text-sm font-bold text-slate-900">
+          <span>برآورد مبلغ نهایی (با ارسال)</span>
+          <span className="tabular-nums">{formatToman(estimatedTotal)}</span>
+        </div>
+        <p className="mb-3 text-[11px] text-slate-400">
+          مبلغ نهایی توسط سرور محاسبه می‌شود؛ تخفیف کد و هزینه ارسال دقیق ممکن است با این برآورد
+          اندکی تفاوت داشته باشد.
+        </p>
+
+        {submitError ? <ErrorBox message={submitError} /> : null}
+
+        <div className="mt-3 flex justify-end gap-2">
+          <Link href="/orders" className={ghostBtn}>
+            انصراف
+          </Link>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={submit}
+            className={primaryBtn}
+          >
+            {submitting ? "در حال ثبت…" : "ثبت سفارش"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

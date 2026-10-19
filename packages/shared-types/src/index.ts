@@ -428,6 +428,7 @@ export const PUBLISHER_PERMISSION_GROUPS: PublisherPermissionGroup[] = [
     descriptionFa: "مدیریت پردازش سفارش‌ها و مرسولات پستی",
     permissions: [
       { slug: "orders.read", labelFa: "مشاهده سفارش‌ها", descriptionFa: "مشاهده سفارش‌های شامل بازی‌های این ناشر" },
+      { slug: "orders.create", labelFa: "ثبت سفارش جدید", descriptionFa: "ایجاد سفارش برای یک مشتری مشخص از میان بازی‌های خود" },
       { slug: "orders.update", labelFa: "به‌روزرسانی سفارش", descriptionFa: "تغییر وضعیت آماده‌سازی و ارسال سفارشات" },
       { slug: "shipping.read", labelFa: "مشاهده مرسوله‌ها", descriptionFa: "مشاهده وضعیت مرسوله‌ها و کدهای رهگیری پستی" },
     ],
@@ -911,6 +912,67 @@ export const createOrderBodySchema = z.object({
   receiptImageUrl: z.string().optional(),
 });
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
+
+/**
+ * Panel-created order (admin / publisher) on behalf of a specific customer.
+ * Same server-side pricing contract as the storefront checkout, plus the
+ * customer the order belongs to and the delivery details the operator typed.
+ */
+export const createOrderOnBehalfBodySchema = createOrderBodySchema.extend({
+  customerId: uuid(),
+  /**
+   * Settle the order immediately (a counter/phone sale): a succeeded `manual`
+   * payment is recorded instead of waiting for a card-to-card receipt. Cannot
+   * be combined with per-line installment plans.
+   */
+  markAsPaid: z.boolean().optional(),
+  /**
+   * Inline delivery details. When no `addressId` is chosen these are saved as a
+   * new address on the customer so the order has a real delivery record.
+   */
+  recipientName: z.string().max(150).optional(),
+  recipientPhone: z.string().max(30).optional(),
+  province: z.string().max(100).optional(),
+  city: z.string().max(100).optional(),
+  fullAddress: z.string().max(1000).optional(),
+  postalCode: z.string().max(30).optional(),
+});
+export type CreateOrderOnBehalfBody = z.infer<typeof createOrderOnBehalfBodySchema>;
+
+/**
+ * Find (or lazily create) the customer an on-behalf order is for. A NEW
+ * customer only needs a mobile number; the panel can also pass a name so the
+ * order shows a human name from the start.
+ */
+export const createOrderCustomerBodySchema = z.object({
+  phone: phoneField(),
+  displayName: z.string().max(80).optional(),
+  fullName: z.string().max(150).optional(),
+});
+export type CreateOrderCustomerBody = z.infer<typeof createOrderCustomerBodySchema>;
+
+/** One saved address of a customer, as shown when picking a delivery address. */
+export interface OrderCustomerAddressOption {
+  id: string;
+  title?: string | null;
+  recipientName: string;
+  phone: string;
+  province: string;
+  city: string;
+  postalCode?: string | null;
+  fullAddress: string;
+  isDefault: boolean;
+}
+
+/** A customer match returned by the order-creation customer search. */
+export interface OrderCustomerOption {
+  customerId: string;
+  userId: string;
+  displayName: string;
+  fullName?: string | null;
+  phone?: string | null;
+  addresses: OrderCustomerAddressOption[];
+}
 
 // Admin/publisher: add one line to a PENDING order. Same contract as an item
 // of createOrderBodySchema — price/title are resolved server-side.
@@ -1433,13 +1495,83 @@ export const inventoryTransactionSchema = z.object({
 });
 export type InventoryTransaction = z.infer<typeof inventoryTransactionSchema>;
 
-export const adjustInventoryBodySchema = z.object({
-  quantity: z.number().int().refine((q) => q !== 0, "مقدار باید غیرصفر باشد"),
-  reason: z.string().max(500).optional(),
-  kind: inventoryTxKindEnum.optional(),
-  minimumStock: z.number().int().nonnegative().optional(),
-});
+/**
+ * How `quantity` is interpreted.
+ *  - `delta` — a signed change (positive adds stock, negative removes it)
+ *  - `set`   — the ABSOLUTE counted stock (انبارگردانی / stocktake), 0 allowed
+ */
+export const inventoryAdjustModeEnum = z.enum(["delta", "set"]);
+export type InventoryAdjustMode = z.infer<typeof inventoryAdjustModeEnum>;
+
+/** Shared validation for one adjustment (single and bulk use the same rules). */
+function refineInventoryAdjustment(
+  value: {
+    quantity?: number;
+    mode?: InventoryAdjustMode;
+    minimumStock?: number;
+  },
+  ctx: z.RefinementCtx
+) {
+  if (value.quantity === undefined && value.minimumStock === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["quantity"],
+      message: "مقدار موجودی را وارد کنید.",
+    });
+  }
+  if (value.quantity !== undefined) {
+    if (value.mode !== "set" && value.quantity === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["quantity"],
+        message: "مقدار باید غیرصفر باشد",
+      });
+    }
+    if (value.mode === "set" && value.quantity < 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["quantity"],
+        message: "موجودی نمی‌تواند منفی باشد",
+      });
+    }
+  }
+}
+
+export const adjustInventoryBodySchema = z
+  .object({
+    // Optional so a panel can update ONLY `minimumStock`. When sent with
+    // `mode: "set"` it is the absolute stock, otherwise a signed delta.
+    quantity: z.number().int().optional(),
+    // Optional (not `.default`) so the inferred type stays optional and a
+    // caller that omits it is not forced to pass the default explicitly; the
+    // service treats a missing mode as `"delta"`.
+    mode: inventoryAdjustModeEnum.optional(),
+    reason: z.string().max(500).optional(),
+    kind: inventoryTxKindEnum.optional(),
+    minimumStock: z.number().int().nonnegative().optional(),
+  })
+  .superRefine(refineInventoryAdjustment);
 export type AdjustInventoryBody = z.infer<typeof adjustInventoryBodySchema>;
+
+/** One line of a bulk inventory edit (several products in one request). */
+export const bulkAdjustInventoryItemSchema = z
+  .object({
+    productId: uuid(),
+    quantity: z.number().int().optional(),
+    mode: inventoryAdjustModeEnum.optional(),
+    minimumStock: z.number().int().nonnegative().optional(),
+    reason: z.string().max(500).optional(),
+  })
+  .superRefine(refineInventoryAdjustment);
+export type BulkAdjustInventoryItem = z.infer<typeof bulkAdjustInventoryItemSchema>;
+
+export const bulkAdjustInventoryBodySchema = z.object({
+  items: z
+    .array(bulkAdjustInventoryItemSchema)
+    .min(1, "حداقل یک محصول را انتخاب کنید.")
+    .max(200, "حداکثر ۲۰۰ محصول در هر عملیات گروهی قابل ویرایش است."),
+});
+export type BulkAdjustInventoryBody = z.infer<typeof bulkAdjustInventoryBodySchema>;
 
 // ─── Reports ────────────────────────────────────────────────────────────
 

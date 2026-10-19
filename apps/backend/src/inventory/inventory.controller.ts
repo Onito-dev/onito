@@ -9,8 +9,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
-import type { AdjustInventoryBody } from "@onito/shared-types";
-import { adjustInventoryBodySchema } from "@onito/shared-types";
+import type { AdjustInventoryBody, BulkAdjustInventoryBody } from "@onito/shared-types";
+import { adjustInventoryBodySchema, bulkAdjustInventoryBodySchema } from "@onito/shared-types";
 import { InventoryService } from "./inventory.service";
 import { AuthGuard } from "../common/guards/auth.guard";
 import { PermissionsGuard } from "../common/guards/permissions.guard";
@@ -55,6 +55,16 @@ export class InventoryController {
     @CurrentUser() user: AuthUser
   ) {
     return { success: true, data: await this.inventory.get(productId, user) };
+  }
+
+  @Post("bulk-adjust")
+  @Permissions("inventory.adjust")
+  async bulkAdjust(
+    @Body(new ZodValidationPipe(bulkAdjustInventoryBodySchema)) body: BulkAdjustInventoryBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.inventory.bulkAdjust(body, user, req.ip) };
   }
 
   @Post(":productId/adjust")

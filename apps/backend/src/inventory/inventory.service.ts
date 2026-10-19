@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import type { AdjustInventoryBody } from "@onito/shared-types";
+import type { AdjustInventoryBody, BulkAdjustInventoryBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
@@ -174,20 +174,14 @@ export class InventoryService {
   }
 
   /**
-   * Adjust stock by a signed quantity (positive adds, negative removes).
-   * Creates the inventory row on first add; never lets stock go negative.
-   * Writes an inventory_transaction and an audit log.
+   * Isolation: a publisher may only touch its OWN games' stock.
    */
-  async adjust(
-    productId: string,
-    body: AdjustInventoryBody,
-    actor: AuthUser,
-    ip?: string
-  ) {
-    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+  private async assertOwnership(productId: string, actor: AuthUser) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true, titleFa: true, publisherId: true },
+    });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
-
-    // Isolation: a publisher may only adjust its OWN games' stock.
     if (
       actor.publisherId &&
       actor.roles.includes("publisher") &&
@@ -195,48 +189,113 @@ export class InventoryService {
     ) {
       throw new BadRequestException("این محصول به شما تعلق ندارد.");
     }
+    return product;
+  }
 
-    const qty = body.quantity;
-    const kind = body.kind ?? (qty > 0 ? "added" : "removed");
+  /**
+   * Apply ONE stock change inside a transaction and write its ledger row.
+   *
+   * `mode` decides how `quantity` is read:
+   *  - `delta` (default) — signed change (positive adds, negative removes)
+   *  - `set`             — the ABSOLUTE counted stock (انبارگردانی); 0 allowed
+   *
+   * `minimumStock` may be sent on its own to update only the low-stock
+   * threshold. On an UNTRACKED product (no inventory row) a threshold alone is
+   * meaningless, so it is ignored rather than creating a row — creating one
+   * would silently turn an unlimited product into an out-of-stock one.
+   */
+  private async applyWithin(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    body: {
+      quantity?: number;
+      mode?: "delta" | "set";
+      minimumStock?: number;
+      reason?: string;
+      kind?: string;
+    },
+    actorId: string
+  ): Promise<{ currentStock: number; reservedStock: number; minimumStock: number } | null> {
+    const existing = await tx.inventory.findUnique({ where: { productId } });
+    const mode = body.mode ?? "delta";
+    const prev = existing?.currentStock ?? 0;
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.inventory.findUnique({ where: { productId } });
-
-      let updated: { currentStock: number; reservedStock: number; minimumStock: number };
-      if (!existing) {
-        if (qty < 0) {
-          throw new BadRequestException("موجودی اولیه نمی‌تواند منفی باشد.");
-        }
-        updated = await tx.inventory.create({
-          data: {
-            productId,
-            currentStock: qty,
-            reservedStock: 0,
-            minimumStock: body.minimumStock ?? 0,
-          },
-          select: { currentStock: true, reservedStock: true, minimumStock: true },
-        });
-      } else {
-        const next = existing.currentStock + qty;
-        if (next < 0) {
-          throw new BadRequestException("موجودی نمی‌تواند منفی شود.");
-        }
-        updated = await tx.inventory.update({
-          where: { productId },
-          data: {
-            currentStock: next,
-            ...(body.minimumStock !== undefined ? { minimumStock: body.minimumStock } : {}),
-          },
-          select: { currentStock: true, reservedStock: true, minimumStock: true },
-        });
-      }
-
-      await tx.inventoryTransaction.create({
-        data: { productId, actorId: actor.id, kind, quantity: qty, reason: body.reason },
+    // Threshold-only edit on an untracked product: nothing to update.
+    if (body.quantity === undefined) {
+      if (!existing) return null;
+      return tx.inventory.update({
+        where: { productId },
+        data: { minimumStock: body.minimumStock ?? existing.minimumStock },
+        select: { currentStock: true, reservedStock: true, minimumStock: true },
       });
+    }
 
-      return updated;
-    });
+    const next = mode === "set" ? body.quantity : prev + body.quantity;
+    if (next < 0) throw new BadRequestException("موجودی نمی‌تواند منفی شود.");
+
+    let updated: { currentStock: number; reservedStock: number; minimumStock: number };
+    if (!existing) {
+      // The first stock change CREATES the row, which is what makes the product
+      // tracked from now on.
+      updated = await tx.inventory.create({
+        data: {
+          productId,
+          currentStock: next,
+          reservedStock: 0,
+          minimumStock: body.minimumStock ?? 0,
+        },
+        select: { currentStock: true, reservedStock: true, minimumStock: true },
+      });
+    } else {
+      if (next < existing.reservedStock) {
+        throw new BadRequestException(
+          "موجودی نمی‌تواند کمتر از مقدار رزروشدهٔ سفارش‌های در جریان باشد."
+        );
+      }
+      updated = await tx.inventory.update({
+        where: { productId },
+        data: {
+          currentStock: next,
+          ...(body.minimumStock !== undefined ? { minimumStock: body.minimumStock } : {}),
+        },
+        select: { currentStock: true, reservedStock: true, minimumStock: true },
+      });
+    }
+
+    const delta = next - prev;
+    if (delta !== 0) {
+      await tx.inventoryTransaction.create({
+        data: {
+          productId,
+          actorId,
+          kind: body.kind ?? (mode === "set" ? "manual" : delta > 0 ? "added" : "removed"),
+          quantity: delta,
+          reason: body.reason,
+        },
+      });
+    }
+    return updated;
+  }
+
+  /**
+   * Adjust stock. `delta` mode is a signed change (positive adds, negative
+   * removes); `set` mode records an absolute stocktake. `minimumStock` can be
+   * sent alone to change only the low-stock threshold. Creates the inventory
+   * row on the first real movement; never lets stock go negative. Writes an
+   * inventory_transaction and an audit log.
+   */
+  async adjust(productId: string, body: AdjustInventoryBody, actor: AuthUser, ip?: string) {
+    await this.assertOwnership(productId, actor);
+
+    const result = await this.prisma.$transaction((tx) =>
+      this.applyWithin(tx, productId, body, actor.id)
+    );
+
+    const row = result ?? {
+      currentStock: 0,
+      reservedStock: 0,
+      minimumStock: body.minimumStock ?? 0,
+    };
 
     await this.audit.write({
       actor,
@@ -244,10 +303,58 @@ export class InventoryService {
       action: "ADJUST_INVENTORY",
       entityKind: "Inventory",
       entityId: productId,
-      newValue: { quantity: qty, kind, reason: body.reason, ...result },
+      newValue: {
+        quantity: body.quantity,
+        mode: body.mode ?? "delta",
+        kind: body.kind,
+        reason: body.reason,
+        ...row,
+      },
     });
 
-    return { productId, ...result, availableStock: result.currentStock - result.reservedStock };
+    return { productId, ...row, availableStock: row.currentStock - row.reservedStock };
+  }
+
+  /**
+   * Edit several products' stock in one request (bulk/batch). Every product is
+   * validated for ownership BEFORE anything is written, so a publisher cannot
+   * half-apply an edit that touches a game it does not own.
+   */
+  async bulkAdjust(body: BulkAdjustInventoryBody, actor: AuthUser, ip?: string) {
+    const ids = [...new Set(body.items.map((i) => i.productId))];
+    for (const id of ids) await this.assertOwnership(id, actor);
+
+    const rows = await this.prisma.$transaction(async (tx) => {
+      const out: Array<{
+        productId: string;
+        currentStock: number;
+        reservedStock: number;
+        minimumStock: number;
+        availableStock: number;
+      }> = [];
+      for (const item of body.items) {
+        const applied = await this.applyWithin(tx, item.productId, item, actor.id);
+        if (applied) {
+          out.push({
+            productId: item.productId,
+            ...applied,
+            availableStock: applied.currentStock - applied.reservedStock,
+          });
+        }
+      }
+      return out;
+    });
+
+    await this.audit.write({
+      actor,
+      ip,
+      action: "BULK_ADJUST_INVENTORY",
+      entityKind: "Inventory",
+      entityId: ids[0],
+      newValue: { count: body.items.length, items: body.items },
+    });
+
+    return { updated: rows.length, rows };
   }
 
   // ── Order-driven stock ────────────────────────────────────────────────

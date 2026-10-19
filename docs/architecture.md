@@ -187,7 +187,8 @@ request (frontend hiding is cosmetic only).
 | products.read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | own |
 | products.create/update/delete | ✅ | ✅ | — | update | — | update | — | submit |
 | orders.read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | own |
-| orders.update/cancel | ✅ | ✅ | ✅ | — | update | update | — | — |
+| orders.create | ✅ | ✅ | ✅ | — | ✅ | ✅ | — | own |
+| orders.update/cancel | ✅ | ✅ | ✅ | — | update | update | — | update |
 | orders.refund | ✅ | ✅ | — | — | — | — | ✅ | — |
 | customers.read/update | ✅ | ✅ | ✅ | — | ✅ | — | — | — |
 | publishers.read/create/update | ✅ | ✅ | ✅ | — | — | — | ✅ | profile |
@@ -201,7 +202,7 @@ historical rows to staff.)
 | campaigns.create/update/publish | ✅ | ✅ | — | ✅ | — | — | — | submit |
 | payments.read | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | own |
 | payments.verify | ✅ | ✅ | — | — | — | — | ✅ | — |
-| inventory.read/adjust | ✅ | ✅ | — | — | — | ✅ | — | — |
+| inventory.read/adjust | ✅ | ✅ | — | — | — | ✅ | — | own |
 | coupons.* | ✅ | ✅ | ✅ | — | — | — | — | — |
 | content.* | ✅ | ✅ | — | ✅ | — | — | — | — |
 | approvals.read | ✅ | ✅ | ✅ | ✅ | — | — | ✅ | own |
