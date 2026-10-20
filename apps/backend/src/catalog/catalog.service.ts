@@ -200,7 +200,15 @@ export class CatalogService {
         ? (paymentPlans as Array<{ paymentPlanId: string }>).map((p) => p.paymentPlanId)
         : [];
       const product = this.withAvailability(
-        { ...rest, ...this.publicPayload(payload), paymentPlanIds: planIds },
+        {
+          ...rest,
+          ...this.publicPayload(payload),
+          // The product KIND is DB truth: a stale storefront payload must not
+          // keep a released game labelled «به‌زودی» (or make an unreleased one
+          // look orderable) after a panel edit.
+          productType: rest.productType,
+          paymentPlanIds: planIds,
+        },
         (inventory as { currentStock: number; reservedStock: number } | null) ?? null
       );
       return this.withCashback(product, r.cashbackPercent, policy);
@@ -243,6 +251,9 @@ export class CatalogService {
     const merged = {
       ...rest,
       ...this.publicPayload(payload),
+      // Same rule as the list: the column is authoritative over a frozen
+      // payload copy.
+      productType: rest.productType,
       paymentPlanIds: planIds,
     } as Record<string, unknown>;
 
@@ -374,6 +385,8 @@ export class CatalogService {
     return {
       ...rest,
       ...this.publicPayload(payload),
+      // The column is the product KIND's source of truth (see listProducts).
+      productType: rest.productType,
       ...(planIds !== undefined ? { paymentPlanIds: planIds } : {}),
     } as Record<string, unknown>;
   }

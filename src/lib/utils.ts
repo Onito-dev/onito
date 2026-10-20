@@ -176,7 +176,10 @@ export function generateGameSchemaJsonLd(game: BoardGame, vendor?: Vendor) {
       price: game.priceToman * 10, // In Rials for standard schema or Toman
       priceValidUntil: '2027-01-01',
       itemCondition: 'https://schema.org/NewCondition',
-      availability: game.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      availability:
+        game.inStock && !game.isComingSoon
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/OutOfStock',
       seller: {
         '@type': 'Organization',
         name: vendor?.nameFa || 'Onito Platform'

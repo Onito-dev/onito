@@ -467,6 +467,11 @@ export class OrdersService {
       if (!customer || order.customerId !== customer.id) {
         throw new ForbiddenException("دسترسی غیرمجاز.");
       }
+      // A cancelled order is hidden from the customer's account entirely — a
+      // bookmarked/shared link to it must behave as if it no longer exists.
+      if (order.orderStatus === "cancelled") {
+        throw new NotFoundException("سفارش یافت نشد.");
+      }
     }
 
     if (isPublisher(user)) {
@@ -650,7 +655,14 @@ export class OrdersService {
       return buildPaginated([], 0, params);
     }
 
-    const where: Prisma.OrderWhereInput = { customerId: customer.id };
+    const where: Prisma.OrderWhereInput = {
+      customerId: customer.id,
+      // A cancelled order was withdrawn by staff (and a deleted one no longer
+      // exists at all) — the customer's account must not show it. ANDed with
+      // any explicit `orderStatus` filter below, so asking for `cancelled`
+      // yields nothing instead of surfacing them again.
+      AND: [{ orderStatus: { not: "cancelled" } }],
+    };
     if (params.search) {
       where.OR = [{ orderNumber: contains(params.search) }];
     }
@@ -893,6 +905,7 @@ export class OrdersService {
         id: true,
         titleFa: true,
         priceToman: true,
+        productType: true,
         // The pre-discount price is snapshotted onto the line too: the product
         // row stays editable, so an order must keep the offer it was sold with.
         originalPriceToman: true,
@@ -926,6 +939,7 @@ export class OrdersService {
               id: true,
               titleFa: true,
               priceToman: true,
+              productType: true,
               originalPriceToman: true,
               publisherId: true,
               cashbackPercent: true,
@@ -943,6 +957,7 @@ export class OrdersService {
           id: c.product.id,
           titleFa: c.product.titleFa,
           priceToman: c.product.priceToman,
+          productType: c.product.productType,
           originalPriceToman: c.product.originalPriceToman,
           publisherId: c.product.publisherId,
           cashbackPercent: c.product.cashbackPercent,
@@ -1034,6 +1049,19 @@ export class OrdersService {
       const product = productById.get(i.productId);
       if (!product) {
         throw new BadRequestException("محصول نامعتبر است.");
+      }
+      // «به‌زودی» products are listed in the store but not released, so they
+      // cannot be sold as a normal line. A pre-order through its LIVE campaign
+      // (which carries `campaignId`/tier) remains the intended path for a game
+      // that is still in production.
+      if (
+        product.productType === "coming_soon" &&
+        !i.campaignId &&
+        !i.campaignTierId
+      ) {
+        throw new BadRequestException(
+          `«${product.titleFa}» به‌زودی عرضه می‌شود و فعلاً قابل سفارش نیست.`
+        );
       }
       if (i.installmentPlanId) {
         if (!product.installmentSupported) {
@@ -1815,10 +1843,19 @@ export class OrdersService {
         originalPriceToman: true,
         cashbackPercent: true,
         status: true,
+        productType: true,
       },
     });
     if (!product || product.status !== "active") {
       throw new BadRequestException("محصول نامعتبر یا غیرفعال است.");
+    }
+    // A «به‌زودی» product is announced, not released: it must not be added to
+    // an order as a regular line. Campaign pre-orders pass `campaignId` and
+    // stay allowed.
+    if (product.productType === "coming_soon" && !body.campaignId && !body.campaignTierId) {
+      throw new BadRequestException(
+        `«${product.titleFa}» به‌زودی عرضه می‌شود و فعلاً قابل سفارش نیست.`
+      );
     }
     // Same snapshot rule as create: the line keeps the rate it is added at.
     const cashbackPolicy = await this.cashback.policy();

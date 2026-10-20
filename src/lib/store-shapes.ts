@@ -96,6 +96,15 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
   const vendorId =
     asString(raw.vendorId) || asString(raw.publisherId) || undefined;
 
+  // «به‌زودی» is a product KIND, not an availability state: the game is listed
+  // in the store to announce it, but it has not been released and must not be
+  // sold. The backend exposes the column either at the top level or inside the
+  // storefront payload; both are read here so a panel-created row and a legacy
+  // payload behave identically.
+  const productType = asString(raw.productType);
+  const isComingSoon =
+    productType === "coming_soon" || asBool(raw.isComingSoon);
+
   return {
     ...raw,
     id: asString(raw.id),
@@ -105,6 +114,15 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     priceToman: asNumber(raw.priceToman),
     originalPriceToman:
       raw.originalPriceToman == null ? undefined : asNumber(raw.originalPriceToman),
+    productType:
+      productType === "regular" ||
+      productType === "pre_order" ||
+      productType === "kickstarter" ||
+      productType === "coming_soon" ||
+      productType === "out_of_stock"
+        ? productType
+        : undefined,
+    isComingSoon,
     // The effective cashback rate the backend advertises (0 when the system is
     // off). Kept as a plain number: every consumer treats `> 0` as "advertise".
     cashbackPercent: asNumber(raw.cashbackPercent),

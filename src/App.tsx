@@ -475,6 +475,13 @@ export default function App({ route = { view: 'home' } }: AppProps) {
       showToast(`«${game.titleFa}» موجود نیست و قابل سفارش نیست.`, 'error');
       return;
     }
+    // «به‌زودی» products are announced in the store, not released yet. The
+    // card and detail page disable their button, but a stale card or a saved
+    // cart action can still reach this handler — refuse it here too.
+    if (game.isComingSoon) {
+      showToast(`«${game.titleFa}» به‌زودی عرضه می‌شود و فعلاً قابل سفارش نیست.`, 'error');
+      return;
+    }
     const edition = selectedEdition || game.editions[0];
     const unitPrice = game.priceToman + (edition?.priceModifierToman || 0);
     const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;

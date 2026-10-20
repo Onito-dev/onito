@@ -157,6 +157,15 @@ export interface BoardGame {
    * policy is off. The detail page advertises exactly this number.
    */
   cashbackPercent?: number;
+  /** Product kind set by the publisher/admin panel. */
+  productType?: 'regular' | 'pre_order' | 'kickstarter' | 'coming_soon' | 'out_of_stock';
+  /**
+   * True for a «به‌زودی» product: it is announced and listed in the store, but
+   * it has not been released yet, so it must never be added to the cart.
+   * Kept separate from `inStock` so the card can show the right label instead
+   * of telling the customer the game is sold out.
+   */
+  isComingSoon?: boolean;
   inStock: boolean;
   /**
    * Sellable units, or `undefined` when the product is UNTRACKED (it has no

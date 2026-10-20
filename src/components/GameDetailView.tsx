@@ -79,7 +79,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // must not advertise a payment schedule for something that cannot be bought
   // (the whole plan list used to render for ناموجود products that had the flag).
   const planCatalog: InstallmentPlanConfig[] = useMemo(() => {
-    if (!game.installmentSupported || !game.inStock) return [];
+    if (!game.installmentSupported || !game.inStock || game.isComingSoon) return [];
     const plans = paymentPlans ?? [];
     const allowed = game.paymentPlanIds;
     const applicable =
@@ -89,7 +89,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           ? []
           : plans;
     return buildPlanCatalog(applicable);
-  }, [paymentPlans, game.installmentSupported, game.inStock, game.paymentPlanIds]);
+  }, [paymentPlans, game.installmentSupported, game.inStock, game.isComingSoon, game.paymentPlanIds]);
   const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;
   const planBreakdown = calculateInstallmentBreakdown(currentPrice, currentPlan);
@@ -222,19 +222,24 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // pre-order's stock/quota would never see the sale.
   const preorderCampaign = game.preorderCampaign;
   const isPreorder = Boolean(preorderCampaign);
+  // A «به‌زودی» product is announced, not released: its page stays reachable
+  // so the game can be discovered, but ordering must stay disabled.
+  const isComingSoon = Boolean(game.isComingSoon);
 
   const handleBuy = () => {
-    if (!game.inStock || isPreorder) return;
+    if (!game.inStock || isPreorder || isComingSoon) return;
     onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
 
   // Untracked products (no inventory row yet) report no count at all — they are
   // simply "available", which is not the same as a tracked "0".
-  const stockLabel = !game.inStock
-    ? 'ناموجود'
-    : game.stockCount == null
-      ? 'موجود'
-      : `موجود در انبار (${formatNumberFa(game.stockCount)} عدد)`;
+  const stockLabel = isComingSoon
+    ? 'به‌زودی'
+    : !game.inStock
+      ? 'ناموجود'
+      : game.stockCount == null
+        ? 'موجود'
+        : `موجود در انبار (${formatNumberFa(game.stockCount)} عدد)`;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
@@ -310,6 +315,13 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               <div className="absolute top-4 right-4 bg-gradient-to-r from-purple-600 to-violet-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
                 <Flame className="w-3.5 h-3.5" />
                 <span>پروژه کیک‌استارتر</span>
+              </div>
+            )}
+
+            {isComingSoon && (
+              <div className="absolute top-16 left-4 bg-amber-500 text-white text-xs font-black px-3 py-1 rounded-full shadow-lg flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5" />
+                <span>به‌زودی</span>
               </div>
             )}
           </div>
@@ -588,9 +600,11 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 <span className="text-[var(--cs-text-muted)]">وضعیت: </span>
                 <strong
                   className={
-                    game.inStock
-                      ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                      : 'text-rose-600 dark:text-rose-400 font-bold'
+                    isComingSoon
+                      ? 'text-amber-600 dark:text-amber-400 font-bold'
+                      : game.inStock
+                        ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                        : 'text-rose-600 dark:text-rose-400 font-bold'
                   }
                 >
                   {stockLabel}
@@ -618,13 +632,23 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </div>
             )}
 
+            {isComingSoon && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                <Clock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <span>
+                  این بازی <strong>به‌زودی</strong> عرضه می‌شود و هنوز قابل سفارش نیست؛
+                  به‌محض آماده‌شدن فروش، همین صفحه فعال خواهد شد.
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <button
                 id="add-game-to-cart-btn"
                 onClick={handleBuy}
-                disabled={!game.inStock || isPreorder}
+                disabled={!game.inStock || isPreorder || isComingSoon}
                 className={
-                  game.inStock && !isPreorder
+                  game.inStock && !isPreorder && !isComingSoon
                     ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                     : "w-full bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] font-black py-3.5 px-6 rounded-2xl border border-[var(--cs-border-subtle)] text-sm flex items-center justify-center gap-2 cursor-not-allowed"
                 }
@@ -633,9 +657,11 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 <span>
                   {isPreorder
                     ? 'در حال پیش‌خرید — از صفحهٔ کمپین سفارش دهید'
-                    : game.inStock
-                      ? 'افزودن به سبد خرید'
-                      : 'ناموجود — فعلاً قابل سفارش نیست'}
+                    : isComingSoon
+                      ? 'به‌زودی — فعلاً قابل سفارش نیست'
+                      : game.inStock
+                        ? 'افزودن به سبد خرید'
+                        : 'ناموجود — فعلاً قابل سفارش نیست'}
                 </span>
               </button>
 
