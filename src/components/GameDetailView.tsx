@@ -461,7 +461,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                     onClick={() => setSelectedEdition(ed)}
                     className={`p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between ${
                       selectedEdition.id === ed.id
-                        ? 'bg-purple-500/10 border-purple-500 text-purple-700 dark:text-purple-300 shadow-md ring-1 ring-purple-500/30'
+                        ? 'bg-[var(--cs-surface-high)] border-purple-500 text-purple-700 dark:text-purple-300 shadow-md ring-1 ring-purple-500/30'
                         : 'bg-[var(--cs-surface)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-purple-500/30'
                     }`}
                   >
@@ -502,7 +502,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                         onClick={() => setSelectedPlanId(plan.id)}
                         className={`p-2.5 rounded-2xl border text-right transition-all ${
                           selected
-                            ? 'bg-purple-500/10 border-purple-500 ring-1 ring-purple-500/30'
+                            ? 'bg-[var(--cs-surface-high)] border-purple-500 ring-1 ring-purple-500/30'
                             : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] hover:border-purple-500/30'
                         }`}
                       >
