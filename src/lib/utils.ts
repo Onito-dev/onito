@@ -231,7 +231,7 @@ export function splitInstallmentAmounts(totalToman: number, count: number): numb
 
 export function calculateInstallmentBreakdown(
   baseAmountToman: number,
-  plan: {
+  plan?: {
     installmentCount: number;
     interestRatePercent: number;
     // Optional flat fee charged on EVERY installment (tomans) — same formula
@@ -244,10 +244,15 @@ export function calculateInstallmentBreakdown(
   //   interest = round(principal × monthlyRate%) × installmentCount
   //   fees     = fixedFeeToman × installmentCount
   // The customer only ever sees the resulting AMOUNT — never the percent.
-  const count = Math.max(1, Math.round(plan.installmentCount || plan.stages?.length || 1));
+  //
+  // `plan` is optional because a product may legitimately offer NO plan (not
+  // installment-enabled, out of stock, or «به‌زودی»). The page still computes
+  // a one-payment breakdown for its price display instead of dereferencing an
+  // undefined plan and crashing the whole page.
+  const count = Math.max(1, Math.round(plan?.installmentCount || plan?.stages?.length || 1));
   const principal = Math.max(0, Math.round(baseAmountToman || 0));
-  const interestAmount = Math.round(principal * ((plan.interestRatePercent || 0) / 100)) * count;
-  const feeAmount = Math.round(plan.fixedFeeToman || 0) * count;
+  const interestAmount = Math.round(principal * ((plan?.interestRatePercent || 0) / 100)) * count;
+  const feeAmount = Math.round(plan?.fixedFeeToman || 0) * count;
   // Total added cost (interest + flat fees) shown to the user as an amount only.
   const addedCostToman = interestAmount + feeAmount;
   const totalAmount = principal + addedCostToman;
@@ -257,7 +262,7 @@ export function calculateInstallmentBreakdown(
   // Stage metadata (due-date copy) is borrowed from the plan when the backend
   // provides it; the AMOUNTS always come from the backend-equal split above.
   const stageBreakdowns = amounts.map((amountToman, idx) => {
-    const meta = plan.stages?.[idx];
+    const meta = plan?.stages?.[idx];
     return {
       stageNumber: idx + 1,
       stageName: idx === 0 ? 'پیش‌پرداخت' : `قسط ${idx + 1}`,
@@ -272,8 +277,8 @@ export function calculateInstallmentBreakdown(
 
   return {
     baseAmountToman: principal,
-    interestRatePercent: plan.interestRatePercent || 0,
-    fixedFeeToman: plan.fixedFeeToman || 0,
+    interestRatePercent: plan?.interestRatePercent || 0,
+    fixedFeeToman: plan?.fixedFeeToman || 0,
     // Amount-only cost of paying in installments (interest + fees combined).
     interestAmountToman: addedCostToman,
     totalPayableToman: totalAmount,
