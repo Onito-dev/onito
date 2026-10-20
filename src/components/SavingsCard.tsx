@@ -11,6 +11,13 @@ interface SavingsCardProps {
   cashbackToman: number;
   /** Rate behind `cashbackToman`, only used to spell it out. */
   cashbackRatePercent?: number;
+  /**
+   * Extra amount the SELECTED installment plan adds (interest + per-installment
+   * fees). It is a real cost of this purchase, so it is subtracted from the
+   * discount + cashback total — switching to an interest-bearing plan must
+   * lower «سود شما», and a zero-interest plan leaves it unchanged.
+   */
+  installmentCostToman?: number;
   /** Label of the first term of the breakdown («قیمت کالا», «قیمت بازی», …). */
   priceLabel?: string;
 }
@@ -32,6 +39,7 @@ export const SavingsCard: React.FC<SavingsCardProps> = ({
   originalPriceToman,
   cashbackToman,
   cashbackRatePercent,
+  installmentCostToman,
   priceLabel = 'قیمت',
 }) => {
   // Discount = the price before the offer minus what is paid today. Both sides
@@ -42,8 +50,17 @@ export const SavingsCard: React.FC<SavingsCardProps> = ({
       ? originalPriceToman - priceToman
       : 0;
   const cashback = Math.max(0, Math.round(cashbackToman || 0));
-  const total = discount + cashback;
-  if (total <= 0) return null;
+  // Paying in installments can cost extra (interest/fees). That cost belongs to
+  // THIS purchase, so the advertised profit is the offer minus it. A negative
+  // net result means the plan consumed the whole offer — show ۰, never a
+  // negative «سود».
+  const installmentCost = Math.max(0, Math.round(installmentCostToman || 0));
+  const grossSaving = discount + cashback;
+  const total = Math.max(0, grossSaving - installmentCost);
+  // Nothing is being offered at all → no gold strip. If an offer EXISTS but the
+  // selected plan eats it, the strip stays (with ۰) so the customer can see WHY
+  // the profit dropped instead of watching the card silently disappear.
+  if (grossSaving <= 0) return null;
 
   // Share of the pre-discount price the customer keeps, capped so a bad payload
   // can never print something absurd.
@@ -81,7 +98,8 @@ export const SavingsCard: React.FC<SavingsCardProps> = ({
             formula instead of three sentences. */}
         <span className="w-full text-[10px] font-bold font-mono leading-snug text-[#573f0c]">
           ({priceLabel} {formatNumberFa(priceToman)} − تخفیف {formatNumberFa(discount)}
-          {hasCashback ? ` − کش‌بک${rate} ${formatNumberFa(cashback)}` : ''} تومان)
+          {hasCashback ? ` − کش‌بک${rate} ${formatNumberFa(cashback)}` : ''}
+          {installmentCost > 0 ? ` − هزینهٔ اقساط ${formatNumberFa(installmentCost)}` : ''} تومان)
           {hasCashback ? ' · کش‌بک نقدی، قابل خرج در خرید بعدی' : ''}
         </span>
       </div>

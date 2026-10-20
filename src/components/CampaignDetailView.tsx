@@ -808,6 +808,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 originalPriceToman={originalTotalToman}
                 cashbackToman={cashbackAmount}
                 cashbackRatePercent={cashbackPercent}
+                installmentCostToman={breakdown.interestAmountToman * quantity}
                 priceLabel="قیمت بازی و افزودنی‌ها"
               />
 

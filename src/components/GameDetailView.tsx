@@ -619,6 +619,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               originalPriceToman={discountAmount > 0 ? originalPriceToman : undefined}
               cashbackToman={cashbackAmount}
               cashbackRatePercent={cashbackPercent}
+              installmentCostToman={planBreakdown.interestAmountToman}
               priceLabel={isInstallment ? 'قیمت کالا' : 'قیمت'}
             />
 
