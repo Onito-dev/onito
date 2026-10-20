@@ -39,7 +39,10 @@ interface NavbarProps {
 
 const NAV_BASE = 'px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition-all duration-200 flex items-center gap-1.5 select-none';
 const NAV_IDLE = 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] hover:bg-[var(--cs-surface-high)]';
-const NAV_ACTIVE = 'bg-purple-500/10 text-purple-700 dark:text-purple-300 ring-1 ring-purple-500/30 shadow-sm font-black';
+// NOTE: deliberately NOT bg-purple-*/bg-violet-* — `app/globals.css` forces
+// white text on any button whose class contains a purple background, which
+// made the active tab's label invisible on the light theme's pale tint.
+const NAV_ACTIVE = 'bg-[var(--cs-surface-high)] text-purple-700 dark:text-purple-300 ring-1 ring-purple-500/30 shadow-sm font-black';
 
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
