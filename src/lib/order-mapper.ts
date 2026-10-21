@@ -265,6 +265,7 @@ export function mapBackendOrder(raw: JsonObject): Order {
     const publisher = (product.publisher ?? {}) as JsonObject;
     const campaign = (item.campaign ?? {}) as JsonObject;
     const plan = (item.installmentPlan ?? {}) as JsonObject;
+    const shippingMethod = (item.shippingMethod ?? {}) as JsonObject;
     return {
       id: String(item.id ?? ''),
       gameId: String(item.productId ?? ''),
@@ -292,6 +293,14 @@ export function mapBackendOrder(raw: JsonObject): Order {
         ? String(item.installmentPlanId)
         : undefined,
       selectedInstallmentPlanTitle: plan.nameFa ? String(plan.nameFa) : undefined,
+      // The per-game shipping choice snapshotted on this line. Legacy lines
+      // have no method id; the order-level shipment still covers them.
+      shippingMethodId: item.shippingMethodId
+        ? String(item.shippingMethodId)
+        : undefined,
+      shippingMethodName: shippingMethod.nameFa
+        ? String(shippingMethod.nameFa)
+        : undefined,
       // The rate this line was SOLD with (snapshotted at checkout) — the cart
       // and the order views show the toman it earns.
       cashbackPercent: toNumber(item.cashbackPercent),

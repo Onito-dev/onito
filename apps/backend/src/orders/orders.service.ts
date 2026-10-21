@@ -416,6 +416,8 @@ export class OrdersService {
             campaign: { select: { id: true, titleFa: true, heroBannerUrl: true } },
             // The plan a line was sold with, so the detail page can name it.
             installmentPlan: { select: { nameFa: true, installmentCount: true } },
+            // Per-game shipping choice (null on legacy lines).
+            shippingMethod: { select: { nameFa: true, carrier: true } },
             addonLines: true,
           },
         },
@@ -725,6 +727,8 @@ export class OrdersService {
               campaignId: true,
               campaignTierId: true,
               installmentPlanId: true,
+              shippingMethodId: true,
+              shippingMethod: { select: { nameFa: true, carrier: true } },
               addonsJson: true,
               // The add-ons a line was sold with live in the relational table;
               // `addonsJson` is the legacy snapshot and is empty for orders the
@@ -1034,6 +1038,20 @@ export class OrdersService {
       campaignId?: string;
       campaignTierId?: string;
       installmentPlanId?: string;
+      /**
+       * Method chosen for this line. Every line has one (an item-level choice,
+       * or the legacy order-level fallback) so the order detail can always say
+       * how each game ships.
+       */
+      shippingMethodId: string;
+      /**
+       * True when the method came from the ITEM (the storefront's per-game
+       * selection) and therefore pays its own shipping fee. A method inherited
+       * from the request-level `shippingMethodId` is charged once for the whole
+       * order — preserving the panel/checkout behaviour that predates per-line
+       * selection.
+       */
+      separateShipping: boolean;
       publisherId: string;
       titleFa: string;
       unitPriceToman: bigint;
@@ -1072,6 +1090,16 @@ export class OrdersService {
           throw new BadRequestException(`طرح اقساطی انتخاب شده برای محصول «${product.titleFa}» مجاز نیست.`);
         }
       }
+      // Shipping is mandatory per line. The storefront sends one method per
+      // game; older clients and the panels still send a single order-level
+      // `shippingMethodId`, which is used for every line that does not carry
+      // its own choice.
+      const shippingMethodId = i.shippingMethodId ?? body.shippingMethodId;
+      if (!shippingMethodId) {
+        throw new BadRequestException(
+          `برای «${product.titleFa}» روش ارسال انتخاب کنید.`
+        );
+      }
       let unitPriceToman = product.priceToman;
       // The discount snapshot comes from whichever price the line is sold at.
       let originalPriceToman = product.originalPriceToman;
@@ -1103,6 +1131,8 @@ export class OrdersService {
         campaignId: i.campaignId,
         campaignTierId: i.campaignTierId,
         installmentPlanId: i.installmentPlanId,
+        shippingMethodId,
+        separateShipping: Boolean(i.shippingMethodId),
         titleFa: product.titleFa,
         unitPriceToman,
         addonsTotalToman,
@@ -1133,21 +1163,16 @@ export class OrdersService {
       0n,
     );
 
-    // Validate the shipping method up-front (active method required).
-    if (body.shippingMethodId) {
-      await this.shipping.feeForMethod(body.shippingMethodId, this.prisma);
+    // Every line has a method (item-level or the request-level fallback), and
+    // every distinct method is validated up-front: inactive methods must fail
+    // before anything is written. The fee itself is read again inside the
+    // transaction (the client-sent cost is never honored).
+    const shippingMethodIds = [
+      ...new Set(resolvedItems.map((i) => i.shippingMethodId)),
+    ];
+    for (const methodId of shippingMethodIds) {
+      await this.shipping.feeForMethod(methodId, this.prisma);
     }
-
-    // The server decides the shipping fee: the cost always comes from the
-    // chosen method (client-sent fee is never honored). A method is required —
-    // the storefront checkout always loads /api/shipping/methods/public and
-    // sends shippingMethodId.
-    if (!body.shippingMethodId) {
-      throw new BadRequestException(
-        "shippingMethodId is required: pick a shipping method at checkout",
-      );
-    }
-    const shippingFee = undefined;
 
     const orderNumber = `ON-${Date.now().toString(36).toUpperCase()}`;
 
@@ -1178,12 +1203,28 @@ export class OrdersService {
         : null;
       const discount = preparedCoupon?.discount ?? 0n;
 
-      // Resolve the shipping fee inside the transaction (method lookup + cost).
-      const shipFee =
-        shippingFee ??
-        (body.shippingMethodId
-          ? await this.shipping.feeForMethod(body.shippingMethodId, tx)
-          : 0n);
+      // Resolve each chosen method ONCE, then charge:
+      //  · per GAME when the line carried its own selection (storefront), and
+      //  · once for the whole order when it only inherited the request-level
+      //    method (legacy storefront / panel), exactly as before.
+      const feeByMethodId = new Map<string, bigint>();
+      for (const methodId of shippingMethodIds) {
+        feeByMethodId.set(
+          methodId,
+          await this.shipping.feeForMethod(methodId, tx)
+        );
+      }
+      let shipFee = 0n;
+      let inheritedMethodFeeCharged = false;
+      for (const item of resolvedItems) {
+        const lineFee = feeByMethodId.get(item.shippingMethodId) ?? 0n;
+        if (item.separateShipping) {
+          shipFee += lineFee;
+        } else if (!inheritedMethodFeeCharged) {
+          shipFee += lineFee;
+          inheritedMethodFeeCharged = true;
+        }
+      }
       const finalPayable = totalItemsToman + shipFee - discount;
       const paymentMethod = body.paymentMethod ?? "card_to_card";
       // `markAsPaid` (a panel counter/phone sale) settles the order immediately
@@ -1262,6 +1303,7 @@ export class OrdersService {
               campaignId: i.campaignId,
               campaignTierId: i.campaignTierId,
               installmentPlanId: i.installmentPlanId,
+              shippingMethodId: i.shippingMethodId,
               addonLines: {
                 create: i.addonLines.map((a) => ({
                   addonId: a.addonId,
@@ -1436,11 +1478,14 @@ export class OrdersService {
         }
       }
 
-      // Create the shipment record when a shipping method was chosen.
-      let shipment: { id: string } | null = null;
-      if (body.shippingMethodId) {
-        shipment = await this.shipping.createForOrder(o.id, body.shippingMethodId, tx);
+      // One shipment per DISTINCT method, so a cart that sends one game by
+      // post and another by express produces two fulfilable shipments. The
+      // legacy single-method request still produces exactly one.
+      const shipments: Array<{ id: string }> = [];
+      for (const methodId of shippingMethodIds) {
+        shipments.push(await this.shipping.createForOrder(o.id, methodId, tx));
       }
+      const shipment = shipments[0] ?? null;
 
       await tx.orderEvent.create({
         data: {
@@ -1494,6 +1539,7 @@ export class OrdersService {
               },
               campaign: { select: { titleFa: true, heroBannerUrl: true } },
               installmentPlan: { select: { nameFa: true, installmentCount: true } },
+              shippingMethod: { select: { nameFa: true, carrier: true } },
             },
           },
           installments: {
@@ -1514,7 +1560,7 @@ export class OrdersService {
         },
       });
 
-      return { order: fullOrder ?? o, shipment };
+      return { order: fullOrder ?? o, shipment, shipments };
     });
 
     await this.audit.write({
@@ -1530,11 +1576,17 @@ export class OrdersService {
         shippingFeeToman: Number(order.order.shippingFeeToman),
         couponCode: body.couponCode ?? null,
         shipmentId: order.shipment?.id ?? null,
+        // Per-game shipping can produce several shipments for one order.
+        shipmentIds: order.shipments.map((entry) => entry.id),
         ...(ctx.onBehalf ? { markAsPaid: Boolean(body.markAsPaid) } : {}),
       },
     });
 
-    return { ...order.order, shipment: order.shipment };
+    return {
+      ...order.order,
+      shipment: order.shipment,
+      shipments: order.shipments,
+    };
   }
 
   // ── Panel order customers (admin / publisher) ────────────────────────

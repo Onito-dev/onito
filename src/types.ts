@@ -323,6 +323,13 @@ export interface CartItem {
   selectedAddons?: SelectedAddon[];
   addonsTotalPriceToman?: number;
 
+  /**
+   * Shipping method chosen for THIS game at checkout. Persisted per order line
+   * so one order can ship different titles with different carriers.
+   */
+  shippingMethodId?: string;
+  shippingMethodName?: string;
+
   // Per-Item Selected Installment Plan
   selectedInstallmentPlanId?: string;
   selectedInstallmentPlanTitle?: string;

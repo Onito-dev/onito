@@ -75,6 +75,9 @@ export async function POST(request: Request) {
         campaignTierId: (item.tierId || item.campaignTierId) as string | undefined,
         installmentPlanId: (item.installmentPlanId ||
           item.selectedInstallmentPlanId) as string | undefined,
+        // Per-game choice: the backend sums each line's method fee. The
+        // order-level id below stays for older clients/panels.
+        shippingMethodId: item.shippingMethodId as string | undefined,
         addons: Array.isArray(item.addons)
           ? (item.addons as { addonId?: unknown; quantity?: unknown }[])
               .filter((a) => Boolean(a?.addonId))

@@ -647,6 +647,10 @@ model OrderItem {
   productVariantId   String? @map("product_variant_id") @db.Uuid
   campaignId         String? @map("campaign_id") @db.Uuid
   campaignTierId     String? @map("campaign_tier_id") @db.Uuid
+  // Per-game shipping: the method picked for THIS line at checkout. NULL on
+  // legacy rows (created before per-line shipping) — the order-level shipment
+  // still describes how they went out.
+  shippingMethodId   String? @map("shipping_method_id") @db.Uuid
   titleFa            String  @map("title_fa")
   unitPriceToman     BigInt  @map("unit_price_toman")
   quantity           Int     @default(1)
@@ -670,12 +674,14 @@ model OrderItem {
   campaign        Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   campaignTier    CampaignTier?    @relation(fields: [campaignTierId], references: [id], onDelete: SetNull)
   installmentPlan PaymentPlan?       @relation(fields: [installmentPlanId], references: [id], onDelete: SetNull)
+  shippingMethod  ShippingMethod?   @relation(fields: [shippingMethodId], references: [id], onDelete: SetNull)
   addonLines      OrderedItemAddon[]
   installments    PaymentInstallment[]
 
   @@index([orderId])
   @@index([productId])
   @@index([campaignId])
+  @@index([shippingMethodId])
   @@map("order_items")
 }
 
@@ -930,7 +936,8 @@ model ShippingMethod {
   baseCostToman BigInt @default(0) @map("base_cost_toman")
   isActive      Boolean @default(true) @map("is_active")
 
-  shipments Shipment[]
+  shipments  Shipment[]
+  orderItems OrderItem[]
 
   @@map("shipping_methods")
 }

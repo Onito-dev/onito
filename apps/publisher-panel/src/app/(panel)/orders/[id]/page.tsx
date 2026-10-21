@@ -40,6 +40,8 @@ interface OrderItem {
     publisher?: { nameFa: string } | null;
   } | null;
   campaign?: { titleFa: string } | null;
+  /** Per-game shipping choice; null on legacy lines. */
+  shippingMethod?: { nameFa: string; carrier?: string | null } | null;
 }
 
 interface OrderPayment {
@@ -494,6 +496,11 @@ export default function OrderDetailPage() {
                           </span>
                         ) : null}
                         <span>{item.product?.publisher?.nameFa}</span>
+                        {item.shippingMethod ? (
+                          <span className="text-slate-500">
+                            ارسال: {item.shippingMethod.nameFa}
+                          </span>
+                        ) : null}
                       </div>
                       {item.addonLines && item.addonLines.length > 0 ? (
                         <ul className="mt-1.5 space-y-0.5 border-s-2 border-violet-100 ps-2.5">

@@ -842,6 +842,8 @@ export const orderItemSchema = z.object({
   addonsTotalToman: tomans(),
   lineTotalToman: tomans(),
   installmentPlanId: uuid().optional(),
+  /** Shipping method this line was sold with (per-game checkout selection). */
+  shippingMethodId: uuid().optional(),
   hasAddons: z.boolean().optional(),
   /** Effective cashback rate (%) this line was sold with; null on legacy rows. */
   cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
@@ -899,6 +901,12 @@ export const createOrderBodySchema = z.object({
         campaignTierId: uuid().optional(),
         quantity: z.number().int().positive(),
         installmentPlanId: uuid().optional(),
+        /**
+         * Shipping method for THIS line. The storefront lets the buyer pick a
+         * method per game; when omitted, the order-level `shippingMethodId`
+         * below is used as the legacy/panel fallback.
+         */
+        shippingMethodId: uuid().optional(),
         addons: z.array(orderItemAddonInputSchema).optional(),
       })
     )

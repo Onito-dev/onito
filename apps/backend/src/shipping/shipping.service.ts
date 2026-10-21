@@ -214,6 +214,9 @@ export class ShippingService {
                     publisher: { select: { nameFa: true } },
                   },
                 },
+                // The method chosen for this game, so the shipment operator
+                // can match each line to its own delivery choice.
+                shippingMethod: { select: { nameFa: true, carrier: true } },
               },
             },
           },
@@ -280,7 +283,20 @@ export class ShippingService {
           returned: "refunded",
         };
         const nextOrderStatus = target[status];
-        if (nextOrderStatus) {
+        // Per-game shipping can create several shipments for one order. A
+        // single delivered parcel must not mark the whole order delivered —
+        // wait until every shipment is delivered. Single-shipment orders (the
+        // legacy path) still sync on the first delivery.
+        const remainingUndelivered =
+          nextOrderStatus === "delivered"
+            ? await tx.shipment.count({
+                where: {
+                  orderId: shipment.orderId,
+                  status: { not: "delivered" },
+                },
+              })
+            : 0;
+        if (nextOrderStatus && remainingUndelivered === 0) {
           await tx.order.update({
             where: { id: shipment.orderId },
             data: { orderStatus: nextOrderStatus },

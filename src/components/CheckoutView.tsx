@@ -58,6 +58,26 @@ const cashPlan: InstallmentPlanConfig = {
   }]
 };
 
+type ShippingMethodOption = {
+  id: string;
+  nameFa: string;
+  carrier?: string;
+  pricingMode: 'free' | 'fixed' | 'recipient_pays';
+  baseCostToman: number;
+};
+
+/** What this method adds to the invoice; free/recipient-pays charge nothing now. */
+function shippingMethodFee(method?: ShippingMethodOption): number {
+  if (!method || method.pricingMode !== 'fixed') return 0;
+  return Math.max(0, Number(method.baseCostToman) || 0);
+}
+
+function shippingMethodCostLabel(method: ShippingMethodOption): string {
+  if (method.pricingMode === 'free') return 'رایگان';
+  if (method.pricingMode === 'recipient_pays') return 'پس‌کرایه';
+  return formatToman(shippingMethodFee(method));
+}
+
 export const CheckoutView: React.FC<CheckoutViewProps> = ({
   items,
   user,
@@ -93,13 +113,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
-  // Shipping methods come from the backend's public endpoint; the fee shown is
-  // the one the order will actually charge (the server resolves it from the
-  // selected method at order time).
-  const [shippingMethods, setShippingMethods] = useState<
-    { id: string; nameFa: string; carrier?: string; pricingMode: 'free' | 'fixed' | 'recipient_pays'; baseCostToman: number }[]
-  >([]);
-  const [selectedMethodId, setSelectedMethodId] = useState('');
+  // Shipping methods come from the backend's public endpoint. The choice is
+  // PER GAME (`item.id` → method id): one order can send one title by post and
+  // another by express. The fee shown is exactly what the server re-resolves
+  // from each line's method when it creates the order.
+  const [shippingMethods, setShippingMethods] = useState<ShippingMethodOption[]>([]);
+  const [shippingMethodByItem, setShippingMethodByItem] = useState<Record<string, string>>({});
   // The wallet balance comes from the BACKEND (`GET /api/wallet`), never from
   // an invented local number: the server is what debits it at order time.
   const { wallet, refresh: refreshWallet } = useWallet();
@@ -201,13 +220,36 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       .then((res) => {
         if (res.success && Array.isArray(res.data) && res.data.length > 0) {
           setShippingMethods(res.data);
-          setSelectedMethodId((prev) => prev || res.data[0].id);
         }
       })
       .catch(() => {
-        // No methods → checkout stays blocked until one is selected.
+        // No methods → checkout stays blocked until every game has one.
       });
   }, []);
+
+  // Seed/repair one choice per cart line. Existing customer choices are kept;
+  // removed lines are dropped and a deactivated method falls back to the first
+  // active one. The guard returns the SAME object when nothing changed, so this
+  // effect cannot loop.
+  useEffect(() => {
+    if (shippingMethods.length === 0) return;
+    const activeIds = new Set(shippingMethods.map((method) => method.id));
+    setShippingMethodByItem((previous) => {
+      const next: Record<string, string> = {};
+      let changed = false;
+      for (const item of items) {
+        const current = previous[item.id];
+        if (current && activeIds.has(current)) {
+          next[item.id] = current;
+        } else {
+          next[item.id] = shippingMethods[0].id;
+          changed = true;
+        }
+      }
+      if (Object.keys(previous).length !== Object.keys(next).length) changed = true;
+      return changed ? next : previous;
+    });
+  }, [items, shippingMethods]);
 
   // Every line is priced with the backend formula (unitPrice × quantity +
   // add-ons, charged once per line) and its resolved plan, so the numbers shown
@@ -222,10 +264,21 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     [lines]
   );
 
-  const selectedMethod = shippingMethods.find((m) => m.id === selectedMethodId);
-  // The fee shown is the selected method's cost — the exact amount the server
-  // will charge when the order is created with this shippingMethodId.
-  const shippingFee = selectedMethod ? Number(selectedMethod.baseCostToman) || 0 : 0;
+  // Each line's own method and fee. The server receives one method id per item
+  // and sums the same fees, so the invoice cannot drift from this card.
+  const shippingByLine = useMemo(
+    () =>
+      itemLines.map((line) => {
+        const method = shippingMethods.find(
+          (candidate) => candidate.id === shippingMethodByItem[line.item.id],
+        );
+        return { line, method, feeToman: shippingMethodFee(method) };
+      }),
+    [itemLines, shippingMethodByItem, shippingMethods],
+  );
+  const shippingFee = shippingByLine.reduce((sum, line) => sum + line.feeToman, 0);
+  const allShippingSelected =
+    itemLines.length > 0 && shippingByLine.every((line) => Boolean(line.method));
 
   const totals = summarizeCart(lines, discountAmount, shippingFee);
   // What the wallet receives as these payments are approved — the exact per-line
@@ -343,8 +396,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     }
     setAuthRequired(false);
 
-    if (!selectedMethodId) {
-      alert('لطفاً روش ارسال را انتخاب کنید.');
+    if (!allShippingSelected) {
+      alert('برای هر بازی روش ارسال را انتخاب کنید.');
       return;
     }
 
@@ -403,9 +456,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             campaignTierId: line.item.tierId,
             // The REAL backend plan id (cash lines send none).
             installmentPlanId: line.plan.installmentCount > 1 ? line.plan.id : undefined,
+            // The method chosen FOR THIS GAME; the server prices every line
+            // from its own method and sums the fees.
+            shippingMethodId: shippingMethodByItem[line.item.id],
             addons: line.item.selectedAddons?.map(addon => ({ addonId: addon.addonId, quantity: 1 })),
           })),
-          shippingMethodId: selectedMethodId,
           couponCode,
           // `'wallet'` means the wallet settles this order IN FULL, which the
           // backend only allows on a non-installment cart. On an installment
@@ -783,44 +838,90 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             )}
           </div>
 
-          {/* Shipping method — fee comes from the backend, same amount the
-              order will charge via shippingMethodId. */}
+          {/* Shipping method PER GAME — each line sends its own method id and
+              the server charges exactly the fee shown for that line. */}
           <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-3">
             <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
               <Truck className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <span>روش ارسال</span>
+              <span>روش ارسال هر بازی</span>
             </h3>
+            <p className="text-[10px] text-[var(--cs-text-muted)] leading-relaxed">
+              برای هر بازی می‌توانید روش ارسال جداگانه انتخاب کنید. هزینهٔ هر مرسوله بر اساس روش انتخابی همان بازی محاسبه می‌شود.
+            </p>
             {shippingMethods.length === 0 ? (
               <p className="text-[11px] text-[var(--cs-text-muted)]">در حال دریافت روش‌های ارسال...</p>
             ) : (
-              <div className="space-y-2">
-                {shippingMethods.map(method => (
-                  <label
-                    key={method.id}
-                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
-                      selectedMethodId === method.id
-                        ? 'bg-violet-500/10 border-purple-500/50 text-[var(--cs-text)]'
-                        : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-violet-500/40'
-                    }`}
+              <div className="space-y-3">
+                {shippingByLine.map(({ line, method: chosenMethod }) => (
+                  <div
+                    key={line.item.id}
+                    className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-2.5"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <input
-                        type="radio"
-                        name="shippingMethod"
-                        value={method.id}
-                        checked={selectedMethodId === method.id}
-                        onChange={() => setSelectedMethodId(method.id)}
-                        className="text-violet-600 dark:text-violet-400 focus:ring-violet-500"
-                      />
-                      <div className="text-xs min-w-0">
-                        <strong className="text-[var(--cs-text)] block font-bold">{method.nameFa}</strong>
-                        {method.carrier && <span className="text-[10px] text-[var(--cs-text-muted)] block">{method.carrier}</span>}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <strong className="text-xs text-[var(--cs-text)] block truncate">
+                          {line.item.gameTitleFa}
+                        </strong>
+                        <span className="text-[10px] text-[var(--cs-text-muted)] block">
+                          {formatNumberFa(line.item.quantity)} عدد
+                        </span>
                       </div>
+                      <span
+                        className={`text-[10px] font-bold shrink-0 ${
+                          chosenMethod
+                            ? 'text-violet-600 dark:text-violet-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {chosenMethod ? shippingMethodCostLabel(chosenMethod) : 'انتخاب نشده'}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold text-violet-600 dark:text-violet-400 shrink-0">
-                      {method.pricingMode === 'free' ? 'رایگان' : method.pricingMode === 'recipient_pays' ? 'پس‌کرایه' : formatToman(Number(method.baseCostToman) || 0)}
-                    </span>
-                  </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {shippingMethods.map((method) => {
+                        const selected = chosenMethod?.id === method.id;
+                        return (
+                          <label
+                            key={method.id}
+                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                              selected
+                                ? 'bg-[var(--cs-surface-high)] border-purple-500/50 text-[var(--cs-text)]'
+                                : 'bg-[var(--cs-surface)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-violet-500/40'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="radio"
+                                name={`shippingMethod-${line.item.id}`}
+                                value={method.id}
+                                checked={selected}
+                                onChange={() =>
+                                  setShippingMethodByItem((previous) => ({
+                                    ...previous,
+                                    [line.item.id]: method.id,
+                                  }))
+                                }
+                                className="text-violet-600 dark:text-violet-400 focus:ring-violet-500 shrink-0"
+                              />
+                              <div className="text-[11px] min-w-0">
+                                <strong className="text-[var(--cs-text)] block font-bold truncate">
+                                  {method.nameFa}
+                                </strong>
+                                {method.carrier && (
+                                  <span className="text-[9px] text-[var(--cs-text-muted)] block truncate">
+                                    {method.carrier}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 shrink-0">
+                              {shippingMethodCostLabel(method)}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -962,8 +1063,18 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <span>هزینه ارسال:</span>
-                <span className="shrink-0">{selectedMethod?.pricingMode === 'free' ? <strong className="text-emerald-600 dark:text-emerald-400">رایگان</strong> : selectedMethod?.pricingMode === 'recipient_pays' ? <strong className="text-amber-600 dark:text-amber-400">پس‌کرایه</strong> : formatToman(shippingFee)}</span>
+                <span>
+                  هزینه ارسال{shippingByLine.length > 1 ? ` (${formatNumberFa(shippingByLine.length)} مرسوله)` : ''}:
+                </span>
+                <span className="shrink-0">
+                  {shippingFee > 0 ? (
+                    formatToman(shippingFee)
+                  ) : shippingByLine.some((line) => line.method?.pricingMode === 'recipient_pays') ? (
+                    <strong className="text-amber-600 dark:text-amber-400">پس‌کرایه</strong>
+                  ) : (
+                    <strong className="text-emerald-600 dark:text-emerald-400">رایگان</strong>
+                  )}
+                </span>
               </div>
               {hasInstallmentItems && totalInterest > 0 && (
                 <div className="flex justify-between gap-3 text-violet-600 dark:text-violet-400">
@@ -1033,7 +1144,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             <button
               type="submit"
               id="confirm-checkout-btn"
-              disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !selectedMethodId || (walletApplied < cardPayable && !receiptImage)}
+              disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !allShippingSelected || (walletApplied < cardPayable && !receiptImage)}
               className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-violet-600/25"
             >
               {isSubmitting ? (

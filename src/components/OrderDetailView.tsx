@@ -285,6 +285,11 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
                             طرح پرداخت: {item.selectedInstallmentPlanTitle}
                           </span>
                         )}
+                        {item.shippingMethodName && (
+                          <span className="text-[11px] text-[var(--cs-text-secondary)] block">
+                            روش ارسال: {item.shippingMethodName}
+                          </span>
+                        )}
                         {item.isKickstarter && (
                           <span className="inline-flex items-center gap-1 mt-1 bg-violet-500/15 text-violet-600 dark:text-violet-300 text-[10px] font-bold px-2 py-0.5 rounded">
                             🔥 پیش‌خرید کیک‌استارتر

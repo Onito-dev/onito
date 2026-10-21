@@ -663,6 +663,9 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                   <h5 className="font-bold text-[var(--cs-text)] truncate">{item.gameTitleFa}</h5>
                                   {item.tierTitle && <span className="text-[10px] text-violet-600 dark:text-violet-400 block">⭐ {item.tierTitle}</span>}
                                   <span className="text-[10px] text-[var(--cs-text-muted)] block">ناشر: {item.vendorName}</span>
+                                  {item.shippingMethodName && (
+                                    <span className="text-[10px] text-[var(--cs-text-secondary)] block">ارسال: {item.shippingMethodName}</span>
+                                  )}
                                   <span className="text-[var(--cs-text-secondary)] font-bold text-[11px] block mt-0.5">
                                     {formatNumberFa(item.quantity)} عدد × {formatToman(item.unitPriceToman)}
                                   </span>

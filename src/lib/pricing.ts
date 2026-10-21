@@ -169,7 +169,8 @@ export interface CartTotals {
 
 /**
  * Summarise a cart. `discountToman` is the backend-computed coupon amount and
- * `shippingFeeToman` the selected shipping method's cost.
+ * `shippingFeeToman` the sum of the methods selected for the individual lines
+ * (the checkout now lets each game choose its own shipping method).
  *
  * The coupon is applied ONCE, on the server, and it lands in two places at the
  * same time: the order's `finalPayableToman` drops by the full amount, and
