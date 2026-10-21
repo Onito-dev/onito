@@ -371,30 +371,41 @@ export class CouponsService {
     return coupon;
   }
 
-  /** Soft delete — deactivates the coupon so history/usage stays intact. */
+  /**
+   * Hard delete — removes the code together with its restrictions and
+   * redemption rows (both FKs cascade).
+   *
+   * Order history is unaffected: an order stores the code as plain text in its
+   * own `coupon_code` column (no FK), so past receipts keep showing the code
+   * and the discount they were sold with. Use the edit form's `isActive`
+   * toggle when a code should only stop working but stay visible.
+   */
   async remove(id: string, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.coupon.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("کد تخفیف یافت نشد.");
 
-    // Publisher isolation: publishers only deactivate their own codes.
+    // Publisher isolation: publishers only delete their own codes.
     if (isPublisher(actor) && existing.publisherId !== actor.publisherId) {
       throw new ForbiddenException("دسترسی غیرمجاز.");
     }
 
-    const coupon = await this.prisma.coupon.update({
-      where: { id },
-      data: { isActive: false },
-    });
+    await this.prisma.coupon.delete({ where: { id } });
     await this.audit.write({
       actor,
       ip,
       action: "DELETE_COUPON",
       entityKind: "Coupon",
       entityId: id,
-      previousValue: { isActive: existing.isActive },
-      newValue: { isActive: coupon.isActive },
+      previousValue: {
+        code: existing.code,
+        kind: existing.kind,
+        value: existing.value,
+        publisherId: existing.publisherId,
+        usageCount: existing.usageCount,
+        isActive: existing.isActive,
+      },
     });
-    return coupon;
+    return existing;
   }
 
   // ── Validation / application ────────────────────────────────────────────

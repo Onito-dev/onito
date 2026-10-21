@@ -170,7 +170,12 @@ try {
   check("update coupon value → 20", upd.status === 200 && Number(upd.json?.data?.value) === 20, `value=${upd.json?.data?.value}`);
 
   const del = await req(`/v1/coupons/${coupon.id}`, { method: "DELETE", token: adminToken });
-  check("delete coupon (soft → inactive)", del.status === 200 && del.json?.data?.isActive === false);
+  const gone = await req(`/v1/coupons/${coupon.id}`, { token: adminToken });
+  check(
+    "delete coupon (hard → row removed)",
+    del.status === 200 && del.json?.data?.id === coupon.id && gone.status === 404,
+    `delete=${del.status} getAfterDelete=${gone.status}`
+  );
 
   // ── 2. Server-side application at order time ────────────────────
   // WELCOME10: 10% of 590000 = 59000 (below the 200000 cap).

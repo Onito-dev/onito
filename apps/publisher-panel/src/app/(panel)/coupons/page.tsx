@@ -40,7 +40,7 @@ export default function CouponsPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Coupon | null>(null);
-  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchPage = useCallback(
     (targetPage: number) => {
@@ -77,17 +77,22 @@ export default function CouponsPage() {
 
   useEffect(() => fetchPage(page), [fetchPage, page]);
 
-  async function deactivate(id: string) {
-    if (!window.confirm("آیا از غیرفعال‌سازی این کد تخفیف مطمئن هستید؟")) return;
-    setDeactivatingId(id);
+  async function removeCoupon(id: string) {
+    if (
+      !window.confirm(
+        "آیا از حذف دائمی این کد تخفیف مطمئن هستید؟ این کار قابل بازگشت نیست."
+      )
+    )
+      return;
+    setDeletingId(id);
     setError(null);
     try {
       await api.coupons.remove(id);
       fetchPage(page);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "خطا در غیرفعال‌سازی");
+      setError(err instanceof Error ? err.message : "خطا در حذف کد تخفیف");
     } finally {
-      setDeactivatingId(null);
+      setDeletingId(null);
     }
   }
 
@@ -250,17 +255,15 @@ export default function CouponsPage() {
                             <Pencil className="h-3.5 w-3.5" />
                             ویرایش
                           </button>
-                          {row.isActive ? (
-                            <button
-                              type="button"
-                              disabled={deactivatingId === row.id}
-                              onClick={() => deactivate(row.id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-60"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              غیرفعال
-                            </button>
-                          ) : null}
+                          <button
+                            type="button"
+                            disabled={deletingId === row.id}
+                            onClick={() => removeCoupon(row.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            حذف
+                          </button>
                         </div>
                       </td>
                     </tr>
