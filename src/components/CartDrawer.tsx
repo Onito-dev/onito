@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   X,
   Trash2,
@@ -8,16 +8,12 @@ import {
   ArrowLeft,
   Tag,
   Sparkles,
-  CreditCard,
-  CheckCircle2,
-  Package,
   Calendar
 } from 'lucide-react';
 import { CartItem } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { buildCartLines, cartCashback, cartSavedToman, lineBaseToman, lineDiscountPercent, summarizeCart } from '../lib/pricing';
 import { planToConfig, resolveBackendPlan, type PublicPaymentPlan } from '../lib/payment-plans';
-import { useAuth } from '../context/AuthContext';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -26,12 +22,8 @@ interface CartDrawerProps {
   onUpdateQuantity: (itemId: string, delta: number) => void;
   onRemoveItem: (itemId: string) => void;
   onProceedToCheckout: () => void;
-  couponCode: string;
-  setCouponCode: (code: string) => void;
-  discountAmount: number;
   /** Real backend installment plans; used to price installment lines. */
   paymentPlans?: PublicPaymentPlan[];
-  onApplyCoupon: (code: string, discountToman: number) => void;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
@@ -41,100 +33,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onUpdateQuantity,
   onRemoveItem,
   onProceedToCheckout,
-  couponCode,
-  setCouponCode,
-  discountAmount,
-  paymentPlans = [],
-  onApplyCoupon
+  paymentPlans = []
 }) => {
-  const [couponInput, setCouponInput] = useState(couponCode || '');
-  const [couponMsg, setCouponMsg] = useState<{ text: string; ok: boolean } | null>(null);
-  const [couponLoading, setCouponLoading] = useState(false);
-  const { tokens } = useAuth();
-
   if (!isOpen) return null;
 
   // One pricing path for the whole app (lib/pricing.ts): the same backend
   // formula the checkout and the orders API use, with each line's plan resolved
-  // to a REAL backend plan. Shipping is added during checkout from the selected
-  // method, so the cart only shows the items + coupon.
+  // to a REAL backend plan. Shipping and the coupon are added on the checkout
+  // page, which always validates the code against the current cart.
   const lines = buildCartLines(items, (item) => {
     const real = resolveBackendPlan(item.installmentPlan, paymentPlans);
     return real ? planToConfig(real) : null;
   });
-  const totals = summarizeCart(lines, discountAmount, 0);
+  const totals = summarizeCart(lines, 0, 0);
   const itemsTotal = totals.itemsTotalToman;
   const finalPayableToday = totals.payableTodayToman;
   // The cashback this cart will earn as its payments are approved — priced with
   // the same per-line rates the server snapshots at order time.
-  const cashback = cartCashback(lines, discountAmount);
+  const cashback = cartCashback(lines, 0);
   // The PRODUCT discounts carried by the lines, priced from each line's own
-  // stamped original price — separate from the coupon (`discountAmount`).
+  // stamped original price — separate from any coupon applied at checkout.
   const savedToman = cartSavedToman(lines);
-
-  // Coupon codes are validated by the BACKEND against this exact cart; the
-  // discount shown is the server-computed amount the order will actually apply.
-  const handleCouponSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = couponInput.trim();
-    if (!code) return;
-
-    if (!tokens?.accessToken) {
-      setCouponMsg({ text: 'برای استفاده از کد تخفیف ابتدا وارد حساب شوید.', ok: false });
-      return;
-    }
-
-    setCouponLoading(true);
-    setCouponMsg(null);
-    try {
-      const res = await fetch('/api/coupons/validate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify({
-          code,
-          // The pre-check must price the cart exactly like the order does: a
-          // campaign TIER overrides the product price, add-ons are charged once
-          // per line, and the RESOLVED plan id travels so the backend can tell
-          // an installment line from a cash one (a code scoped to installments
-          // must match here exactly as it does at order time). Sending only
-          // productId/quantity made the shown discount — and the min-purchase
-          // test — disagree with what the order transaction then applied.
-          items: lines.map((line) => ({
-            productId: line.item.gameId,
-            campaignId: line.item.campaignId,
-            campaignTierId: line.item.tierId,
-            installmentPlanId:
-              line.plan && line.plan.installmentCount > 1 ? line.plan.id : undefined,
-            quantity: line.item.quantity,
-            addons: line.item.selectedAddons?.map((addon) => ({
-              addonId: addon.addonId,
-              quantity: 1,
-            })),
-          })),
-        }),
-      });
-      const result = await res.json();
-      if (res.ok && result.success && result.data?.valid) {
-        const amount = Number(result.data.discountToman) || 0;
-        onApplyCoupon(result.data.code, amount);
-        setCouponMsg({
-          text: `کد تخفیف ${result.data.code} اعمال شد — ${formatToman(amount)} تخفیف از مبلغ کسر می‌شود 🎉`,
-          ok: true,
-        });
-      } else {
-        onApplyCoupon('', 0);
-        setCouponMsg({ text: result.message || 'کد تخفیف نامعتبر یا منقضی شده است.', ok: false });
-      }
-    } catch {
-      onApplyCoupon('', 0);
-      setCouponMsg({ text: 'خطا در بررسی کد تخفیف؛ دوباره تلاش کنید.', ok: false });
-    } finally {
-      setCouponLoading(false);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -332,27 +251,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           {items.length > 0 && (
             <div className="p-4 sm:p-5 border-t border-[var(--cn-200)]/60 dark:border-white/10 bg-[var(--cs-surface)] space-y-4">
 
-              {/* Coupon Form */}
-              <form onSubmit={handleCouponSubmit} className="flex flex-wrap sm:flex-nowrap gap-2">
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value)}
-                  placeholder="کد تخفیف (مثلا KICKSTARTER_VIP)"
-                  className="flex-1 min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/70 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-[var(--cs-text)] placeholder:text-[var(--cs-text-muted)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
-                />
-                <button
-                  type="submit"
-                  disabled={couponLoading}
-                  className="min-h-11 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)] font-bold px-4 py-2 rounded-xl text-xs transition-colors border border-[var(--cn-200)]/70 dark:border-white/10 disabled:opacity-50"
-                >
-                  {couponLoading ? '...' : 'اعمال'}
-                </button>
-              </form>
-              {couponMsg && (
-                <p className={`text-[11px] font-medium ${couponMsg.ok ? 'text-violet-600 dark:text-violet-400' : 'text-rose-500'}`}>{couponMsg.text}</p>
-              )}
-              {couponLoading && <p className="text-[11px] text-[var(--cs-text-muted)]">در حال بررسی کد تخفیف...</p>}
+              {/* The coupon moved to checkout so it is always validated against
+                  the final cart (shipping + plans) and its discount cannot go
+                  stale between the drawer and the payment page. */}
+              <div className="flex items-start gap-2.5 rounded-xl border border-violet-500/20 bg-violet-500/10 px-3.5 py-3">
+                <Tag className="w-4 h-4 mt-0.5 shrink-0 text-violet-600 dark:text-violet-400" />
+                <p className="text-xs leading-relaxed text-violet-700 dark:text-violet-300">
+                  کد تخفیف را در مرحلهٔ پرداخت و تسویه حساب وارد کنید.
+                </p>
+              </div>
 
               {/* Price Calculation Breakdown */}
               <div className="space-y-1.5 text-xs text-[var(--cs-text-muted)] pt-2 border-t border-[var(--cn-200)]/60 dark:border-white/10">
@@ -360,12 +267,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <span>مجموع سفارش و افزودنی‌ها:</span>
                   <span className="text-[var(--cs-text)] font-bold font-mono">{formatToman(itemsTotal)}</span>
                 </div>
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-violet-600 dark:text-violet-400">
-                    <span>تخفیف ویژه:</span>
-                    <span className="font-mono">- {formatToman(discountAmount)}</span>
-                  </div>
-                )}
                 <div className="flex justify-between">
                   <span>هزینه ارسال:</span>
                   <span className="text-[var(--cs-text-muted)]">در مرحلهٔ تسویه</span>

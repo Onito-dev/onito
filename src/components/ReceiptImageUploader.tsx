@@ -193,12 +193,12 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
             <span className="text-xs font-bold text-[var(--cs-text)] group-hover:text-violet-600 dark:hover:text-violet-400 transition-colors block">
               {isProcessing ? 'در حال بارگذاری و ذخیرهٔ تصویر...' : 'لمس کنید تا عکس فیش را از گالری یا دوربین انتخاب کنید'}
             </span>
-            <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5">
+            <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
               {helperText}
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 text-[10px] text-[var(--cs-text-muted)] bg-black/20 px-3 py-1 rounded-full border border-[var(--cs-border-subtle)]">
+          <div className="inline-flex items-center gap-2 text-xs text-[var(--cs-text-muted)] bg-black/20 px-3 py-1 rounded-full border border-[var(--cs-border-subtle)]">
             <span>سازگار با انواع گوشی‌ها (iOS و Android)</span>
           </div>
         </div>
@@ -225,7 +225,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span className="truncate">تصویر رسید روی سرور ذخیره شد</span>
               </div>
-              <p className="text-[11px] text-[var(--cs-text-muted)] mt-0.5">
+              <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
                 فایل ذخیره شد و آمادهٔ بررسی توسط کارشناس ناشر است.
               </p>
             </div>
@@ -236,7 +236,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
               type="button"
               onClick={handleTriggerInput}
               disabled={isProcessing}
-              className="px-2.5 py-1.5 bg-violet-500/10 hover:bg-violet-500/15 text-[var(--cs-text-secondary)] text-[11px] font-bold rounded-xl border border-[var(--cs-border-subtle)] transition-colors disabled:opacity-60"
+              className="px-2.5 py-1.5 bg-violet-500/10 hover:bg-violet-500/15 text-[var(--cs-text-secondary)] text-xs font-bold rounded-xl border border-[var(--cs-border-subtle)] transition-colors disabled:opacity-60"
             >
               {isProcessing ? 'در حال ارسال...' : 'تغییر عکس'}
             </button>
@@ -253,7 +253,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
       )}
 
       {errorMessage && (
-        <p className="text-[11px] text-rose-700 dark:text-rose-300 font-bold flex items-start gap-1.5">
+        <p className="text-xs text-rose-700 dark:text-rose-300 font-bold flex items-start gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
           <span>{errorMessage}</span>
         </p>

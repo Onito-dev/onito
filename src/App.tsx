@@ -166,8 +166,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [hasRestoredCart, setHasRestoredCart] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [discountAmount, setDiscountAmount] = useState(0);
-  const [couponCode, setCouponCode] = useState('');
 
   useEffect(() => {
     try {
@@ -663,12 +661,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     showToast('ردیف کالا از سبد خرید حذف شد.', 'info');
   };
 
-  // The discount amount always comes from the backend validation (see
-  // CartDrawer) — the server is the only source of truth for coupon math.
-  const handleApplyCoupon = (code: string, discountToman: number) => {
-    setCouponCode(code);
-    setDiscountAmount(discountToman);
-  };
+  // Coupon validation lives on the checkout page (CheckoutView): the code is
+  // always priced against the exact cart that will be ordered, so its discount
+  // can no longer be lost or go stale between the drawer and payment.
 
   // Order Submission & Admin Handlers
   const handleOrderSuccess = (newOrder: Order) => {
@@ -1097,8 +1092,6 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             items={cart}
             user={currentUser}
             onBack={() => push('/shop')}
-            discountAmount={discountAmount}
-            couponCode={couponCode}
             paymentPlans={paymentPlans}
             onOrderSuccess={handleOrderSuccess}
           />
@@ -1632,11 +1625,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
           setIsCartOpen(false);
           push('/checkout');
         }}
-        couponCode={couponCode}
-        setCouponCode={setCouponCode}
-        discountAmount={discountAmount}
         paymentPlans={paymentPlans}
-        onApplyCoupon={handleApplyCoupon}
       />
 
       {/* Comprehensive Footer — every number and link comes from the live

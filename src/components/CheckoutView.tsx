@@ -7,10 +7,15 @@ import {
   ChevronRight,
   Copy,
   CreditCard,
+  Loader2,
   MapPin,
   Plus,
   ShieldCheck,
-  Truck
+  ShoppingBag,
+  Sparkles,
+  Tag,
+  Truck,
+  X
 } from 'lucide-react';
 import {
   CartItem,
@@ -35,8 +40,6 @@ interface CheckoutViewProps {
   items: CartItem[];
   user: User;
   onBack: () => void;
-  discountAmount: number;
-  couponCode?: string;
   /** Real installment plans from the backend (see lib/payment-plans.ts). */
   paymentPlans?: PublicPaymentPlan[];
   onOrderSuccess: (order: Order) => void;
@@ -78,12 +81,48 @@ function shippingMethodCostLabel(method: ShippingMethodOption): string {
   return formatToman(shippingMethodFee(method));
 }
 
+const fieldClass =
+  'w-full rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] px-3 py-2.5 text-sm text-[var(--cs-text)] outline-none transition-colors placeholder:text-[var(--cs-text-muted)] focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15';
+
+const fieldLabelClass = 'mb-1.5 block text-xs font-bold text-[var(--cs-text-secondary)]';
+
+interface CheckoutSectionProps {
+  icon: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}
+
+function CheckoutSection({ icon, title, description, action, children, className = '' }: CheckoutSectionProps) {
+  return (
+    <section
+      className={`min-w-0 rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-4 shadow-sm sm:p-6 ${className}`}
+    >
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
+            {icon}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-black text-[var(--cs-text)]">{title}</h2>
+            {description && (
+              <p className="mt-1 text-sm leading-relaxed text-[var(--cs-text-muted)]">{description}</p>
+            )}
+          </div>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export const CheckoutView: React.FC<CheckoutViewProps> = ({
   items,
   user,
   onBack,
-  discountAmount,
-  couponCode,
   paymentPlans = [],
   onOrderSuccess
 }) => {
@@ -113,6 +152,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
+  // The coupon lives on THIS page. It is validated by the backend against the
+  // exact lines being ordered, so the discount shown here is the same amount the
+  // order transaction applies — it can no longer be lost between the cart
+  // drawer and this route.
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountToman: number } | null>(null);
+  const [couponMessage, setCouponMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const discountAmount = appliedCoupon?.discountToman ?? 0;
+  const couponCode = appliedCoupon?.code ?? '';
   // Shipping methods come from the backend's public endpoint. The choice is
   // PER GAME (`item.id` → method id): one order can send one title by post and
   // another by express. The fee shown is exactly what the server re-resolves
@@ -281,6 +330,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     itemLines.length > 0 && shippingByLine.every((line) => Boolean(line.method));
 
   const totals = summarizeCart(lines, discountAmount, shippingFee);
+  // What the same cart costs without the coupon: the difference is the part of
+  // the coupon that actually lowers TODAY's payment. On an installment cart the
+  // rest is spread over later installments, so the "pay today" number can drop
+  // by less than the full coupon — show that explicitly instead of looking like
+  // the discount was skipped.
+  const payableTodayBeforeCoupon = summarizeCart(lines, 0, shippingFee).payableTodayToman;
+  const todayCouponToman = Math.max(0, payableTodayBeforeCoupon - totals.payableTodayToman);
+  const deferredCouponToman = Math.max(0, discountAmount - todayCouponToman);
   // What the wallet receives as these payments are approved — the exact per-line
   // rates the API snapshots when it creates the order.
   const checkoutCashback = cartCashback(lines, discountAmount);
@@ -291,6 +348,85 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const hasInstallmentItems = totals.hasInstallments;
   const installmentCommitment = totals.commitmentToman;
   const totalInterest = totals.financingToman;
+
+  // Coupon validation is done HERE, against the same lines the order payload
+  // sends. The old drawer-level check could be lost on the route change to
+  // /checkout (App remounts and its coupon state reset to zero), which is why a
+  // valid code sometimes showed no discount on this page.
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) return;
+
+    if (!tokens?.accessToken) {
+      setCouponMessage({ text: 'برای استفاده از کد تخفیف ابتدا وارد حساب شوید.', tone: 'error' });
+      return;
+    }
+    if (unresolvedInstallmentLines.length > 0) {
+      setCouponMessage({
+        text: 'طرح اقساطی سبد هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.',
+        tone: 'error',
+      });
+      return;
+    }
+
+    setCouponLoading(true);
+    setCouponMessage(null);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tokens.accessToken}`,
+        },
+        body: JSON.stringify({
+          code,
+          // Price the pre-check exactly like the order: campaign tiers override
+          // product prices, add-ons are charged once per line, and the RESOLVED
+          // backend plan id tells the coupon engine whether the line is an
+          // installment. Otherwise the shown discount and the order's applied
+          // discount could disagree.
+          items: lines.map((line) => ({
+            productId: line.item.gameId,
+            campaignId: line.item.campaignId,
+            campaignTierId: line.item.tierId,
+            installmentPlanId:
+              line.plan && line.plan.installmentCount > 1 ? line.plan.id : undefined,
+            quantity: line.item.quantity,
+            addons: line.item.selectedAddons?.map((addon) => ({
+              addonId: addon.addonId,
+              quantity: 1,
+            })),
+          })),
+        }),
+      });
+      const result = await res.json().catch(() => null);
+      if (res.ok && result?.success && result.data?.valid) {
+        const amount = Number(result.data.discountToman) || 0;
+        const appliedCode = result.data.code || code;
+        setAppliedCoupon({ code: appliedCode, discountToman: amount });
+        setCouponInput(appliedCode);
+        setCouponMessage({
+          text: `کد «${appliedCode}» اعمال شد و ${formatToman(amount)} از مبلغ قابل پرداخت کم شد.`,
+          tone: 'success',
+        });
+      } else {
+        setCouponMessage({
+          text: result?.message || 'کد تخفیف نامعتبر یا منقضی شده است.',
+          tone: 'error',
+        });
+      }
+    } catch {
+      setCouponMessage({ text: 'خطا در بررسی کد تخفیف؛ دوباره تلاش کنید.', tone: 'error' });
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponMessage(null);
+  };
 
   // The wallet has exactly two jobs, and the server enforces both:
   //  · a NON-installment order can be settled IN FULL from it, and
@@ -324,12 +460,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   // installment of an installment order). Nothing is transferred card-to-card
   // now, so the receipt prompts must not pretend otherwise — only the LATER
   // installments stay card-to-card, and they are not part of this payment.
-  const nothingDueToday = cardPayable > 0 && finalPayable === 0;
+  // A coupon large enough to zero the bill is also "nothing due today".
+  const nothingDueToday = finalPayable === 0;
+  const fullyCoveredByWallet = nothingDueToday && walletApplied > 0;
   // The button names what pressing it actually does.
   const submitLabel = nothingDueToday
     ? walletPaysAdvance
       ? 'ثبت سفارش و پرداخت قسط اول از کیف پول'
-      : 'ثبت سفارش و پرداخت کامل از کیف پول'
+      : fullyCoveredByWallet
+        ? 'ثبت سفارش و پرداخت کامل از کیف پول'
+        : 'ثبت سفارش'
     : hasInstallmentItems
       ? 'ثبت سفارش و ارسال رسید قسط اول'
       : 'ثبت سفارش و ارسال رسید';
@@ -339,6 +479,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   // Now the address is undefined until one exists, and the submit guards it.
   const currentAddress: UserAddress | undefined =
     user.addresses.find(address => address.id === selectedAddressId) || user.addresses[0];
+  // A lightweight progress rail: it makes a long checkout page readable at a
+  // glance without adding another interaction.
+  const checkoutSteps = [
+    { label: 'آدرس تحویل', done: Boolean(currentAddress) },
+    { label: 'روش ارسال', done: allShippingSelected },
+    { label: 'پرداخت و رسید', done: items.length > 0 && (finalPayable === 0 || Boolean(receiptImage)) },
+  ];
   // The customer pays the PUBLISHER's own card (there is no platform settlement
   // and no wallet module). The card therefore has to come from the publisher
   // record, never from a placeholder: an invented card number here would send a
@@ -586,32 +733,97 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     }
   };
 
-  return (
-    <div className="w-full min-w-0 max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-6 animate-in fade-in">
-      <button
-        id="checkout-back-btn"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface-deep)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)]"
-      >
-        <ChevronRight className="w-4 h-4" />
-        <span>بازگشت به سبد خرید</span>
-      </button>
+  // Direct /checkout visits (or a cart cleared in another tab) should not show
+  // a full payment form for nothing. Keep this after every hook, before the
+  // main render.
+  if (items.length === 0) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 py-16 animate-in fade-in">
+        <div className="rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
+            <ShoppingBag className="h-8 w-8" />
+          </div>
+          <h1 className="mt-5 text-xl font-black text-[var(--cs-text)]">سبد خرید شما خالی است</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--cs-text-muted)]">
+            برای ادامه و پرداخت، ابتدا یک بازی یا پیش‌خرید را به سبد اضافه کنید.
+          </p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mt-6 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 px-6 py-3 text-sm font-black text-white shadow-lg shadow-violet-600/25 transition-colors hover:from-violet-500 hover:to-purple-500"
+          >
+            <ChevronRight className="h-4 w-4" />
+            <span>بازگشت به فروشگاه</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-      <div>
-        <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">تسویه حساب و نهایی‌سازی سفارش</h1>
-        <p className="text-xs text-[var(--cs-text-muted)] mt-1">
-          طرح پرداخت هر محصول در صفحهٔ خودش انتخاب شده و اینجا فقط نمایش داده می‌شود.
-        </p>
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-5 px-3 py-4 animate-in fade-in sm:px-6 sm:py-8">
+      {/* Page heading — one clear title instead of several competing labels. */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-3">
+          <button
+            id="checkout-back-btn"
+            type="button"
+            onClick={onBack}
+            className="group inline-flex items-center gap-1.5 rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] px-3 py-2 text-xs font-bold text-[var(--cs-text-secondary)] transition-colors hover:border-violet-500/40 hover:text-violet-600 dark:hover:text-violet-400"
+          >
+            <ChevronRight className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+            <span>بازگشت به سبد خرید</span>
+          </button>
+          <div>
+            <h1 className="text-2xl font-black text-[var(--cs-text)] sm:text-3xl">تسویه حساب و پرداخت</h1>
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--cs-text-muted)]">
+              آدرس تحویل، روش ارسال و پرداخت را بررسی کنید. کد تخفیف هم در همین صفحه روی مبلغ نهایی اعمال می‌شود.
+            </p>
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-2 self-start rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>ثبت سفارش امن، پرداخت کارت‌به‌کارت</span>
+        </div>
       </div>
 
-      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 space-y-5">
-          <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-3">
-            <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                <span>آدرس گیرنده سفارش</span>
-              </span>
+      {/* Progress rail: keeps the long page scannable. */}
+      <ol className="grid grid-cols-3 gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-2 shadow-sm sm:p-3">
+        {checkoutSteps.map((step, index) => (
+          <li
+            key={step.label}
+            className={`flex min-w-0 items-center gap-2 rounded-xl px-2 py-2 sm:px-3 ${
+              step.done ? 'bg-emerald-500/10' : ''
+            }`}
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${
+                step.done
+                  ? 'bg-emerald-600 text-white'
+                  : 'border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)]'
+              }`}
+            >
+              {step.done ? <Check className="h-3.5 w-3.5" /> : formatNumberFa(index + 1)}
+            </span>
+            <span
+              className={`truncate text-xs font-bold ${
+                step.done ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--cs-text-muted)]'
+              }`}
+            >
+              {step.label}
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
+        <div className="min-w-0 space-y-5 lg:col-span-7">
+          <CheckoutSection
+            icon={<MapPin className="h-5 w-5" />}
+            title="آدرس تحویل"
+            description="سفارش به نشانی انتخاب‌شده ارسال می‌شود."
+            action={
               <button
                 type="button"
                 id="checkout-add-address-btn"
@@ -620,98 +832,99 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   setAddressError(null);
                   setAddressNotice(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-500/20 transition-colors cursor-pointer"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs font-bold text-violet-700 transition-colors hover:bg-violet-500/20 dark:text-violet-300"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{addressFormOpen ? 'بستن فرم' : 'افزودن آدرس جدید'}</span>
+                <Plus className="h-4 w-4" />
+                <span>{addressFormOpen ? 'بستن فرم' : 'آدرس جدید'}</span>
               </button>
-            </h3>
-
+            }
+          >
             {user.addresses.length === 0 && !addressFormOpen && (
-              <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                هنوز آدرسی ثبت نکرده‌اید. برای ثبت سفارش، با دکمهٔ «افزودن آدرس جدید» آدرس تحویل را وارد کنید.
+              <p className="mb-3 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm leading-relaxed text-amber-700 dark:text-amber-300">
+                هنوز آدرسی ثبت نکرده‌اید. برای ثبت سفارش، با دکمهٔ «آدرس جدید» نشانی تحویل را وارد کنید.
               </p>
             )}
 
             {addressNotice && (
-              <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-700 dark:text-emerald-300">
+              <p className="mb-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-sm text-emerald-700 dark:text-emerald-300">
                 {addressNotice}
               </p>
             )}
 
             {addressFormOpen && (
-              <div className="rounded-2xl border border-violet-500/30 bg-[var(--cs-surface-raised)] p-3.5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">عنوان آدرس (اختیاری)</span>
+              <div className="mb-4 rounded-2xl border border-violet-500/30 bg-[var(--cs-surface-raised)] p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label>
+                    <span className={fieldLabelClass}>عنوان آدرس (اختیاری)</span>
                     <input
                       value={addressForm.title}
                       onChange={event => setAddressForm({ ...addressForm, title: event.target.value })}
                       placeholder="خانه / محل کار"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={fieldClass}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">نام گیرنده *</span>
+                  <label>
+                    <span className={fieldLabelClass}>نام گیرنده *</span>
                     <input
                       value={addressForm.recipientName}
                       onChange={event => setAddressForm({ ...addressForm, recipientName: event.target.value })}
                       placeholder="نام و نام خانوادگی"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={fieldClass}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">شماره تماس گیرنده *</span>
+                  <label>
+                    <span className={fieldLabelClass}>شماره تماس گیرنده *</span>
                     <input
                       dir="ltr"
                       value={addressForm.phone}
                       onChange={event => setAddressForm({ ...addressForm, phone: event.target.value })}
                       placeholder="09xxxxxxxxx"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={`${fieldClass} text-left`}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">کد پستی *</span>
+                  <label>
+                    <span className={fieldLabelClass}>کد پستی *</span>
                     <input
                       dir="ltr"
                       value={addressForm.postalCode}
                       onChange={event => setAddressForm({ ...addressForm, postalCode: event.target.value })}
                       placeholder="1234567890"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={`${fieldClass} text-left`}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">استان *</span>
+                  <label>
+                    <span className={fieldLabelClass}>استان *</span>
                     <input
                       value={addressForm.province}
                       onChange={event => setAddressForm({ ...addressForm, province: event.target.value })}
                       placeholder="تهران"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={fieldClass}
                     />
                   </label>
-                  <label className="space-y-1">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">شهر *</span>
+                  <label>
+                    <span className={fieldLabelClass}>شهر *</span>
                     <input
                       value={addressForm.city}
                       onChange={event => setAddressForm({ ...addressForm, city: event.target.value })}
                       placeholder="تهران"
-                      className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                      className={fieldClass}
                     />
                   </label>
                 </div>
-                <label className="space-y-1 block">
-                  <span className="text-[10px] text-[var(--cs-text-muted)] block">نشانی کامل پستی *</span>
+
+                <label className="mt-3 block">
+                  <span className={fieldLabelClass}>نشانی کامل پستی *</span>
                   <textarea
                     value={addressForm.fullAddress}
                     onChange={event => setAddressForm({ ...addressForm, fullAddress: event.target.value })}
                     rows={3}
                     placeholder="خیابان، کوچه، پلاک، واحد"
-                    className="w-full bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
+                    className={`${fieldClass} resize-y`}
                   />
                 </label>
 
                 {addressError && (
-                  <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-700 dark:text-rose-300">
+                  <p className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">
                     {addressError}
                   </p>
                 )}
@@ -721,21 +934,21 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   id="checkout-save-address-btn"
                   onClick={handleSaveAddress}
                   disabled={addressBusy}
-                  className="w-full rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-violet-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="mt-3 w-full rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {addressBusy ? 'در حال ذخیره آدرس...' : 'ذخیره و انتخاب این آدرس'}
                 </button>
               </div>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {user.addresses.map(address => (
                 <label
                   key={address.id}
-                  className={`p-3.5 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-all ${
                     selectedAddressId === address.id
-                      ? 'bg-violet-500/10 border-purple-500/50 text-[var(--cs-text)]'
-                      : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-violet-500/40'
+                      ? 'border-violet-500/50 bg-violet-500/10 shadow-sm'
+                      : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] hover:border-violet-500/35'
                   }`}
                 >
                   <input
@@ -744,91 +957,124 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     value={address.id}
                     checked={selectedAddressId === address.id}
                     onChange={() => setSelectedAddressId(address.id)}
-                    className="mt-0.5 text-violet-600 dark:text-violet-400 focus:ring-violet-500"
+                    className="mt-1 h-4 w-4 shrink-0 accent-violet-600"
                   />
-                  <div className="text-xs space-y-0.5 min-w-0">
-                    <strong className="text-[var(--cs-text)] block font-bold flex items-center gap-1.5">
-                      <span>{address.title || address.recipientName || 'آدرس تحویل'}</span>
+                  <div className="min-w-0 space-y-1 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="font-black text-[var(--cs-text)]">
+                        {address.title || address.recipientName || 'آدرس تحویل'}
+                      </strong>
                       {address.isDefault && (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">پیش‌فرض</span>
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          پیش‌فرض
+                        </span>
                       )}
-                    </strong>
-                    <p className="text-[var(--cs-text-secondary)] break-words">{address.fullAddress}</p>
-                    <span className="text-[11px] text-[var(--cs-text-muted)] block font-mono break-words">
-                      کد پستی: {address.postalCode} • گیرنده: {address.receiverName || address.recipientName || '-'} ({address.receiverPhone || address.phone || '-'})
-                    </span>
+                    </div>
+                    <p className="break-words leading-relaxed text-[var(--cs-text-secondary)]">{address.fullAddress}</p>
+                    <p className="break-words text-xs text-[var(--cs-text-muted)]">
+                      گیرنده: {address.receiverName || address.recipientName || '-'} • {address.receiverPhone || address.phone || '-'}
+                    </p>
+                    <p className="break-words text-xs text-[var(--cs-text-muted)]">کد پستی: {address.postalCode}</p>
                   </div>
                 </label>
               ))}
             </div>
-          </div>
+          </CheckoutSection>
 
-          <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-4">
-            <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <span>شرایط پرداخت انتخاب‌شده</span>
-            </h3>
+          <CheckoutSection
+            icon={<CreditCard className="h-5 w-5" />}
+            title="طرح پرداخت"
+            description="طرح هر محصول در صفحهٔ خودش انتخاب شده و اینجا فقط نمایش داده می‌شود."
+          >
             {/* Wallet credit: the WHOLE order (cash carts), or the first
                 installment (قسط اول / پیش‌پرداخت) of an installment order. */}
             {walletCoversAll && (
-              <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-3 cursor-pointer">
-                <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
+              <label className="mb-3 flex cursor-pointer items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300">
+                <input
+                  type="checkbox"
+                  checked={payWithWallet}
+                  onChange={(event) => setPayWithWallet(event.target.checked)}
+                  className="h-4 w-4 shrink-0 accent-emerald-600"
+                />
                 <span>پرداخت کامل سفارش از کیف پول ({formatToman(walletBalance)})</span>
               </label>
             )}
             {walletCoversAdvance && (
-              <label className="p-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-3 cursor-pointer">
-                <input className="mt-0.5" type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
+              <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300">
+                <input
+                  className="mt-1 h-4 w-4 shrink-0 accent-emerald-600"
+                  type="checkbox"
+                  checked={payWithWallet}
+                  onChange={(event) => setPayWithWallet(event.target.checked)}
+                />
                 <span>
                   <strong className="block font-black">پرداخت قسط اول ({formatToman(advanceToman)}) از کیف پول</strong>
-                  <span className="block text-[10px] mt-0.5 leading-relaxed">
+                  <span className="mt-1 block text-xs leading-relaxed">
                     موجودی شما {formatToman(walletBalance)} است. فقط قسط اول از کیف پول پرداخت می‌شود؛ بقیهٔ اقساط کارت‌به‌کارت است.
                   </span>
                 </span>
               </label>
             )}
             {walletBalance > 0 && !walletCoversAll && !walletCoversAdvance && (
-              <p className="text-[10px] text-[var(--cs-text-muted)]">
+              <p className="mb-3 rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-3 text-xs leading-relaxed text-[var(--cs-text-muted)]">
                 {hasInstallmentItems
                   ? `موجودی کیف پول (${formatToman(walletBalance)}) برای قسط اول (${formatToman(advanceToman)}) کافی نیست؛ با کارت‌به‌کارت پرداخت کنید.`
                   : `موجودی کیف پول (${formatToman(walletBalance)}) برای تسویهٔ کامل این سفارش کافی نیست.`}
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="space-y-3">
               {itemLines.map(line => (
-                <div key={line.item.id} className="bg-[var(--cs-surface-raised)] p-3.5 rounded-xl border border-[var(--cs-border-subtle)] space-y-2 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-xs text-[var(--cs-text)] truncate">{line.item.gameTitleFa}</strong>
-                    <span className="text-[10px] text-violet-600 dark:text-violet-400 font-bold shrink-0">{line.plan.title}</span>
+                <div
+                  key={line.item.id}
+                  className="min-w-0 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <strong className="block text-sm font-black text-[var(--cs-text)]">{line.item.gameTitleFa}</strong>
+                      <span className="mt-0.5 block text-xs text-[var(--cs-text-muted)]">
+                        {formatNumberFa(line.item.quantity)} عدد
+                        {line.item.editionName ? ` • ${line.item.editionName}` : ''}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-1 text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                      {line.plan.title}
+                    </span>
                   </div>
-                  <p className="text-[10px] text-[var(--cs-text-muted)]">{line.plan.descriptionFa}</p>
+
+                  {line.plan.descriptionFa && (
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--cs-text-muted)]">{line.plan.descriptionFa}</p>
+                  )}
+
                   {line.plan.installmentCount > 1 ? (
-                    <div className="space-y-1 border-t border-[var(--cs-border-subtle)] pt-2">
+                    <div className="mt-3 space-y-2.5 border-t border-[var(--cs-border-subtle)] pt-3">
                       {line.breakdown.stages.map(stage => (
-                        <div key={stage.stageNumber} className="flex items-center justify-between gap-2 text-[10px]">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-[var(--cs-text-secondary)] font-medium shrink-0">{stage.stageName}</span>
+                        <div key={stage.stageNumber} className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="block text-xs font-bold text-[var(--cs-text-secondary)]">{stage.stageName}</span>
                             {stage.dueDateDescription && (
-                              <span className="text-[9px] text-[var(--cs-text-muted)] bg-[var(--cs-surface)] px-1.5 py-0.5 rounded border border-[var(--cs-border-subtle)] truncate">
-                                {stage.dueDateDescription}
-                              </span>
+                              <span className="mt-0.5 block text-xs text-[var(--cs-text-muted)]">{stage.dueDateDescription}</span>
                             )}
                           </div>
-                          <span className="text-violet-600 dark:text-violet-400 font-mono shrink-0">{formatToman(stage.amountToman)}</span>
+                          <span className="shrink-0 font-mono text-sm font-bold text-violet-600 dark:text-violet-400">
+                            {formatToman(stage.amountToman)}
+                          </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="text-[10px] text-emerald-600 dark:text-emerald-400 border-t border-[var(--cs-border-subtle)] pt-2">تسویه کامل در همین سفارش</div>
+                    <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--cs-border-subtle)] pt-3 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      <Check className="h-3.5 w-3.5" />
+                      <span>تسویه کامل در همین سفارش</span>
+                    </div>
                   )}
                 </div>
               ))}
             </div>
 
             {hasInstallmentItems && (
-              <div className="bg-purple-500/5 border border-violet-500/20 rounded-xl p-3 text-xs text-violet-700 dark:text-violet-200 flex items-start gap-2">
-                <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+              <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-violet-500/20 bg-violet-500/5 p-4 text-xs leading-relaxed text-violet-700 dark:text-violet-200">
+                <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
                 <span>
                   {walletPaysAdvance
                     ? 'قسط اول هنگام ثبت از کیف پول پرداخت می‌شود؛ بقیهٔ اقساط را در سررسید کارت‌به‌کارت واریز کنید.'
@@ -836,60 +1082,58 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 </span>
               </div>
             )}
-          </div>
+          </CheckoutSection>
 
           {/* Shipping method PER GAME — each line sends its own method id and
               the server charges exactly the fee shown for that line. */}
-          <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-3">
-            <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
-              <Truck className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-              <span>روش ارسال هر بازی</span>
-            </h3>
-            <p className="text-[10px] text-[var(--cs-text-muted)] leading-relaxed">
-              برای هر بازی می‌توانید روش ارسال جداگانه انتخاب کنید. هزینهٔ هر مرسوله بر اساس روش انتخابی همان بازی محاسبه می‌شود.
-            </p>
+          <CheckoutSection
+            icon={<Truck className="h-5 w-5" />}
+            title="روش ارسال"
+            description="برای هر بازی می‌توانید روش ارسال جداگانه انتخاب کنید."
+          >
             {shippingMethods.length === 0 ? (
-              <p className="text-[11px] text-[var(--cs-text-muted)]">در حال دریافت روش‌های ارسال...</p>
+              <div className="flex items-center gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4 text-sm text-[var(--cs-text-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>در حال دریافت روش‌های ارسال…</span>
+              </div>
             ) : (
               <div className="space-y-3">
                 {shippingByLine.map(({ line, method: chosenMethod }) => (
                   <div
                     key={line.item.id}
-                    className="bg-[var(--cs-surface-raised)] p-3.5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-2.5"
+                    className="rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <strong className="text-xs text-[var(--cs-text)] block truncate">
-                          {line.item.gameTitleFa}
-                        </strong>
-                        <span className="text-[10px] text-[var(--cs-text-muted)] block">
+                        <strong className="block text-sm font-black text-[var(--cs-text)]">{line.item.gameTitleFa}</strong>
+                        <span className="mt-0.5 block text-xs text-[var(--cs-text-muted)]">
                           {formatNumberFa(line.item.quantity)} عدد
                         </span>
                       </div>
                       <span
-                        className={`text-[10px] font-bold shrink-0 ${
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
                           chosenMethod
-                            ? 'text-violet-600 dark:text-violet-400'
-                            : 'text-amber-600 dark:text-amber-400'
+                            ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         {chosenMethod ? shippingMethodCostLabel(chosenMethod) : 'انتخاب نشده'}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {shippingMethods.map((method) => {
                         const selected = chosenMethod?.id === method.id;
                         return (
                           <label
                             key={method.id}
-                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                            className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3 transition-all ${
                               selected
-                                ? 'bg-[var(--cs-surface-high)] border-purple-500/50 text-[var(--cs-text)]'
-                                : 'bg-[var(--cs-surface)] border-[var(--cs-border-subtle)] text-[var(--cs-text-secondary)] hover:border-violet-500/40'
+                                ? 'border-violet-500/50 bg-[var(--cs-surface-high)] shadow-sm'
+                                : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] hover:border-violet-500/35'
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0">
+                            <span className="flex min-w-0 items-center gap-2.5">
                               <input
                                 type="radio"
                                 name={`shippingMethod-${line.item.id}`}
@@ -901,20 +1145,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                                     [line.item.id]: method.id,
                                   }))
                                 }
-                                className="text-violet-600 dark:text-violet-400 focus:ring-violet-500 shrink-0"
+                                className="h-4 w-4 shrink-0 accent-violet-600"
                               />
-                              <div className="text-[11px] min-w-0">
-                                <strong className="text-[var(--cs-text)] block font-bold truncate">
-                                  {method.nameFa}
-                                </strong>
+                              <span className="min-w-0">
+                                <strong className="block truncate text-sm font-bold text-[var(--cs-text)]">{method.nameFa}</strong>
                                 {method.carrier && (
-                                  <span className="text-[9px] text-[var(--cs-text-muted)] block truncate">
-                                    {method.carrier}
-                                  </span>
+                                  <span className="block truncate text-xs text-[var(--cs-text-muted)]">{method.carrier}</span>
                                 )}
-                              </div>
-                            </div>
-                            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 shrink-0">
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-xs font-bold text-violet-600 dark:text-violet-400">
                               {shippingMethodCostLabel(method)}
                             </span>
                           </label>
@@ -925,78 +1165,103 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 ))}
               </div>
             )}
-          </div>
+          </CheckoutSection>
 
           {/* Card-to-card with receipt — the only payment method (the backend
               has no wallet module, so a wallet option would be fake). */}
-          <div className="bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-4">
-            <div className="flex items-center gap-2 text-xs text-violet-600 dark:text-violet-400 font-bold">
-              <Building2 className="w-4 h-4" />
-              <span>
-                {/* Order matters: on an installment cart the wallet-applied sum
-                    EQUALS today's payable (it IS the advance), so testing
-                    "covers everything" first would claim the whole order was
-                    paid from the wallet. Only a cash cart settles in full. */}
-                {walletApplied <= 0
-                  ? `پرداخت کارت‌به‌کارت و ارسال رسید${hasInstallmentItems ? ' قسط اول' : ''}`
-                  : walletPaysAdvance
-                    ? `قسط اول از کیف پول${finalPayable > 0 ? ` + رسید کارت‌به‌کارت برای ${formatToman(finalPayable)}` : ''}`
-                    : 'پرداخت کامل از کیف پول'}
-              </span>
-            </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)]">
-                  <span className="text-[10px] text-[var(--cs-text-muted)] block">بانک و نام صاحب حساب:</span>
-                  <strong className="text-[var(--cs-text)] text-xs">
-                    {hasPayeeCard
-                      ? `${payee?.bankName || '—'} - ${payee?.accountHolderName || vendorName}`
-                      : 'در دسترس نیست'}
+          <CheckoutSection
+            icon={<Building2 className="h-5 w-5" />}
+            title={
+              walletApplied <= 0
+                ? `پرداخت کارت‌به‌کارت${hasInstallmentItems ? ' قسط اول' : ''}`
+                : walletPaysAdvance
+                  ? 'قسط اول از کیف پول'
+                  : 'پرداخت کامل از کیف پول'
+            }
+            description={
+              walletApplied <= 0
+                ? 'مبلغ قابل پرداخت را به کارت ناشر واریز کرده و تصویر رسید را بارگذاری کنید.'
+                : walletPaysAdvance
+                  ? 'قسط اول از کیف پول پرداخت می‌شود؛ بقیهٔ اقساط در سررسید کارت‌به‌کارت است.'
+                  : 'کل مبلغ امروز از کیف پول پرداخت می‌شود.'
+            }
+          >
+            {!nothingDueToday && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-4">
+                <div>
+                  <span className="block text-xs font-bold text-[var(--cs-text-secondary)]">مبلغ قابل واریز</span>
+                  <strong className="mt-1 block font-mono text-xl font-black text-violet-700 dark:text-violet-300 sm:text-2xl">
+                    {formatToman(finalPayable)}
                   </strong>
                 </div>
-                <div className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-[var(--cs-text-muted)] block">شماره کارت مقصد:</span>
-                    {hasPayeeCard ? (
-                      <strong className="text-violet-600 dark:text-violet-400 font-mono text-xs font-bold block break-all">{payeeCardNumber}</strong>
-                    ) : (
-                      <strong className="text-xs font-bold text-amber-600 dark:text-amber-400 block">
-                        {vendorLookupDone
-                          ? `کارت ناشر «${vendorName}» ثبت نشده است — لطفاً با پشتیبانی تماس بگیرید.`
-                          : 'در حال دریافت کارت ناشر…'}
-                      </strong>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyCard}
-                    disabled={!hasPayeeCard}
-                    className="p-1.5 bg-violet-500/10 hover:bg-violet-500/20 text-[var(--cs-text-secondary)] rounded text-xs shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
-                    title="کپی شماره کارت"
-                  >
-                    {copiedCard ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
+                <span className="rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] px-3 py-2 text-xs font-bold text-[var(--cs-text-muted)]">
+                  واریز به کارت ناشر
+                </span>
+              </div>
+            )}
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4">
+                <span className="block text-xs text-[var(--cs-text-muted)]">بانک و نام صاحب حساب</span>
+                <strong className="mt-1 block text-sm text-[var(--cs-text)]">
+                  {hasPayeeCard
+                    ? `${payee?.bankName || '—'} - ${payee?.accountHolderName || vendorName}`
+                    : 'در دسترس نیست'}
+                </strong>
               </div>
 
-              {nothingDueToday ? (
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold leading-relaxed pt-2 border-t border-[var(--cs-border-subtle)]">
-                  {walletPaysAdvance
-                    ? 'قسط اول امروز از کیف پول پرداخت می‌شود؛ قسط‌های بعدی را کارت‌به‌کارت به همین کارت واریز کنید.'
-                    : 'کل مبلغ امروز از کیف پول پرداخت می‌شود؛ واریز کارت‌به‌کارت لازم نیست.'}
-                </p>
-              ) : (
-              <div className="space-y-3 pt-2 border-t border-[var(--cs-border-subtle)]">
-                <div>
-                  <label className="text-[10px] text-[var(--cs-text-muted)] block mb-1">ساعت واریز:</label>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4">
+                <div className="min-w-0">
+                  <span className="block text-xs text-[var(--cs-text-muted)]">شماره کارت مقصد</span>
+                  {hasPayeeCard ? (
+                    <strong className="mt-1 block break-all font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
+                      {payeeCardNumber}
+                    </strong>
+                  ) : (
+                    <strong className="mt-1 block text-sm font-bold text-amber-600 dark:text-amber-400">
+                      {vendorLookupDone
+                        ? `کارت ناشر «${vendorName}» ثبت نشده است — لطفاً با پشتیبانی تماس بگیرید.`
+                        : 'در حال دریافت کارت ناشر…'}
+                    </strong>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyCard}
+                  disabled={!hasPayeeCard}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-[var(--cs-text-secondary)] transition-colors hover:bg-violet-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  title="کپی شماره کارت"
+                  aria-label="کپی شماره کارت"
+                >
+                  {copiedCard ? (
+                    <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {nothingDueToday ? (
+              <p className="mt-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm font-bold leading-relaxed text-emerald-700 dark:text-emerald-300">
+                {walletPaysAdvance
+                  ? 'قسط اول امروز از کیف پول پرداخت می‌شود؛ قسط‌های بعدی را کارت‌به‌کارت به همین کارت واریز کنید.'
+                  : fullyCoveredByWallet
+                    ? 'کل مبلغ امروز از کیف پول پرداخت می‌شود؛ واریز کارت‌به‌کارت لازم نیست.'
+                    : 'کل مبلغ امروز با کد تخفیف پوشش داده شد؛ واریز کارت‌به‌کارت لازم نیست.'}
+              </p>
+            ) : (
+              <div className="mt-3 space-y-4 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4">
+                <label className="block max-w-48">
+                  <span className={fieldLabelClass}>ساعت واریز</span>
                   <input
                     type="text"
                     value={depositTime}
                     onChange={event => setDepositTime(event.target.value)}
                     placeholder="14:30"
-                    className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--cs-text)] text-center outline-none focus:border-violet-500"
+                    className={`${fieldClass} text-center`}
                   />
-                </div>
+                </label>
 
                 <ReceiptImageUploader
                   receiptImage={receiptImage}
@@ -1004,130 +1269,279 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   label="تصویر رسید واریز (الزامی)"
                 />
               </div>
-              )}
-            </div>
+            )}
+          </CheckoutSection>
 
-          <div className="bg-[var(--cs-surface-deep)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] space-y-1.5">
-            <label className="text-xs font-bold text-[var(--cs-text-secondary)] block">یادداشت برای بسته‌بندی (اختیاری):</label>
-            <textarea
-              value={orderNotes}
-              onChange={event => setOrderNotes(event.target.value)}
-              rows={2}
-              placeholder="مثلا: بسته‌بندی ویژه کادویی، درج نام خاص..."
-              className="w-full bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-xl p-2.5 text-xs text-[var(--cs-text)] outline-none focus:border-violet-500"
-            />
+          <div className="rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-4 shadow-sm sm:p-6">
+            <label className="block">
+              <span className="text-base font-black text-[var(--cs-text)]">
+                یادداشت سفارش <span className="text-xs font-normal text-[var(--cs-text-muted)]">(اختیاری)</span>
+              </span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-[var(--cs-text-muted)]">
+                هر توضیحی برای بسته‌بندی یا تحویل سفارش بنویسید.
+              </span>
+              <textarea
+                value={orderNotes}
+                onChange={event => setOrderNotes(event.target.value)}
+                rows={3}
+                placeholder="مثلا: بسته‌بندی ویژه کادویی، درج نام خاص..."
+                className={`${fieldClass} mt-3 resize-y`}
+              />
+            </label>
           </div>
         </div>
 
-        <div className="lg:col-span-5 space-y-4">
-          <div className="min-w-0 bg-[var(--cs-surface-deep)] p-4 sm:p-5 rounded-2xl border border-[var(--cs-border-subtle)] space-y-4 lg:sticky lg:top-20">
-            <h3 className="text-sm font-bold text-[var(--cs-text)] pb-2.5 border-b border-[var(--cs-border-subtle)]">
-              خلاصه فاکتور سفارش ({formatNumberFa(items.length)} قلم)
-            </h3>
-
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1 text-xs">
-              {itemLines.map(line => (
-                <div key={line.item.id} className="flex items-center justify-between gap-2 py-1 border-b border-[var(--cs-border-subtle)]">
-                  <div className="flex items-center gap-2 overflow-hidden min-w-0">
-                    <span className="w-5 h-5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-400 font-bold flex items-center justify-center text-[10px] shrink-0">{formatNumberFa(line.item.quantity)}×</span>
-                    <div className="min-w-0">
-                      <span className="text-[var(--cs-text-secondary)] truncate block">{line.item.gameTitleFa}</span>
-                      <span className="text-[10px] text-violet-600 dark:text-violet-400 truncate block">{line.plan.title}</span>
-                      {lineDiscountPercent(line.item) > 0 && (
-                        <span className="text-[10px] text-emerald-700 dark:text-emerald-300 truncate block">
-                          ٪{formatNumberFa(lineDiscountPercent(line.item))} تخفیف محصول
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <span className="text-violet-600 dark:text-violet-400 font-bold shrink-0">{formatToman(line.breakdown.baseAmountToman)}</span>
-                </div>
-              ))}
+        <aside className="min-w-0 space-y-4 lg:col-span-5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-0.5">
+          <div className="min-w-0 rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-4 shadow-sm sm:p-5">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
+              <h2 className="text-lg font-black text-[var(--cs-text)]">خلاصه سفارش</h2>
+              <span className="rounded-full bg-violet-500/10 px-2.5 py-1 text-xs font-bold text-violet-700 dark:text-violet-300">
+                {formatNumberFa(items.length)} قلم
+              </span>
             </div>
 
-            <div className="space-y-2 text-xs text-[var(--cs-text-muted)] pt-2 border-t border-[var(--cs-border-subtle)]">
-              <div className="flex justify-between gap-3">
-                <span>جمع بازی‌ها و افزودنی‌ها:</span>
-                <span className="text-[var(--cs-text-secondary)] font-bold shrink-0">{formatToman(itemsTotal)}</span>
+            {/* The coupon now lives here, next to the total it changes. */}
+            <div className="mt-4 rounded-2xl border border-dashed border-violet-500/35 bg-violet-500/5 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-sm font-black text-[var(--cs-text)]">
+                  <Tag className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                  کد تخفیف
+                </span>
+                {appliedCoupon && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    اعمال شد
+                  </span>
+                )}
               </div>
-              {walletApplied > 0 && (
-                <div className="flex justify-between gap-3 text-emerald-600 dark:text-emerald-400 font-bold">
-                  <span>{walletPaysAdvance ? 'قسط اول از اعتبار کیف پول:' : 'اعتبار کیف پول:'}</span>
-                  <span className="shrink-0">- {formatToman(walletApplied)}</span>
+
+              {appliedCoupon ? (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <strong className="block truncate font-mono text-sm font-black text-emerald-700 dark:text-emerald-300">
+                      {appliedCoupon.code}
+                    </strong>
+                    <span className="mt-0.5 block text-xs text-emerald-700/80 dark:text-emerald-300/80">
+                      تخفیف از مبلغ قابل پرداخت
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="font-mono text-sm font-black text-emerald-700 dark:text-emerald-300">
+                      - {formatToman(appliedCoupon.discountToman)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      aria-label="حذف کد تخفیف"
+                      title="حذف کد تخفیف"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-700 transition-colors hover:bg-emerald-500/15 dark:text-emerald-300"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(event) => setCouponInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        void handleApplyCoupon();
+                      }
+                    }}
+                    placeholder="کد تخفیف را وارد کنید"
+                    className="min-h-11 flex-1 rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] px-3 py-2.5 text-sm text-[var(--cs-text)] outline-none transition-colors placeholder:text-[var(--cs-text-muted)] focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleApplyCoupon()}
+                    disabled={couponLoading || !couponInput.trim()}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Tag className="h-4 w-4" />}
+                    <span>{couponLoading ? 'بررسی…' : 'اعمال'}</span>
+                  </button>
                 </div>
               )}
+
+              {couponMessage && (
+                <p
+                  className={`mt-2 text-xs leading-relaxed ${
+                    couponMessage.tone === 'success'
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {couponMessage.text}
+                </p>
+              )}
+              {!isAuthenticated && !appliedCoupon && !couponMessage && (
+                <p className="mt-2 text-xs leading-relaxed text-[var(--cs-text-muted)]">
+                  برای اعمال کد تخفیف ابتدا وارد حساب خود شوید.
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 max-h-64 space-y-3 overflow-y-auto pl-1">
+              {itemLines.map(line => {
+                const percent = lineDiscountPercent(line.item);
+                return (
+                  <div key={line.item.id} className="flex items-start gap-3">
+                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)]">
+                      {line.item.coverImage ? (
+                        <img
+                          src={line.item.coverImage}
+                          alt={line.item.gameTitleFa}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[var(--cs-text-muted)]">
+                          <CreditCard className="h-5 w-5" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-sm font-bold leading-6 text-[var(--cs-text)]">{line.item.gameTitleFa}</span>
+                        <span className="shrink-0 font-mono text-sm font-black text-violet-600 dark:text-violet-400">
+                          {formatToman(line.breakdown.baseAmountToman)}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--cs-text-muted)]">
+                        <span>{formatNumberFa(line.item.quantity)} عدد</span>
+                        <span>•</span>
+                        <span className="text-violet-600 dark:text-violet-400">{line.plan.title}</span>
+                        {percent > 0 && (
+                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                            ٪{formatNumberFa(percent)} تخفیف
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 space-y-2.5 border-t border-[var(--cs-border-subtle)] pt-4 text-sm text-[var(--cs-text-muted)]">
+              <div className="flex items-center justify-between gap-3">
+                <span>جمع کالاها و افزودنی‌ها</span>
+                <span className="shrink-0 font-mono font-bold text-[var(--cs-text-secondary)]">{formatToman(itemsTotal)}</span>
+              </div>
+
               {discountAmount > 0 && (
-                <div className="flex justify-between gap-3 text-emerald-600 dark:text-emerald-400 font-bold">
-                  <span>تخفیف کوپن ({couponCode}):</span>
-                  <span className="shrink-0">- {formatToman(discountAmount)}</span>
+                <div className="flex items-center justify-between gap-3 font-bold text-emerald-700 dark:text-emerald-300">
+                  <span>تخفیف کد {couponCode}</span>
+                  <span className="shrink-0 font-mono">- {formatToman(discountAmount)}</span>
                 </div>
               )}
-              <div className="flex justify-between gap-3">
+
+              <div className="flex items-center justify-between gap-3">
                 <span>
-                  هزینه ارسال{shippingByLine.length > 1 ? ` (${formatNumberFa(shippingByLine.length)} مرسوله)` : ''}:
+                  هزینه ارسال{shippingByLine.length > 1 ? ` (${formatNumberFa(shippingByLine.length)} مرسوله)` : ''}
                 </span>
                 <span className="shrink-0">
                   {shippingFee > 0 ? (
                     formatToman(shippingFee)
+                  ) : !allShippingSelected ? (
+                    <span className="text-[var(--cs-text-muted)]">در حال دریافت</span>
                   ) : shippingByLine.some((line) => line.method?.pricingMode === 'recipient_pays') ? (
-                    <strong className="text-amber-600 dark:text-amber-400">پس‌کرایه</strong>
+                    <strong className="font-bold text-amber-600 dark:text-amber-400">پس‌کرایه</strong>
                   ) : (
-                    <strong className="text-emerald-600 dark:text-emerald-400">رایگان</strong>
+                    <strong className="font-bold text-emerald-600 dark:text-emerald-400">رایگان</strong>
                   )}
                 </span>
               </div>
+
               {hasInstallmentItems && totalInterest > 0 && (
-                <div className="flex justify-between gap-3 text-violet-600 dark:text-violet-400">
-                  <span>هزینهٔ پرداخت اقساطی:</span>
-                  <span className="shrink-0">+ {formatToman(totalInterest)}</span>
+                <div className="flex items-center justify-between gap-3 text-violet-600 dark:text-violet-400">
+                  <span>هزینهٔ پرداخت اقساطی</span>
+                  <span className="shrink-0 font-mono">+ {formatToman(totalInterest)}</span>
                 </div>
               )}
-              {checkoutSavedToman > 0 && (
-                <div className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-300 font-bold">
-                  <span>سود شما از تخفیف محصولات:</span>
-                  <span className="shrink-0">{formatToman(checkoutSavedToman)}</span>
-                </div>
-              )}
-              {checkoutCashback.totalToman > 0 && (
-                <div className="flex justify-between gap-3 text-emerald-600 dark:text-emerald-400 font-bold">
-                  <span>🎁 کشبک این سفارش:</span>
-                  <span className="shrink-0">+ {formatToman(checkoutCashback.totalToman)}</span>
-                </div>
-              )}
-              <div className="flex justify-between gap-3 text-sm sm:text-base font-black text-[var(--cs-text)] pt-2.5 border-t border-[var(--cs-border-subtle)]">
-                <span>مبلغ قابل پرداخت امروز:</span>
-                <span className="text-violet-600 dark:text-violet-400 font-mono text-base sm:text-lg shrink-0">{formatToman(finalPayable)}</span>
-              </div>
-              {hasInstallmentItems && (
-                <div className="bg-violet-500/10 p-2.5 rounded-xl border border-violet-500/20 text-xs text-violet-600 dark:text-violet-300 flex justify-between gap-2 items-center mt-2">
-                  <span>مجموع تعهد اقساط:</span>
-                  <strong className="text-xs sm:text-sm font-black shrink-0">{formatToman(installmentCommitment)}</strong>
-                </div>
-              )}
-              {checkoutCashback.totalToman > 0 && (
-                <div className="bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/25 text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-300 mt-2">
-                  <strong className="block font-black">
-                    🎁 {formatToman(checkoutCashback.totalToman)} کشبک به کیف پول شما برمی‌گردد
-                  </strong>
-                  <span>
-                    به‌ازای هر پرداخت تأییدشده واریز می‌شود؛ هزینهٔ ارسال و کارمزد اقساط در کشبک حساب نمی‌شوند.
-                  </span>
+
+              {walletApplied > 0 && (
+                <div className="flex items-center justify-between gap-3 font-bold text-emerald-700 dark:text-emerald-300">
+                  <span>{walletPaysAdvance ? 'قسط اول از کیف پول' : 'پرداخت از کیف پول'}</span>
+                  <span className="shrink-0 font-mono">- {formatToman(walletApplied)}</span>
                 </div>
               )}
             </div>
 
+            <div className="mt-4 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="block text-xs font-bold text-[var(--cs-text-secondary)]">مبلغ قابل پرداخت امروز</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-[var(--cs-text-muted)]">
+                    {walletApplied > 0
+                      ? 'پس از کسر اعتبار کیف پول'
+                      : discountAmount > 0 && deferredCouponToman > 0
+                        ? `${formatToman(todayCouponToman)} از تخفیف امروز و ${formatToman(deferredCouponToman)} در اقساط بعدی اعمال شد.`
+                        : discountAmount > 0
+                          ? 'پس از اعمال کد تخفیف'
+                          : 'پس از افزودن هزینهٔ ارسال'}
+                  </span>
+                </div>
+                <strong className="shrink-0 font-mono text-xl font-black text-violet-700 dark:text-violet-300 sm:text-2xl">
+                  {formatToman(finalPayable)}
+                </strong>
+              </div>
+            </div>
+
+            {hasInstallmentItems && (
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/20 bg-violet-500/5 px-3.5 py-3 text-xs">
+                <span className="font-bold text-violet-700 dark:text-violet-300">مجموع تعهد اقساط</span>
+                <strong className="shrink-0 font-mono text-sm font-black text-violet-700 dark:text-violet-300">
+                  {formatToman(installmentCommitment)}
+                </strong>
+              </div>
+            )}
+
+            {(checkoutSavedToman > 0 || checkoutCashback.totalToman > 0) && (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {checkoutSavedToman > 0 && (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      سود از تخفیف محصول
+                    </span>
+                    <strong className="mt-1 block font-mono text-sm font-black text-emerald-700 dark:text-emerald-300">
+                      {formatToman(checkoutSavedToman)}
+                    </strong>
+                  </div>
+                )}
+                {checkoutCashback.totalToman > 0 && (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      🎁 کشبک سفارش
+                    </span>
+                    <strong className="mt-1 block font-mono text-sm font-black text-emerald-700 dark:text-emerald-300">
+                      {formatToman(checkoutCashback.totalToman)}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
+            {checkoutCashback.totalToman > 0 && (
+              <p className="mt-2 text-xs leading-relaxed text-[var(--cs-text-muted)]">
+                کشبک پس از تأیید هر پرداخت به کیف پول برمی‌گردد؛ هزینهٔ ارسال و کارمزد اقساط در آن حساب نمی‌شوند.
+              </p>
+            )}
+
             {authRequired && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-300 space-y-2">
-                <p className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <div className="mt-4 space-y-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-300">
+                <p className="flex items-center gap-1.5 font-bold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                   برای ثبت سفارش ابتدا وارد حساب خود شوید.
                 </p>
-                <p className="text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
+                <p className="text-xs leading-relaxed text-rose-700/90 dark:text-rose-300/80">
                   با ورود یا ثبت‌نام (کد تأیید پیامکی) ادامه دهید.
                 </p>
                 <a
                   href="/profile"
-                  className="inline-block bg-rose-500 hover:bg-rose-400 text-[color:var(--cs-white)] font-black px-4 py-2 rounded-xl text-xs transition-colors"
+                  className="inline-block rounded-xl bg-rose-500 px-4 py-2 text-xs font-black text-[color:var(--cs-white)] transition-colors hover:bg-rose-400"
                 >
                   ورود / ثبت‌نام با کد تایید
                 </a>
@@ -1135,8 +1549,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             )}
 
             {submitError && (
-              <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="mt-4 flex items-start gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                 <span className="leading-relaxed">{submitError}</span>
               </div>
             )}
@@ -1145,23 +1559,26 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               type="submit"
               id="confirm-checkout-btn"
               disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !allShippingSelected || (walletApplied < cardPayable && !receiptImage)}
-              className="w-full font-black py-3 px-4 rounded-xl shadow-lg text-xs sm:text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-violet-600/25"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-4 text-sm font-black text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-purple-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
-                <span>در حال صدور فاکتور و ثبت سفارش...</span>
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>در حال صدور فاکتور و ثبت سفارش...</span>
+                </>
               ) : (
                 <>
-                  <ShieldCheck className="w-4 h-4" />
+                  <ShieldCheck className="h-4 w-4" />
                   <span>{submitLabel}</span>
                 </>
               )}
             </button>
 
-            <p className="text-[10px] text-[var(--cs-text-muted)] text-center">
+            <p className="mt-3 text-center text-xs leading-relaxed text-[var(--cs-text-muted)]">
               رسید شما پس از تأیید مالی، وضعیت سفارش را به «پرداخت‌شده» تغییر می‌دهد.
             </p>
           </div>
-        </div>
+        </aside>
       </form>
     </div>
   );
