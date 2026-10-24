@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -162,6 +162,7 @@ export default function ReceiptsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(new Set<string>());
 
   // actionState: targetKey (order-ID or inst-ID) → { acting, rejecting, reason, message }
   const [actionState, setActionState] = useState<
@@ -172,6 +173,7 @@ export default function ReceiptsPage() {
         rejecting: boolean;
         reason: string;
         message?: string;
+        error?: string;
       }
     >
   >({});
@@ -200,6 +202,7 @@ export default function ReceiptsPage() {
             PendingReceiptRow | ArchivedReceiptRow
           >;
           if (cancelled) return;
+          setActionState({});
           if (targetTab === "pending") {
             setRows((paginated.data as PendingReceiptRow[]) ?? []);
           } else {
@@ -215,12 +218,13 @@ export default function ReceiptsPage() {
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
+      return () => { cancelled = true; };
     },
     [api]
   );
 
   useEffect(() => {
-    fetchPage(tab, page, searchQuery);
+    return fetchPage(tab, page, searchQuery);
   }, [fetchPage, tab, page, searchQuery]);
 
   function switchTab(next: Tab) {
@@ -237,6 +241,7 @@ export default function ReceiptsPage() {
       rejecting: boolean;
       reason: string;
       message?: string;
+      error?: string;
     }>
   ) {
     setActionState((prev) => {
@@ -247,10 +252,12 @@ export default function ReceiptsPage() {
 
   async function verifyOrder(orderId: string, action: "approve" | "reject", customReason?: string) {
     const key = `order-${orderId}`;
+    if (inFlight.current.has(key) || actionState[key]?.message) return;
+    inFlight.current.add(key);
     const st = actionState[key] ?? { acting: false, rejecting: false, reason: "" };
     const reasonToSend = customReason ?? st.reason;
 
-    patchState(key, { acting: true, message: undefined });
+    patchState(key, { acting: true, message: undefined, error: undefined });
     try {
       await api.orders.verifyReceipt(orderId, {
         action,
@@ -265,19 +272,22 @@ export default function ReceiptsPage() {
       if (previewData?.targetId === orderId) {
         setPreviewData(null);
       }
-      setTimeout(() => fetchPage("pending", page, searchQuery), 600);
     } catch (err) {
       patchState(key, { acting: false, message: undefined });
-      setError(err instanceof Error ? err.message : "خطا در ثبت بررسی سفارش");
+      patchState(key, { error: err instanceof Error ? err.message : "خطا در ثبت بررسی سفارش" });
+    } finally {
+      inFlight.current.delete(key);
     }
   }
 
   async function verifyInstallment(installmentId: string, action: "approve" | "reject", customReason?: string) {
     const key = `inst-${installmentId}`;
+    if (inFlight.current.has(key) || actionState[key]?.message) return;
+    inFlight.current.add(key);
     const st = actionState[key] ?? { acting: false, rejecting: false, reason: "" };
     const reasonToSend = customReason ?? st.reason;
 
-    patchState(key, { acting: true, message: undefined });
+    patchState(key, { acting: true, message: undefined, error: undefined });
     try {
       await api.installments.verify(installmentId, {
         action,
@@ -292,10 +302,11 @@ export default function ReceiptsPage() {
       if (previewData?.targetId === installmentId) {
         setPreviewData(null);
       }
-      setTimeout(() => fetchPage("pending", page, searchQuery), 600);
     } catch (err) {
       patchState(key, { acting: false, message: undefined });
-      setError(err instanceof Error ? err.message : "خطا در بررسی رسید قسط");
+      patchState(key, { error: err instanceof Error ? err.message : "خطا در بررسی رسید قسط" });
+    } finally {
+      inFlight.current.delete(key);
     }
   }
 
@@ -668,7 +679,8 @@ export default function ReceiptsPage() {
                                 <span className="text-xs font-bold text-emerald-600">{st.message}</span>
                               ) : null}
 
-                              {st.rejecting ? (
+                              {st.error && <p role="alert" className="text-xs text-rose-700">{st.error}</p>}
+                              {st.message ? null : st.rejecting ? (
                                 <div className="flex flex-wrap items-center gap-2">
                                   <select
                                     value={st.reason}
@@ -822,7 +834,8 @@ export default function ReceiptsPage() {
                                 <span className="text-xs font-bold text-emerald-600">{st.message}</span>
                               ) : null}
 
-                              {st.rejecting ? (
+                              {st.error && <p role="alert" className="text-xs text-rose-700">{st.error}</p>}
+                              {st.message ? null : st.rejecting ? (
                                 <div className="flex flex-wrap items-center gap-2">
                                   <select
                                     value={st.reason}

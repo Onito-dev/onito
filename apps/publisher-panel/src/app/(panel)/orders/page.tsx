@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, ExternalLink, Plus } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
+import InstallmentReceiptActions, { type PendingInstallmentReceipt } from "@/components/InstallmentReceiptActions";
 import {
   formatToman,
   formatDateFa,
@@ -29,6 +30,7 @@ interface OrderRow {
     user?: { displayName?: string | null; phone?: string | null };
   } | null;
   _count?: { items: number };
+  installments?: PendingInstallmentReceipt[];
 }
 
 const ORDER_STATUS_OPTIONS = [
@@ -250,6 +252,17 @@ export default function OrdersPage() {
                         >
                           {statusMeta(PAYMENT_STATUS, row.paymentStatus).label}
                         </Badge>
+                        <InstallmentReceiptActions
+                          installments={row.installments ?? []}
+                          onVerified={() => {
+                            // Update this order's summary without unmounting the list.
+                            api.orders.get(row.id).then((updated) => {
+                              setRows((prev) => prev.map((item) => item.id === row.id
+                                ? { ...item, paymentStatus: updated.paymentStatus, orderStatus: updated.orderStatus }
+                                : item));
+                            }).catch(() => undefined);
+                          }}
+                        />
                       </td>
                       <td className="px-4 py-3">
                         <Badge tone={statusMeta(ORDER_STATUS, row.orderStatus).tone}>

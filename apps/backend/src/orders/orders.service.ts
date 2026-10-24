@@ -169,6 +169,26 @@ export class OrdersService {
             select: { id: true, user: { select: { displayName: true, phone: true } } },
           },
           _count: { select: { items: true } },
+          // Receipts for every stage must be actionable even when the order's
+          // aggregate payment status remains partially_paid.
+          installments: {
+            where: {
+              status: { in: ["under_review", "pending_review"] },
+              ...(isPublisher(user)
+                ? { orderItem: { product: { publisherId: user.publisherId! } } }
+                : {}),
+            },
+            orderBy: { installmentNumber: "asc" },
+            select: {
+              id: true,
+              installmentNumber: true,
+              amountToman: true,
+              dueLabelFa: true,
+              status: true,
+              orderItem: { select: { titleFa: true } },
+              payment: { select: { receiptImageUrl: true } },
+            },
+          },
         },
       }),
       this.prisma.order.count({ where }),

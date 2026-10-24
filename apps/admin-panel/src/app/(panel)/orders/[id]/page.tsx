@@ -181,9 +181,9 @@ export default function OrderDetailPage() {
   const [instAmount, setInstAmount] = useState("");
   const [instBusy, setInstBusy] = useState(false);
 
-  const fetchOrder = useCallback(() => {
+  const fetchOrder = useCallback((silent = false) => {
     let cancelled = false;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     api.orders
       .get(id)
@@ -360,8 +360,17 @@ export default function OrderDetailPage() {
       setInstBusy(true);
       setError(null);
       try {
-        await api.installments.verify(instId, { action });
-        fetchOrder();
+        const updated = await api.installments.verify(instId, { action });
+        setOrder((prev) => prev ? {
+          ...prev,
+          installments: prev.installments.map((inst) =>
+            inst.id === instId ? { ...inst, status: updated.status, paidAt: updated.paidAt } : inst),
+          payments: prev.payments.map((payment) =>
+            payment.id === updated.paymentId
+              ? { ...payment, status: action === "approve" ? "succeeded" : "rejected" }
+              : payment),
+        } : prev);
+        fetchOrder(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "خطا در بررسی رسید قسط");
       } finally {
@@ -372,7 +381,7 @@ export default function OrderDetailPage() {
   );
 
   if (loading) return <div className="flex justify-center py-24"><Spinner className="h-8 w-8" /></div>;
-  if (error) return <ErrorBox message={error} />;
+  if (error && !order) return <ErrorBox message={error} />;
   if (!order) return null;
 
   const pendingPayments = order.payments.filter((p) => ["pending", "under_review"].includes(p.status));
@@ -391,6 +400,7 @@ export default function OrderDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
+      {error && <ErrorBox message={error} />}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link href="/orders" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50" aria-label="بازگشت">
