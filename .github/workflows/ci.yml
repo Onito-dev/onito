@@ -45,6 +45,12 @@ jobs:
       - name: Typecheck all workspaces
         run: npm run typecheck:all
 
+      - name: Check imported order stock and product availability
+        run: npm run test:inventory:imports
+
+      - name: Check cancelled orders and manual customer creation
+        run: npm run test:orders:cancellation
+
       - name: Build backend (NestJS)
         run: npm run build:backend
 

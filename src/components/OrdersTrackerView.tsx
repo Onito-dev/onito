@@ -30,6 +30,7 @@ import {
 import { Order, InstallmentScheduleItem, User, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { resolveOrderVendor } from '../lib/order-mapper';
+import { canPayOrder, isCustomerOrderVisible } from '../lib/customer-orders';
 import { ReceiptUploadModal, ReceiptUploadTarget } from './ReceiptUploadModal';
 
 interface OrdersTrackerViewProps {
@@ -57,7 +58,7 @@ interface OrdersTrackerViewProps {
 }
 
 export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
-  orders,
+  orders: allOrders,
   currentUser,
   vendors,
   isLoadingOrders = false,
@@ -68,6 +69,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   onNavigateToShop,
   onNavigateToKickstarter
 }) => {
+  const orders = allOrders.filter(isCustomerOrderVisible);
   const [activeSubTab, setActiveSubTab] = useState<'installments' | 'all_orders' | 'profile'>('installments');
   const [orderFilter, setOrderFilter] = useState<'all' | 'kickstarter' | 'cash' | 'pending_receipt'>('all');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(orders[0]?.id || null);
@@ -83,7 +85,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
     (order.installmentSchedule && order.installmentSchedule.length > 0)
     || (order.installmentStages && order.installmentStages.length > 0)
   );
-  const installmentOrders = orders.filter(isInstallmentOrder);
+  const installmentOrders = orders.filter(order => canPayOrder(order) && isInstallmentOrder(order));
 
   /**
    * What the schedule actually owes. `finalPayableToman` deliberately excludes
@@ -105,7 +107,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
   /** The server takes an order-level receipt only in these two states. */
   const canUploadOrderReceipt = (order: Order) =>
-    order.paymentStatus === 'pending' || order.paymentStatus === 'rejected';
+    canPayOrder(order) && (order.paymentStatus === 'pending' || order.paymentStatus === 'rejected');
 
   let totalInstallmentsAmount = 0;
   let totalPaidAmount = 0;
@@ -146,6 +148,8 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
     cartItemId?: string,
     existingReceiptImage?: string
   ) => {
+    const order = orders.find(item => item.id === orderId);
+    if (!order || !canPayOrder(order)) return;
     setSelectedPayTarget({
       orderId,
       installmentNumber,
@@ -864,7 +868,8 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
       )}
 
       {/* POPUP MODAL: Upload Receipt or Pay Installment */}
-      {selectedPayTarget && (
+      {selectedPayTarget && orders.some(order =>
+        order.id === selectedPayTarget.orderId && canPayOrder(order)) && (
         <ReceiptUploadModal
           target={selectedPayTarget}
           onClose={() => setSelectedPayTarget(null)}

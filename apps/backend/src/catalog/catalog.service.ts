@@ -106,7 +106,8 @@ export class CatalogService {
    *
    * A product with no inventory row is UNTRACKED: `stockCount` is null and it
    * stays purchasable, because most catalog products predate the inventory
-   * module. Only a tracked row can report zero and turn `inStock` off.
+   * module. The explicit «ناموجود» setting always disables sales, regardless
+   * of warehouse quantities (which may include stock for existing orders).
    */
   private withAvailability(
     record: Record<string, unknown>,
@@ -119,7 +120,7 @@ export class CatalogService {
       ...record,
       inventoryTracked: Boolean(inventory),
       stockCount: available,
-      inStock: available === null ? true : available > 0,
+      inStock: record.productType !== "out_of_stock" && (available === null || available > 0),
     };
   }
 

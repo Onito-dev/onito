@@ -16,6 +16,7 @@ import {
 import { InventoryService } from "../inventory/inventory.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { assertOrderAcceptsPayment } from "../common/utils/order-payment";
 import {
   addJalaliMonths,
   maxInstant,
@@ -303,7 +304,8 @@ export class InstallmentsService {
       data: { paymentStatus, orderStatus },
     });
 
-    // Stock follows the schedule: only a FULLY settled order sells its units.
+    // Native stock follows the schedule: only a FULLY settled order sells its
+    // units. InventoryService excludes orders imported from WooCommerce.
     await this.inventory.syncOrderStock(
       tx,
       orderId,
@@ -432,7 +434,10 @@ export class InstallmentsService {
   async markOverdue(tx?: Prisma.TransactionClient): Promise<number> {
     const db = tx ?? this.prisma;
     const res = await db.paymentInstallment.updateMany({
-      where: { status: "pending", dueAt: { lt: new Date() } },
+      where: {
+        status: "pending", dueAt: { lt: new Date() },
+        order: { orderStatus: { notIn: ["cancelled", "refunded"] } },
+      },
       data: { status: "overdue" },
     });
     return res.count;
@@ -567,6 +572,7 @@ export class InstallmentsService {
             id: true,
             orderNumber: true,
             orderStatus: true,
+            paymentStatus: true,
             items: { select: { product: { select: { publisherId: true } } } },
           },
         },
@@ -589,6 +595,7 @@ export class InstallmentsService {
     const wantsDueAt = body.dueAt !== undefined;
     const wantsMarkPaid = body.markPaid === true;
     const wantsUnmarkPaid = body.markPaid === false;
+    if (wantsMarkPaid) assertOrderAcceptsPayment(installment.order);
     if (!wantsAmount && !wantsDueAt && !wantsMarkPaid && !wantsUnmarkPaid) {
       throw new BadRequestException("تغییری برای اعمال ارسال نشده است.");
     }
@@ -947,7 +954,9 @@ export class InstallmentsService {
     }
     if (!isStaff(user)) {
       // Customer: only their own orders.
-      return { order: { customer: { userId: user.id } } };
+      return {
+        order: { customer: { userId: user.id }, orderStatus: { not: "cancelled" } },
+      };
     }
     return {};
   }
@@ -960,7 +969,7 @@ export class InstallmentsService {
       where: { id: installmentId },
       select: {
         order: {
-          select: { id: true, customer: { select: { userId: true } } },
+          select: { id: true, orderStatus: true, customer: { select: { userId: true } } },
         },
       },
     });
@@ -980,6 +989,9 @@ export class InstallmentsService {
 
     if (installment.order.customer.userId !== user.id) {
       throw new ForbiddenException("دسترسی غیرمجاز.");
+    }
+    if (installment.order.orderStatus === "cancelled") {
+      throw new NotFoundException("قسط یافت نشد.");
     }
   }
 
@@ -1068,6 +1080,7 @@ export class InstallmentsService {
             id: true,
             orderNumber: true,
             customerId: true,
+            orderStatus: true,
             paymentStatus: true,
             customer: { select: { userId: true } },
           },
@@ -1080,6 +1093,7 @@ export class InstallmentsService {
     if (installment.order.customer.userId !== user.id) {
       throw new ForbiddenException("فقط مالک سفارش می‌تواند قسط را پرداخت کند.");
     }
+    assertOrderAcceptsPayment(installment.order);
     // A rejected receipt MUST be re-uploadable: finance rejected it precisely
     // because the customer has to send a corrected one, and no other endpoint
     // lets them. An under_review row is refused — a receipt is already waiting
@@ -1198,6 +1212,7 @@ export class InstallmentsService {
     }
 
     const approve = dto.action === "approve";
+    if (approve) assertOrderAcceptsPayment(installment.order);
     const orderId = installment.orderId;
 
     const result = await this.prisma.$transaction(async (tx) => {

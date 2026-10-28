@@ -447,6 +447,16 @@ export class InventoryService {
     target: StockTarget,
     actorId?: string
   ): Promise<void> {
+    // Imported orders were sold outside this stock ledger. Collecting their
+    // remaining installments must not reserve or sell the goods a second time,
+    // nor may cancelling/refunding them manufacture stock in this warehouse.
+    // The release_imported_order_reservations migration removes old holds.
+    const order = await db.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { wpOrderId: true },
+    });
+    if (order.wpOrderId !== null) return;
+
     const items = await db.orderItem.findMany({
       where: { orderId },
       select: { productId: true, quantity: true },

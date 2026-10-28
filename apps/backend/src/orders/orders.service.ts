@@ -26,6 +26,7 @@ import {
 } from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { assertOrderAcceptsPayment } from "../common/utils/order-payment";
 
 /** True when the caller is a publisher role bound to a publisher account. */
 function isPublisher(user: AuthUser): boolean {
@@ -483,8 +484,11 @@ export class OrdersService {
     // (A user may hold several roles — e.g. a publisher account also created as
     // a customer — so the customer rule must not fire for staff/publisher
     // roles; those are isolated further below.)
-    const isStaffRole = user.roles.includes("admin") || user.roles.includes("super_admin");
-    if (user.roles.includes("customer") && !isStaffRole && !isPublisher(user)) {
+    const isStaffRole = user.roles.includes("admin") || user.roles.includes("super_admin") ||
+      user.permissions.includes("orders.read");
+    // Phone-created accounts may not have a customer role yet. They still get
+    // customer isolation and cannot open cancelled orders through a direct URL.
+    if (!isStaffRole && !isPublisher(user)) {
       const customer = await this.prisma.customer.findUnique({ where: { userId: user.id } });
       if (!customer || order.customerId !== customer.id) {
         throw new ForbiddenException("دسترسی غیرمجاز.");
@@ -539,6 +543,8 @@ export class OrdersService {
     }
 
     const approve = dto.action === "approve";
+
+    if (approve) assertOrderAcceptsPayment(order);
 
     const result = await this.prisma.$transaction(async (tx) => {
       // Order-level receipts ONLY. A payment referenced by a payment_installment
@@ -1087,6 +1093,9 @@ export class OrdersService {
       const product = productById.get(i.productId);
       if (!product) {
         throw new BadRequestException("محصول نامعتبر است.");
+      }
+      if (product.productType === "out_of_stock") {
+        throw new BadRequestException(`«${product.titleFa}» ناموجود است و قابل سفارش نیست.`);
       }
       // «به‌زودی» products are listed in the store but not released, so they
       // cannot be sold as a normal line. A pre-order through its LIVE campaign
@@ -1755,6 +1764,7 @@ export class OrdersService {
     if (order.customer.userId !== user.id) {
       throw new ForbiddenException("فقط مالک سفارش می‌تواند رسید بارگذاری کند.");
     }
+    assertOrderAcceptsPayment(order);
     // Pending = nothing uploaded yet; rejected = the previous receipt was
     // declined and the customer may send a corrected one. Anything else
     // (receipt_uploaded, paid, verified_paid, refunded) must not take a new
@@ -1920,6 +1930,9 @@ export class OrdersService {
     });
     if (!product || product.status !== "active") {
       throw new BadRequestException("محصول نامعتبر یا غیرفعال است.");
+    }
+    if (product.productType === "out_of_stock") {
+      throw new BadRequestException(`«${product.titleFa}» ناموجود است و قابل سفارش نیست.`);
     }
     // A «به‌زودی» product is announced, not released: it must not be added to
     // an order as a regular line. Campaign pre-orders pass `campaignId` and

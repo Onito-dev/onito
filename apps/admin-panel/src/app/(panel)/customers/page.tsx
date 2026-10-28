@@ -2,11 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink } from "lucide-react";
+import { Search, ExternalLink, UserPlus } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatNumberFa } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, primaryBtn } from "@/components/ui";
 
 interface CustomerRow {
   id: string;
@@ -21,7 +21,9 @@ interface CustomerRow {
 const PAGE_SIZE = 10;
 
 export default function CustomersPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
+  const canCreate = Boolean(me?.roles.some(role => ["admin", "super_admin"].includes(role)) ||
+    me?.permissions.includes("orders.create"));
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -72,6 +74,12 @@ export default function CustomersPage() {
         <h1 className="text-xl font-bold text-slate-900">مشتریان</h1>
         <p className="mt-1 text-xs text-slate-500">مدیریت اطلاعات CRM مشتریان فروشگاه</p>
       </header>
+
+      {canCreate && (
+        <Link href="/customers/new" className={`${primaryBtn} mb-4 inline-flex items-center gap-2`}>
+          <UserPlus className="h-4 w-4" /> افزودن مشتری جدید
+        </Link>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form onSubmit={submitSearch} className="relative min-w-64 flex-1">

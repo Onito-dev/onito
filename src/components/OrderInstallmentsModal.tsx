@@ -22,6 +22,7 @@ import {
 import { Order, User, InstallmentStage, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { resolveOrderVendor } from '../lib/order-mapper';
+import { canPayOrder } from '../lib/customer-orders';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 
 interface OrderInstallmentsModalProps {
@@ -63,6 +64,8 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+
+  if (!canPayOrder(order)) return null;
 
   // Identify the vendor for this order. The order snapshot itself has no
   // banking fields (see `resolveOrderVendor`), so the publisher's real card is
@@ -140,6 +143,7 @@ export const OrderInstallmentsModal: React.FC<OrderInstallmentsModalProps> = ({
    */
   const handleSubmitReceipt = async (e: React.FormEvent, stageNumber: number) => {
     e.preventDefault();
+    if (!canPayOrder(order)) return;
     if (isSubmittingReceipt) return;
     if (!receiptImage) {
       setSubmitError('لطفاً تصویر رسید کارت‌به‌کارت را آپلود کنید.');

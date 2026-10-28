@@ -37,6 +37,7 @@ import { OrderInstallmentsModal } from './OrderInstallmentsModal';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
+import { canPayOrder, isCustomerOrderVisible } from '../lib/customer-orders';
 
 interface UserProfileDashboardProps {
   user: User;
@@ -57,7 +58,7 @@ interface UserProfileDashboardProps {
 
 export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   user,
-  orders,
+  orders: allOrders,
   vendors,
   onUpdateUser,
   onUploadReceipt,
@@ -65,6 +66,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   onNavigateHome,
   initialTab = 'wallet'
 }) => {
+  const orders = allOrders.filter(isCustomerOrderVisible);
   const [activeSubTab, setActiveSubTab] = useState<'wallet' | 'installments' | 'orders' | 'addresses' | 'settings'>(initialTab);
   const { mode, setMode } = useTheme();
   const {
@@ -143,7 +145,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   };
 
   // Collect all installments from user orders (support both installmentStages and installmentSchedule)
-  const allInstallments = orders.flatMap(order => {
+  const allInstallments = orders.filter(canPayOrder).flatMap(order => {
     const rawStages = order.installmentStages || (order.installmentSchedule ? order.installmentSchedule.map(s => ({
       stageNumber: s.installmentNumber,
       stageName: s.title,
@@ -1281,7 +1283,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {/* MODAL: DEDICATED ORDER INSTALLMENT PAYMENT MODAL */}
       {/* ============================================================ */}
-      {selectedOrderForInstallments && (
+      {selectedOrderForInstallments && orders.some(order =>
+        order.id === selectedOrderForInstallments.id && canPayOrder(order)) && (
         <OrderInstallmentsModal
           order={selectedOrderForInstallments}
           user={user}

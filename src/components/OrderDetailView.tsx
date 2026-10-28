@@ -22,11 +22,13 @@ import {
 import { Order, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { resolveOrderVendor } from '../lib/order-mapper';
+import { canPayOrder, isCustomerOrderVisible } from '../lib/customer-orders';
+import { useAuth, readStoredAccessToken } from '../context/AuthContext';
 import { ReceiptUploadModal, ReceiptUploadTarget } from './ReceiptUploadModal';
 
 interface OrderDetailViewProps {
   orderId: string;
-  /** The list App already holds — used before falling back to a direct fetch. */
+  /** Changes to the list trigger a fresh permission/status check on the server. */
   orders: Order[];
   vendors?: Vendor[];
   isAuthenticated: boolean;
@@ -43,9 +45,8 @@ interface OrderDetailViewProps {
  * `/orders/[id]` — one order, in full: every line with its add-ons, the money
  * breakdown, the installment schedule and each receipt already on record.
  *
- * The page reads from the order list App already loaded (instant paint) and
- * falls back to `GET /api/orders/:id` for a deep link or a hard refresh, so the
- * link works on its own.
+ * Always revalidate access before opening an invoice: an order in App's list
+ * may have been cancelled since that list was loaded.
  */
 export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   orderId,
@@ -56,6 +57,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   onSubmitReceipt,
   onBack,
 }) => {
+  const { tokens, refreshSession } = useAuth();
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
   const [isFetching, setIsFetching] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -63,15 +65,30 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
   const listedOrder = useMemo(() => orders.find((o) => o.id === orderId) ?? null, [orders, orderId]);
-  const order = listedOrder ?? fetchedOrder;
+  const currentOrder = fetchedOrder?.id === orderId ? fetchedOrder : null;
+  const order = isAuthenticated && !isFetching && !fetchError && currentOrder &&
+    isCustomerOrderVisible(currentOrder) ? currentOrder : null;
 
-  // Deep link / hard refresh: the list may not carry this order yet.
+  // Use the authenticated endpoint even for an order already in the list.
   useEffect(() => {
-    if (listedOrder || !isAuthenticated) return;
+    if (!isAuthenticated || !tokens?.accessToken) return;
     let cancelled = false;
     setIsFetching(true);
+    setFetchedOrder(null);
+    setPayTarget(null);
     setFetchError(null);
-    fetch(`/api/orders/${encodeURIComponent(orderId)}`)
+    const load = async () => {
+      const get = (token: string) => fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      let response = await get(tokens.accessToken);
+      if (response.status === 401 && await refreshSession()) {
+        const token = readStoredAccessToken();
+        if (token) response = await get(token);
+      }
+      return response;
+    };
+    load()
       .then(async (res) => {
         const body = await res.json().catch(() => null);
         if (cancelled) return;
@@ -90,7 +107,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [orderId, listedOrder, isAuthenticated]);
+  }, [orderId, listedOrder, isAuthenticated, tokens?.accessToken, refreshSession]);
 
   const goBackHeader = (
     <button
@@ -122,7 +139,9 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
           <div className="bg-[var(--cs-surface-deep)] border border-rose-500/25 rounded-3xl p-10 text-center space-y-3">
             <Package className="w-10 h-10 text-rose-600 dark:text-rose-400 mx-auto" />
             <h2 className="text-base font-bold text-[var(--cs-text)]">
-              {fetchError || 'این سفارش در فهرست شما پیدا نشد.'}
+              {currentOrder?.orderStatus === 'cancelled'
+                ? 'این سفارش لغو شده است و امکان بازکردن یا پرداخت ندارد.'
+                : fetchError || 'این سفارش در فهرست شما پیدا نشد.'}
             </h2>
             <button
               onClick={onBack}
@@ -145,7 +164,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   const paidToman = schedule.filter((i) => i.status === 'paid').reduce((sum, i) => sum + i.amountToman, 0);
   const vendor = resolveOrderVendor(order, vendors);
   const owesOutsideSchedule = scheduleTotalToman < order.finalPayableToman;
-  const canUploadOrderReceipt = order.paymentStatus === 'pending' || order.paymentStatus === 'rejected';
+  const canUploadOrderReceipt = canPayOrder(order) && (order.paymentStatus === 'pending' || order.paymentStatus === 'rejected');
   const orderReceiptUnderReview =
     order.paymentStatus === 'receipt_uploaded' ||
     order.paymentStatus === 'under_review' ||
@@ -474,7 +493,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
                       <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-[11px] font-bold px-2.5 py-1 rounded-lg">
                         <Clock className="w-3 h-3" /> در حال بررسی رسید
                       </span>
-                    ) : (
+                    ) : canPayOrder(order) ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -492,7 +511,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
                         <CreditCard className="w-3 h-3" />
                         <span>{isRejected ? 'ارسال مجدد رسید' : 'ارسال رسید این قسط'}</span>
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
@@ -630,7 +649,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
         )}
       </div>
 
-      {payTarget && (
+      {payTarget && canPayOrder(order) && (
         <ReceiptUploadModal target={payTarget} onClose={() => setPayTarget(null)} onSubmit={onSubmitReceipt} />
       )}
 

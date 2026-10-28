@@ -439,6 +439,29 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
     return () => { cancelled = true; };
   }, [tokens, fetchOrdersFromServer, initialCatalog]);
 
+  // Revisit/focus must pick up cancellations made by staff while the customer
+  // was browsing. The initial catalog load alone kept old orders actionable.
+  useEffect(() => {
+    if (!isAuthenticated || (activeTab !== 'orders' && activeTab !== 'profile')) return;
+    let cancelled = false;
+    const refresh = async () => {
+      const data = await fetchOrdersFromServer();
+      if (cancelled) return;
+      if (data) {
+        setOrders(data);
+        setOrdersError(false);
+      } else {
+        setOrdersError(true);
+      }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [activeTab, isAuthenticated, fetchOrdersFromServer]);
+
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage({ text, type });
     setTimeout(() => setToastMessage(null), 3500);
@@ -841,6 +864,9 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
 
       const body = await res.json().catch(() => null);
       if (!res.ok || !body?.success) {
+        // Staff may have cancelled the order since this form was opened.
+        // Refresh rejected actions too, so its old payment buttons disappear.
+        if (res.status === 400 || res.status === 404) await refreshOrders();
         return {
           ok: false,
           message:

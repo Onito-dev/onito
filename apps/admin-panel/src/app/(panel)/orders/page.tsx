@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { Search, ExternalLink, Pencil, Trash2, AlertTriangle, Plus } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import InstallmentReceiptActions, { type PendingInstallmentReceipt } from "@/components/InstallmentReceiptActions";
@@ -14,7 +14,7 @@ import {
   ORDER_STATUS,
   PAYMENT_STATUS,
 } from "@/lib/format";
-import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, ghostBtn } from "@/components/ui";
+import { Badge, Spinner, ErrorBox, EmptyState, Pagination, Modal, ghostBtn, primaryBtn } from "@/components/ui";
 import OrderEditModal, { OrderEditData } from "@/components/OrderEditModal";
 
 /** Row shape returned by GET /v1/orders (list projection). */
@@ -62,7 +62,9 @@ const PAYMENT_STATUS_OPTIONS = [
 ];
 
 export default function OrdersPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
+  const canCreate = Boolean(me?.roles.some(role => ["admin", "super_admin"].includes(role)) ||
+    me?.permissions.includes("orders.create"));
 
   const [searchInput, setSearchInput] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -169,6 +171,12 @@ export default function OrdersPage() {
           پیگیری، ویرایش و مدیریت سفارش‌های مشتریان
         </p>
       </header>
+
+      {canCreate && (
+        <Link href="/orders/new" className={`${primaryBtn} mb-4 inline-flex items-center gap-2`}>
+          <Plus className="h-4 w-4" /> ثبت سفارش جدید
+        </Link>
+      )}
 
       {/* Toolbar */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
