@@ -1,5 +1,8 @@
 'use client';
 
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
 import {
   Users,
@@ -13,7 +16,7 @@ import {
   PackageX
 } from 'lucide-react';
 import { BoardGame } from '../types';
-import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, primaryNameFa } from '../lib/utils';
+import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, primaryNameFa, formatGameRange } from '../lib/utils';
 
 interface GameCardProps {
   game: BoardGame;
@@ -39,11 +42,11 @@ export const GameCard: React.FC<GameCardProps> = ({
       className="group min-w-0 bg-[var(--cs-surface)] border border-purple-500/10 hover:border-purple-500/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-lg)] hover:-translate-y-1 transition-all duration-300 ease-out flex flex-col justify-between"
     >
       {/* Cover Image & Badges */}
-      <div
-        onClick={() => onSelect(game.id)}
-        className="relative aspect-[4/3] overflow-hidden bg-[var(--cs-surface-deep)] cursor-pointer"
+      <StoreLink href={catalogPath('shop', game)}
+        onSelect={() => onSelect(game.id)}
+        className="block relative aspect-[4/3] overflow-hidden bg-[var(--cs-surface-deep)] cursor-pointer"
       >
-        <img
+        <CatalogImage
           src={game.images.cover}
           alt={game.titleFa}
           loading="lazy"
@@ -105,7 +108,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             سختی: {game.complexityWeight.toFixed(1)}
           </span>
         </div>
-      </div>
+      </StoreLink>
 
       {/* Main Content */}
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-3">
@@ -122,11 +125,10 @@ export const GameCard: React.FC<GameCardProps> = ({
           </div>
 
           <h3
-            onClick={() => onSelect(game.id)}
             className="text-sm sm:text-base font-black text-[var(--cs-text)] line-clamp-1 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors cursor-pointer"
-          >
+          ><StoreLink href={catalogPath('shop', game)} onSelect={() => onSelect(game.id)}>
             {game.titleFa}
-          </h3>
+          </StoreLink></h3>
           <p className="text-[11px] text-[var(--cs-text-muted)] line-clamp-1 font-mono">
             {game.titleEn}
           </p>
@@ -137,11 +139,11 @@ export const GameCard: React.FC<GameCardProps> = ({
         <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-1.5 bg-[var(--cs-surface-deep)] p-2 rounded-xl border border-[var(--cs-border-subtle)] text-[11px]">
           <div className="flex items-center gap-1.5 text-[var(--cs-text-secondary)]">
             <Users className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-            <span className="truncate">{game.minPlayers} تا {game.maxPlayers} نفر</span>
+            <span className="truncate">{formatGameRange(game.minPlayers, game.maxPlayers, 'نفر')}</span>
           </div>
           <div className="flex items-center gap-1.5 text-[var(--cs-text-secondary)]">
             <Clock className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-            <span className="truncate">{game.minPlaytime}-{game.maxPlaytime} دقیقه</span>
+            <span className="truncate">{formatGameRange(game.minPlaytime, game.maxPlaytime, 'دقیقه')}</span>
           </div>
         </div>
 

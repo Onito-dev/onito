@@ -1,5 +1,8 @@
 'use client';
 
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
 import {
   Flame,
@@ -44,7 +47,7 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
         {/* Left Side: Campaign Media Preview */}
         <div className="lg:col-span-6 space-y-3 sm:space-y-4">
           <div className="relative rounded-2xl overflow-hidden group shadow-lg border border-[var(--cs-border-subtle)] aspect-[16/10]">
-            <img
+            <CatalogImage
               src={campaign.heroBanner}
               alt={campaign.titleFa}
               width={1200}
@@ -75,12 +78,12 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
           {/* Quick Prototype Thumbnails */}
           <div className="grid grid-cols-3 gap-2 sm:gap-3 min-w-0">
             {campaign.prototypeImages.slice(0, 3).map((img, idx) => (
-              <div
+              <StoreLink href={catalogPath('kickstarter', campaign)}
                 key={idx}
-                className="rounded-xl overflow-hidden h-16 sm:h-20 border border-[var(--cs-border-subtle)] shadow-sm relative group cursor-pointer bg-[var(--cs-surface-raised)]"
-                onClick={() => onViewCampaign(campaign.id)}
+                className="block rounded-xl overflow-hidden h-16 sm:h-20 border border-[var(--cs-border-subtle)] shadow-sm relative group cursor-pointer bg-[var(--cs-surface-raised)]"
+                onSelect={() => onViewCampaign(campaign.id)}
               >
-                <img
+                <CatalogImage
                   src={img}
                   alt={`${campaign.titleFa} — نمونه اولیه ${idx + 1}`}
                   loading="lazy"
@@ -91,7 +94,7 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
                   sizes="33vw"
                   className="w-full h-full object-cover group-hover:scale-110 transition-transform"
                 />
-              </div>
+              </StoreLink>
             ))}
           </div>
         </div>
@@ -100,9 +103,9 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
         <div className="lg:col-span-6 space-y-4 sm:space-y-5">
 
           <div>
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] leading-tight tracking-tight">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] leading-tight tracking-tight">
               {campaign.titleFa}
-            </h1>
+            </h2>
             <p className="text-[var(--cs-text-secondary)] text-xs sm:text-sm mt-2 leading-relaxed line-clamp-2 font-normal">
               {campaign.summaryFa}
             </p>
@@ -195,14 +198,14 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
 
           {/* Action CTAs */}
           <div className="flex flex-col sm:flex-row items-stretch gap-2.5 pt-1">
-            <button
+            <StoreLink href={catalogPath('kickstarter', campaign)}
               id="hero-view-campaign-btn"
-              onClick={() => onViewCampaign(campaign.id)}
+              onSelect={() => onViewCampaign(campaign.id)}
               className="flex-1 bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 hover:from-violet-500 hover:to-purple-500 text-white font-black py-3 px-6 rounded-xl shadow-lg shadow-purple-600/25 transition-all flex items-center justify-center gap-2 group text-sm active:scale-[0.98]"
             >
               <span>مشاهده پکیج‌ها و پیش‌خرید</span>
               <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            </button>
+            </StoreLink>
 
             <button
               id="hero-pledge-quick-btn"

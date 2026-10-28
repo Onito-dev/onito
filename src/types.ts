@@ -147,6 +147,9 @@ export interface BoardGame {
   slug: string;
   titleFa: string;
   titleEn: string;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  ogImageUrl?: string | null;
   bggId: number;
   yearPublished: number;
   priceToman: number;

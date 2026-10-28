@@ -1,0 +1,48 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
+import type { FastifyRequest, FastifyReply } from 'fastify';
+import { moderateMusicBodySchema, type ModerateMusicBody } from '@onito/shared-types';
+import { z } from 'zod';
+import { AuthGuard } from '../common/guards/auth.guard';
+import { PermissionsGuard } from '../common/guards/permissions.guard';
+import { Permissions } from '../common/decorators/permissions.decorator';
+import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import { MusicService } from '../music/music.service';
+import { musicRange } from '../music/music-audio';
+import { CommunityService } from './community.service';
+import { CommunityGuard } from './community.guard';
+const moderation = z.object({ requestId:z.string().uuid(),updatedAt:z.string().datetime(),decision:moderateMusicBodySchema }).strict();
+@Controller('v1/community/admin') @UseGuards(AuthGuard,CommunityGuard,PermissionsGuard)
+export class CommunityController {
+ constructor(private readonly community:CommunityService,private readonly music:MusicService){}
+ @Get('dashboard') @Permissions('music.moderate','community.games.read','community.articles.read','community.sessions.read','community.shelf.read','community.audit.read','community.scoring.write')
+ dashboard(@CurrentUser() u:AuthUser){return this.community.dashboard(u).then(data=>({success:true,data}));}
+ @Get('documents/:kind') list(@Param('kind') kind:string,@Query() q:unknown,@CurrentUser() u:AuthUser){return this.community.list(kind,q,u).then(data=>({success:true,data}));}
+ @Get('documents/:kind/:id') get(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.document(k,id,u).then(data=>({success:true,data}));}
+ @Get('documents/:kind/:id/history') history(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.history(k,id,u).then(data=>({success:true,data}));}
+ @Post('documents/:kind/:id') save(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.save(k,id,b,u).then(data=>({success:true,data}));}
+ @Post('games/:id/links') @Permissions('community.games.write') links(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.links(id,b,u).then(data=>({success:true,data}));}
+ @Get('music') @Permissions('music.moderate') tracks(@Query() q:unknown){return this.community.music(q).then(data=>({success:true,data}));}
+ @Patch('music/:id') @Permissions('music.moderate') editMusic(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.editMusic(id,b,u).then(data=>({success:true,data}));}
+ @Post('music/:id/moderate') @Permissions('music.moderate') moderate(@Param('id',ParseUUIDPipe) id:string,@Body(new ZodValidationPipe(moderation)) b:{requestId:string;updatedAt:string;decision:ModerateMusicBody},@CurrentUser() u:AuthUser,@Req() req:FastifyRequest){return this.music.moderate(id,b.decision,u,req.ip,b).then(data=>({success:true,data}));}
+ @Get('music/:id/audio') @Permissions('music.moderate') async audio(@Param('id',ParseUUIDPipe) id:string,@Headers('range') range:string|undefined,@CurrentUser() u:AuthUser,@Res() reply:FastifyReply){
+  const file=await this.music.audio(id,u),part=musicRange(range,file.size);reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Accept-Ranges','bytes');
+  if(!part)return reply.status(416).header('Content-Range',`bytes */${file.size}`).send();
+  if(part.partial)reply.status(206).header('Content-Range',`bytes ${part.start}-${part.end}/${file.size}`);
+  return reply.header('Content-Type',file.mime).header('Content-Length',String(part.end-part.start+1)).send(Buffer.from(file.bytes).subarray(part.start,part.end+1));
+ }
+ @Get('sessions') @Permissions('community.sessions.read') sessions(@Query() q:unknown){return this.community.sessions(q).then(data=>({success:true,data}));}
+ @Post('sessions/:id/close-invite') @Permissions('community.sessions.support') support(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.support(id,b,u).then(data=>({success:true,data}));}
+ @Get('scoring') @Permissions('community.games.read','community.scoring.write') scoring(){return this.community.scoring().then(data=>({success:true,data}));}
+ @Post('scoring/:slug') @Permissions('community.scoring.write') binding(@Param('slug') s:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.bind(s,b,u).then(data=>({success:true,data}));}
+ @Get('shelf') @Permissions('community.shelf.read') shelf(){return this.community.shelf().then(data=>({success:true,data}));}
+ @Get('audit') @Permissions('community.audit.read') audit(@Query() q:unknown){return this.community.auditList(q).then(data=>({success:true,data}));}
+}
+@Controller('v1/community/public')
+export class CommunityPublicController {
+ constructor(private readonly community:CommunityService){}
+ @Get('redirects/article/:slug') redirect(@Param('slug') slug:string){return this.community.redirect(slug).then(data=>({success:true,data}));}
+ @Get('games/:slug/products') products(@Param('slug') slug:string){return this.community.publicProducts(slug).then(data=>({success:true,data}));}
+ @Get('documents/:kind') list(@Param('kind') kind:string){return this.community.publicList(kind).then(data=>({success:true,data}));}
+ @Get('documents/:kind/:slug') one(@Param('kind') kind:string,@Param('slug') slug:string){return this.community.publicOne(kind,slug).then(data=>({success:true,data}));}
+}

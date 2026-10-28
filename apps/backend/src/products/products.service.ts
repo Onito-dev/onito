@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -20,6 +22,7 @@ const PRODUCT_UPDATE_FIELDS = [
   "designer", "author", "translator", "language", "releaseYear",
   "bggId", "bggRank", "rating", "reviewsCount",
   "shortDescriptionFa", "descriptionFa", "featuresFa", "contentsListFa",
+  "seoTitle", "seoDescription", "ogImageUrl",
   "coverUrl", "galleryUrls", "videoUrl",
   "installmentSupported", "targetQuotaCount", "minAdvanceDepositPercent",
   "cashbackPercent",
@@ -34,6 +37,23 @@ function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
 }
 
 const publisherSelect = { id: true, nameFa: true, slug: true };
+
+function contentFields<T extends { categoryNames: unknown; mechanismNames: unknown }>(product: T) {
+  return { ...product,
+    categories: Array.isArray(product.categoryNames) ? product.categoryNames.filter((v): v is string => typeof v === 'string') : [],
+    mechanisms: Array.isArray(product.mechanismNames) ? product.mechanismNames.filter((v): v is string => typeof v === 'string') : [],
+  };
+}
+
+function validateRanges(product: Record<string, unknown>) {
+  for (const [min, max, label] of [['minPlayers', 'maxPlayers', 'تعداد بازیکن'], ['minPlaytimeMin', 'maxPlaytimeMin', 'زمان بازی']]) {
+    const from = product[min]; const to = product[max];
+    if ((typeof from === 'number' && from < 1) || (typeof to === 'number' && to < 1) ||
+      (typeof from === 'number' && typeof to === 'number' && from > to)) {
+      throw new BadRequestException(`بازه ${label} معتبر نیست؛ حداقل باید مثبت و کوچک‌تر یا مساوی حداکثر باشد.`);
+    }
+  }
+}
 
 function isPublisherOnly(actor: AuthUser): boolean {
   return (
@@ -85,7 +105,7 @@ export class ProductsService {
     ]);
 
     const mapped = data.map(({ paymentPlans, ...p }) => ({
-      ...p,
+      ...contentFields(p),
       paymentPlanIds: paymentPlans.map((pp) => pp.paymentPlanId),
     }));
 
@@ -113,16 +133,21 @@ export class ProductsService {
     }
     const { paymentPlans, ...rest } = product;
     return {
-      ...rest,
+      ...contentFields(rest),
       paymentPlanIds: paymentPlans.map((pp) => pp.paymentPlanId),
     };
   }
 
   async create(body: CreateProductBody, actor: AuthUser, ip?: string) {
+    if (!body.slug?.trim()) throw new BadRequestException('اسلاگ محصول الزامی است.');
+    validateRanges(body as Record<string, unknown>);
     const data = pick<Prisma.ProductCreateInput>(
       body as unknown as Record<string, unknown>,
       PRODUCT_UPDATE_FIELDS
     );
+    data.categoryNames = [...new Set(body.categories ?? [])];
+    data.mechanismNames = [...new Set(body.mechanisms ?? [])];
+    data.slugs = { create: { slug: body.slug } };
     // Publisher isolation: publishers may only create products under their own
     // publisher account — the body's publisherId is ignored/overridden.
     if (actor.publisherId && actor.roles.includes("publisher")) {
@@ -176,7 +201,7 @@ export class ProductsService {
       },
     });
     return {
-      ...product,
+      ...contentFields(product),
       paymentPlanIds: body.paymentPlanIds ?? [],
     };
   }
@@ -190,6 +215,10 @@ export class ProductsService {
       if (existing.publisherId !== actor.publisherId) {
         throw new ForbiddenException("دسترسی غیرمجاز.");
       }
+    }
+
+    if (['minPlayers', 'maxPlayers', 'minPlaytimeMin', 'maxPlaytimeMin'].some((key) => key in body)) {
+      validateRanges({ ...existing, ...body });
     }
 
     // Only admins may reassign the product to another publisher.
@@ -213,15 +242,23 @@ export class ProductsService {
       PRODUCT_UPDATE_FIELDS
     );
     delete data.publisher;
+    if (body.categories !== undefined) data.categoryNames = [...new Set(body.categories)];
+    if (body.mechanisms !== undefined) data.mechanismNames = [...new Set(body.mechanisms)];
     if (publisherReassign) data.publisher = publisherReassign;
 
     if (isPublisherOnly(actor)) {
       data.status = "draft";
     }
 
-    const product = await withUniqueConflict("محصول", () =>
-      this.prisma.product.update({ where: { id }, data })
-    );
+    const product = await withUniqueConflict("محصول", () => this.prisma.$transaction(async (tx) => {
+      if (body.slug && body.slug !== existing.slug) {
+        const reserved = await tx.productSlug.findUnique({ where: { slug: body.slug } });
+        if (reserved && reserved.productId !== id) throw new ConflictException('این آدرس به محصول دیگری تعلق دارد یا آدرس قدیمی آن است.');
+        if (!reserved) await tx.productSlug.create({ data: { slug: body.slug, productId: id } });
+        await tx.productSlug.upsert({ where: { slug: existing.slug }, create: { slug: existing.slug, productId: id }, update: {} });
+      }
+      return tx.product.update({ where: { id }, data });
+    }));
 
     if (isPublisherOnly(actor) && actor.publisherId) {
       const existingReq = await this.prisma.approvalRequest.findFirst({
@@ -333,7 +370,7 @@ export class ProductsService {
           ).map((p) => p.paymentPlanId);
 
     return {
-      ...product,
+      ...contentFields(product),
       paymentPlanIds: updatedPlanIds,
     };
   }

@@ -10,6 +10,18 @@ import { CatalogService } from "./catalog.service";
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
 
+  @Get('posts')
+  async posts() { return { success: true, data: await this.catalog.listPosts() }; }
+
+  @Get('posts/:slug')
+  async post(@Param('slug') slug: string) { return { success: true, data: await this.catalog.getPost(slug) }; }
+
+  @Get('pages')
+  async pages() { return { success: true, data: await this.catalog.listPages() }; }
+
+  @Get('pages/:slug')
+  async page(@Param('slug') slug: string) { return { success: true, data: await this.catalog.getPage(slug) }; }
+
   @Get("products")
   async products() {
     return { success: true, data: await this.catalog.listProducts() };

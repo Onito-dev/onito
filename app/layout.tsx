@@ -2,9 +2,12 @@ import type { Metadata, Viewport } from 'next';
 import { ThemeProvider } from '@/src/context/ThemeContext';
 import { AuthProvider } from '@/src/context/AuthContext';
 import { ThemeSwitcher } from '@/src/components/ThemeSwitcher';
+import { siteIsIndexable, siteUrl } from '@/src/lib/site-config';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
+  robots: siteIsIndexable() ? { index: true, follow: true } : { index: false, follow: false },
   title: 'اونیتو (Onito) | کیک‌استارتر و فروشگاه تخصصی بردگیم',
   description:
     'پلتفرم جذب سرمایه جمعی و فروشگاه تخصصی بازی‌های رومیزی، با خرید اقساطی، پرداخت کارت‌به‌کارت و محاسبه اسلیو کارت.',

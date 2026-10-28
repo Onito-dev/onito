@@ -15,6 +15,11 @@ import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 /** Slugs are unique per resource; a duplicate is a 409, not a 500. */
 const DUPLICATE_SLUG = "این slug قبلاً استفاده شده است.";
+const RESERVED_PAGES = new Set(['api', 'admin', 'shop', 'games', 'vendors', 'kickstarter', 'profile', 'checkout', 'orders', 'blog', 'pages', 'categories']);
+
+function validatePageSlug(slug?: string) {
+  if (slug && RESERVED_PAGES.has(slug)) throw new BadRequestException('این آدرس برای بخش‌های اصلی فروشگاه رزرو شده است.');
+}
 
 /**
  * Content (محتوا) — the CMS side of the store: blog posts, standalone pages,
@@ -82,6 +87,7 @@ export class ContentService {
 
   async updatePost(id: string, body: BlogPostUpdateBody, user: AuthUser, ip?: string) {
     const current = await this.getPost(id);
+    if (current.status === 'published' && body.slug && body.slug !== current.slug) throw new BadRequestException('برای حفظ آدرس منتشرشده، اسلاگ این مقاله را تغییر ندهید.');
 
     const updated = await withUniqueConflict(
       "نوشته",
@@ -160,6 +166,7 @@ export class ContentService {
   }
 
   async createPage(body: PageBody, user: AuthUser, ip?: string) {
+    validatePageSlug(body.slug);
     const page = await withUniqueConflict(
       "صفحه",
       () => this.prisma.page.create({ data: body }),
@@ -184,6 +191,8 @@ export class ContentService {
     ip?: string
   ) {
     const current = await this.getPage(id);
+    validatePageSlug(body.slug);
+    if (current.status === 'published' && body.slug && body.slug !== current.slug) throw new BadRequestException('برای حفظ آدرس منتشرشده، اسلاگ این صفحه را تغییر ندهید.');
     const updated = await withUniqueConflict(
       "صفحه",
       () => this.prisma.page.update({ where: { id }, data: body }),

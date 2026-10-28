@@ -1,8 +1,14 @@
-import App from '../../../src/App';
+import StorefrontPage from '@/src/components/StorefrontPage';
+import { vendorMetadata } from '@/src/lib/public-metadata';
 
-type PageProps = { params: Promise<{ slug: string }> };
+export const dynamic = 'force-dynamic';
+type Props = { params: Promise<{ slug: string }> };
 
-export default async function VendorPage({ params }: PageProps) {
+export async function generateMetadata({ params }: Props) {
+  return vendorMetadata((await params).slug);
+}
+
+export default async function Page({ params }: Props) {
   const { slug } = await params;
-  return <App route={{ view: 'vendors', vendorSlug: slug }} />;
+  return <StorefrontPage route={{ view: 'vendors', vendorSlug: slug }} />;
 }

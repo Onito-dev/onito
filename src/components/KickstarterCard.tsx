@@ -1,5 +1,8 @@
 'use client';
 
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
 import {
   Flame,
@@ -27,14 +30,14 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
   const preordersCount = campaign.preordersCount ?? campaign.backersCount;
 
   return (
-    <div
+    <StoreLink href={catalogPath('kickstarter', campaign)}
       id={`campaign-card-${campaign.id}`}
-      onClick={() => onSelect(campaign.id)}
-      className="group min-w-0 bg-[var(--cs-surface)] border border-purple-500/15 hover:border-purple-500/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-purple-950/10 transition-all duration-300 flex cursor-pointer hover:-translate-y-0.5"
+      onSelect={() => onSelect(campaign.id)}
+      className="block group min-w-0 bg-[var(--cs-surface)] border border-purple-500/15 hover:border-purple-500/40 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm hover:shadow-xl hover:shadow-purple-950/10 transition-all duration-300 flex cursor-pointer hover:-translate-y-0.5"
     >
       {/* Thumbnail */}
       <div className="relative w-32 sm:w-48 shrink-0 aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-[var(--cs-surface-deep)]">
-        <img
+        <CatalogImage
           src={campaign.heroBanner}
           alt={campaign.titleFa}
           loading="lazy"
@@ -110,6 +113,6 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
         </div>
 
       </div>
-    </div>
+    </StoreLink>
   );
 };

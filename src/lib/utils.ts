@@ -1,4 +1,5 @@
 import { BoardGame, KickstarterCampaign, Order, Vendor } from '../types';
+import { seoImageUrl } from '@onito/shared-types/seo';
 
 export function formatToman(amount: number): string {
   if (typeof amount !== 'number' || isNaN(amount)) return '۰ تومان';
@@ -8,6 +9,12 @@ export function formatToman(amount: number): string {
 export function formatNumberFa(num: number): string {
   if (typeof num !== 'number' || isNaN(num)) return '۰';
   return num.toLocaleString('fa-IR');
+}
+
+/** Incomplete or contradictory catalog values must not look like real specifications. */
+export function formatGameRange(min: number | undefined, max: number | undefined, unit: string): string {
+  if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) return 'ثبت نشده';
+  return min === max ? `${formatNumberFa(min)} ${unit}` : `${formatNumberFa(min)} تا ${formatNumberFa(max)} ${unit}`;
 }
 
 export function calculateProgressPercentage(raised: number, goal: number): number {
@@ -155,63 +162,44 @@ export function categoryLabelFa(key: string): string {
   return CATEGORY_LABELS_FA[key] || key;
 }
 
-// Generate JSON-LD Structured Data for SEO
-export function generateGameSchemaJsonLd(game: BoardGame, vendor?: Vendor) {
+// Product data is emitted by the server, using the same values the page displays.
+export function generateGameSchemaJsonLd(game: BoardGame, vendor?: Vendor, origin = 'https://onito.ir') {
+  const path = '/shop/' + encodeURIComponent(game.slug || game.id);
+  const url = new URL(path, origin).href;
+  const images = [...new Set([game.images.cover, ...(game.images.gallery || [])])]
+    .filter(image => image && !image.includes('placeholder')).map(image => seoImageUrl(image, origin)).filter(Boolean);
   return {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: game.titleFa,
-    alternateName: game.titleEn,
-    image: [game.images.cover, ...(game.images.gallery || [])],
-    description: game.shortDescriptionFa || game.descriptionFa,
-    sku: `BG-${game.id}`,
-    brand: {
-      '@type': 'Brand',
-      name: vendor?.nameFa || 'Onito Board Games'
-    },
-    offers: {
-      '@type': 'Offer',
-      url: `https://onito.ir/games/${game.slug}`,
-      priceCurrency: 'IRR',
-      price: game.priceToman * 10, // In Rials for standard schema or Toman
-      priceValidUntil: '2027-01-01',
+    '@context': 'https://schema.org', '@type': 'Product', '@id': url + '#product', url,
+    name: game.titleFa, alternateName: game.titleEn,
+    ...(images.length ? { image: images } : {}),
+    description: (game.shortDescriptionFa || game.descriptionFa || '').replace(/<[^>]*>/g, ' ').replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim(),
+    ...(vendor?.nameFa ? { brand: { '@type': 'Brand', name: vendor.nameFa } } : {}),
+    ...(game.priceToman > 0 ? { offers: {
+      '@type': 'Offer', url, priceCurrency: 'IRR', price: game.priceToman * 10,
       itemCondition: 'https://schema.org/NewCondition',
-      availability:
-        game.inStock && !game.isComingSoon
-          ? 'https://schema.org/InStock'
-          : 'https://schema.org/OutOfStock',
-      seller: {
-        '@type': 'Organization',
-        name: vendor?.nameFa || 'Onito Platform'
-      }
-    },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: game.rating,
-      reviewCount: game.reviewsCount
-    }
+      availability: game.inStock && !game.isComingSoon ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      seller: { '@type': 'Organization', name: vendor?.nameFa || 'اونیتو' },
+    } } : {}),
+    ...(game.reviewsCount > 0 && game.rating >= 1 && game.rating <= 5 ? { aggregateRating: {
+      '@type': 'AggregateRating', ratingValue: game.rating, reviewCount: game.reviewsCount, bestRating: 5, worstRating: 1,
+    } } : {}),
   };
 }
 
-export function generateCampaignSchemaJsonLd(campaign: KickstarterCampaign, game?: BoardGame, vendor?: Vendor) {
+export function generateCampaignSchemaJsonLd(campaign: KickstarterCampaign, game?: BoardGame, vendor?: Vendor, origin = 'https://onito.ir') {
+  const url = new URL('/kickstarter/' + encodeURIComponent(campaign.slug || campaign.id), origin).href;
   return {
-    '@context': 'https://schema.org',
-    '@type': 'Project',
-    name: campaign.titleFa,
-    alternateName: campaign.titleEn,
+    ...(game ? generateGameSchemaJsonLd(game, vendor, origin) : { '@context': 'https://schema.org', '@type': 'Product' }),
+    // Campaign pages do not display the product's reviews; do not inherit a rating.
+    aggregateRating: undefined,
+    '@id': url + '#product', url, name: campaign.titleFa, alternateName: campaign.titleEn,
     description: campaign.summaryFa,
-    image: campaign.heroBanner,
-    funder: {
-      '@type': 'Organization',
-      name: vendor?.nameFa || campaign.vendor?.nameFa || 'Onito Crowdfund'
-    },
-    offers: (campaign.tiers || []).map(tier => ({
-      '@type': 'Offer',
-      name: tier.titleFa,
-      price: (tier.priceToman || tier.pledgeAmountToman || 0) * 10,
-      priceCurrency: 'IRR',
-      description: tier.descriptionFa
-    }))
+    ...(campaign.heroBanner && !campaign.heroBanner.includes('placeholder') && seoImageUrl(campaign.heroBanner, origin) ? { image: [seoImageUrl(campaign.heroBanner, origin)] } : {}),
+    ...(campaign.basePriceToman > 0 ? { offers: {
+      '@type': 'Offer', url, price: campaign.basePriceToman * 10, priceCurrency: 'IRR',
+      availability: campaign.status === 'active' ? 'https://schema.org/PreOrder' : 'https://schema.org/OutOfStock',
+      seller: { '@type': 'Organization', name: vendor?.nameFa || campaign.vendor?.nameFa || 'اونیتو' },
+    } } : {}),
   };
 }
 

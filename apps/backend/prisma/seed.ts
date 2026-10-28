@@ -4,6 +4,7 @@ import { hashPassword } from "../src/auth/crypto.util";
 const prisma = new PrismaClient();
 
 const ALL_PERMISSIONS = [
+  "community.games.read", "community.games.write", "community.games.publish", "community.articles.read", "community.articles.write", "community.articles.publish", "community.sessions.read", "community.sessions.support", "community.scoring.write", "community.shelf.read", "community.audit.read",
   "dashboard.read",
   "products.read", "products.create", "products.update", "products.delete",
   "orders.read", "orders.create", "orders.update", "orders.cancel", "orders.refund",
@@ -30,6 +31,7 @@ const ALL_PERMISSIONS = [
   // so only the moderation powers live here — approving/rejecting a review,
   // deleting someone else's, and hiding a reply in a thread.
   "reviews.moderate",
+  "music.moderate",
 ] as const;
 
 /** Role → permissions per the RBAC matrix in docs/architecture.md. */

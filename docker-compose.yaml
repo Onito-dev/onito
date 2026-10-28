@@ -65,6 +65,8 @@ services:
       dockerfile: docker/store.Dockerfile
       args:
         NEXT_PUBLIC_API_URL: '${STOREFRONT_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}'
+        SITE_URL: '${STOREFRONT_SITE_URL:-https://onito.ir}'
+        SITE_INDEXABLE: '${STOREFRONT_SITE_INDEXABLE:-true}'
     image: onito/storefront
     init: true
     restart: unless-stopped
@@ -72,6 +74,8 @@ services:
       - backend
     environment:
       BACKEND_URL: 'http://backend:4000'
+      SITE_URL: '${STOREFRONT_SITE_URL:-https://onito.ir}'
+      SITE_INDEXABLE: '${STOREFRONT_SITE_INDEXABLE:-true}'
       NODE_ENV: production
       PORT: 3000
       # Server-side proxies report failures to the monitor (@onito/logger).

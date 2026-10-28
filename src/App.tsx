@@ -1,5 +1,6 @@
 'use client';
 
+import { CatalogImage } from '@/src/components/CatalogImage';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -38,8 +39,6 @@ import {
 import { useAuth, readStoredAccessToken } from './context/AuthContext';
 
 import {
-  generateCampaignJsonLd,
-  generateGameJsonLd,
   formatToman,
   formatNumberFa,
   calculateInstallmentBreakdown,
@@ -69,6 +68,9 @@ import { HomeGraphicGrid } from './components/HomeGraphicGrid';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { StorefrontLoading, StorefrontNavProgress } from './components/StorefrontLoading';
+import type { StorefrontCatalog } from './lib/catalog-data';
+import { StoreLink } from './components/StoreLink';
+import { catalogPath, navPath, categorySlug } from './lib/storefront-paths';
 
 export type StorefrontView =
   | 'home'
@@ -86,12 +88,17 @@ export interface StorefrontRoute {
   campaignSlug?: string;
   gameSlug?: string;
   vendorSlug?: string;
+  category?: string;
   /** `/orders/[id]` — the customer's own order detail page. */
   orderId?: string;
 }
 
 interface AppProps {
   route?: StorefrontRoute;
+  initialCatalog?: StorefrontCatalog;
+  initialGame?: BoardGame;
+  initialReviews?: import('./lib/reviews').InitialReviews;
+  breadcrumbs?: Array<{ name: string; path: string }>;
 }
 
 const CART_STORAGE_KEY = 'onito-storefront-cart-v1';
@@ -124,17 +131,17 @@ let catalogCache: {
   data: { campaigns: KickstarterCampaign[]; games: BoardGame[]; vendors: Vendor[] } | null;
 } = { at: 0, data: null };
 
-export default function App({ route = { view: 'home' } }: AppProps) {
+export default function App({ route = { view: 'home' }, initialCatalog, initialGame, initialReviews, breadcrumbs }: AppProps) {
   const router = useRouter();
 
   // App-wide data (initialized empty - fetched from database)
-  const [campaigns, setCampaigns] = useState<KickstarterCampaign[]>([]);
-  const [games, setGames] = useState<BoardGame[]>([]);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [campaigns, setCampaigns] = useState<KickstarterCampaign[]>(initialCatalog?.campaigns ?? []);
+  const [games, setGames] = useState<BoardGame[]>(initialCatalog?.games ?? []);
+  const [vendors, setVendors] = useState<Vendor[]>(initialCatalog?.vendors ?? []);
   const [orders, setOrders] = useState<Order[]>([]);
   const [isOrdersLoading, setIsOrdersLoading] = useState<boolean>(false);
   const [ordersError, setOrdersError] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialCatalog);
   const [dbError, setDbError] = useState<boolean>(false);
 
   // Route-change feedback. `push()` is the only way this screen navigates, so
@@ -248,8 +255,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
   // from `games`. It is fetched on demand and kept in its own slot: appending it
   // to `games` would put it back into the shop grid, which is exactly what a
   // live pre-order must not do.
-  const [directGame, setDirectGame] = useState<BoardGame | null>(null);
+  const [directGame, setDirectGame] = useState<BoardGame | null>(initialGame ?? null);
   useEffect(() => {
+    if (initialGame) { setDirectGame(initialGame); return; }
     if (!route.gameSlug || isLoading) return;
     const inList = games.some(
       (game) => game.slug === route.gameSlug || game.id === route.gameSlug
@@ -271,7 +279,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     return () => {
       cancelled = true;
     };
-  }, [route.gameSlug, games, isLoading]);
+  }, [route.gameSlug, games, isLoading, initialGame]);
 
   const selectedGameId = useMemo(() => {
     if (!route.gameSlug) return null;
@@ -299,7 +307,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('همه');
+  const [selectedCategory, setSelectedCategory] = useState<string>(route.category ?? 'همه');
   const [selectedMechanism, setSelectedMechanism] = useState<string>('همه');
   const [campaignFilter, setCampaignFilter] = useState<'all' | 'active' | 'ending' | 'funded'>('all');
   const [sortBy, setSortBy] = useState<'bgg' | 'priceAsc' | 'priceDesc' | 'newest'>('bgg');
@@ -344,8 +352,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     let cancelled = false;
 
     async function loadData() {
-      const cached = catalogCache.data;
-      const isFresh = !!cached && Date.now() - catalogCache.at < CATALOG_CACHE_TTL_MS;
+      const cached = initialCatalog ?? catalogCache.data;
+      const isFresh = !!initialCatalog || (!!cached && Date.now() - catalogCache.at < CATALOG_CACHE_TTL_MS);
       if (cached) {
         setCampaigns(cached.campaigns);
         setGames(cached.games);
@@ -411,10 +419,10 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         }
 
         // With a cached copy on screen, a failed refresh must not blank the UI.
-        setDbError(hasDbError && !catalogCache.data);
+        setDbError(hasDbError && !cached);
       } catch (e) {
         console.error('Error loading data from database', e);
-        if (!catalogCache.data) {
+        if (!cached) {
           setCampaigns([]);
           setGames([]);
           setVendors([]);
@@ -429,36 +437,12 @@ export default function App({ route = { view: 'home' } }: AppProps) {
     }
     loadData();
     return () => { cancelled = true; };
-  }, [tokens, fetchOrdersFromServer]);
+  }, [tokens, fetchOrdersFromServer, initialCatalog]);
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage({ text, type });
     setTimeout(() => setToastMessage(null), 3500);
   };
-
-  // SEO JSON-LD injection
-  useEffect(() => {
-    const existingScript = document.getElementById('onito-json-ld');
-    if (existingScript) existingScript.remove();
-
-    let jsonLdObj: any = null;
-
-    if (selectedCampaignId) {
-      const camp = campaigns.find(c => c.id === selectedCampaignId);
-      if (camp) jsonLdObj = generateCampaignJsonLd(camp);
-    } else if (selectedGameId) {
-      const g = games.find(g => g.id === selectedGameId);
-      if (g) jsonLdObj = generateGameJsonLd(g);
-    }
-
-    if (jsonLdObj) {
-      const script = document.createElement('script');
-      script.id = 'onito-json-ld';
-      script.type = 'application/ld+json';
-      script.text = JSON.stringify(jsonLdObj);
-      document.head.appendChild(script);
-    }
-  }, [selectedCampaignId, selectedGameId, campaigns, games]);
 
   // Handle Cart Operations
   const handleAddGameToCart = (
@@ -1064,6 +1048,9 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
       {/* Main Content Area */}
       <main className="w-full min-w-0 overflow-x-clip flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {breadcrumbs && <nav aria-label="مسیر صفحه" className="mx-auto flex max-w-7xl flex-wrap gap-2 px-4 pt-6 text-xs text-[var(--cs-text-muted)]">
+          {breadcrumbs.map((item, index) => <span key={item.path}>{index > 0 && <span aria-hidden="true"> / </span>}<StoreLink className="hover:underline" href={item.path}>{item.name}</StoreLink></span>)}
+        </nav>}
 
         {/* Database Connection Error Notice */}
         {dbError && (
@@ -1132,8 +1119,8 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         ) : selectedGameId ? (
           /* VIEW 3: Single Board Game Specs View */
           (() => {
-            const gm = games.find(g => g.id === selectedGameId || g.slug === selectedGameId)
-              ?? (directGame && (directGame.id === selectedGameId || directGame.slug === selectedGameId) ? directGame : undefined);
+            const gm = (directGame && (directGame.id === selectedGameId || directGame.slug === selectedGameId) ? directGame : undefined)
+              ?? games.find(g => g.id === selectedGameId || g.slug === selectedGameId);
             if (!gm) {
               return (
                 <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
@@ -1153,6 +1140,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             }
             return (
               <GameDetailView
+                initialReviews={initialReviews}
                 game={gm}
                 paymentPlans={paymentPlans}
                 onBack={() => push('/shop')}
@@ -1277,12 +1265,12 @@ export default function App({ route = { view: 'home' } }: AppProps) {
               <p className="text-xs text-[var(--cs-text-muted)]">
                 این صفحه فقط برای کاربران واردشده در دسترس است.
               </p>
-              <button
-                onClick={() => handleNavClick('profile')}
+              <StoreLink href={navPath('profile')}
+                onSelect={() => handleNavClick('profile')}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold hover:brightness-110 shadow-lg shadow-violet-600/20 transition-all active:scale-95"
               >
                 ورود / ثبت‌نام
-              </button>
+              </StoreLink>
             </div>
           )
         ) : activeTab === 'vendors' ? (
@@ -1298,14 +1286,14 @@ export default function App({ route = { view: 'home' } }: AppProps) {
             {vendors.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 min-w-0">
                 {vendors.map((ven) => (
-                  <div
+                  <StoreLink href={catalogPath('vendors', ven)}
                     key={ven.id}
-                    onClick={() => handleSelectVendor(ven.id)}
-                    className="min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 hover:border-violet-500/50 rounded-3xl p-5 sm:p-6 transition-all cursor-pointer group space-y-4 shadow-sm hover:shadow-xl hover:shadow-violet-500/5"
+                    onSelect={() => handleSelectVendor(ven.id)}
+                    className="block min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/70 dark:border-white/5 hover:border-violet-500/50 rounded-3xl p-5 sm:p-6 transition-all cursor-pointer group space-y-4 shadow-sm hover:shadow-xl hover:shadow-violet-500/5"
                   >
                     <div className="flex items-center gap-4">
                       <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/60 dark:border-white/10 shrink-0">
-                        <img src={ven.logo} alt={ven.nameFa} className="w-full h-full object-cover" />
+                        <CatalogImage src={ven.logo} alt={ven.nameFa} className="w-full h-full object-cover" />
                       </div>
                       <div>
                         <h3 className="font-bold text-base text-[var(--cs-text)] group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors">
@@ -1328,7 +1316,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                         مشاهده بازی‌ها ←
                       </span>
                     </div>
-                  </div>
+                  </StoreLink>
                 ))}
               </div>
             ) : (
@@ -1349,7 +1337,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
 
             {/* Catalog Header */}
             <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">فروشگاه</h1>
+              <h1 className="text-2xl sm:text-3xl font-black text-[var(--cs-text)]">{route.category ? `خرید بازی ${categoryLabelFa(route.category)}` : 'فروشگاه بازی‌های رومیزی'}</h1>
               <p className="text-xs text-[var(--cs-text-muted)] mt-1">
                 بازی‌های موجود در انبار با ارسال فوری.
               </p>
@@ -1373,7 +1361,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 {/* Category Select */}
                 <select
                   value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  onChange={(e) => push(e.target.value === 'همه' ? '/shop' : `/categories/${encodeURIComponent(categorySlug(e.target.value))}`)}
                   className="min-h-11 bg-[var(--cs-surface-raised)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-2xl px-4 py-2.5 text-xs text-[var(--cs-text)] focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                 >
                   <option value="همه">تمام دسته‌بندی‌ها</option>
@@ -1443,6 +1431,7 @@ export default function App({ route = { view: 'home' } }: AppProps) {
         ) : activeTab === 'kickstarter' ? (
           /* VIEW 10: Dedicated Kickstarter Campaigns Page */
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 animate-in fade-in py-6">
+            <h1 className="text-2xl font-black">پیش‌خرید بازی رومیزی و بردگیم</h1>
             {heroCampaign && (
               <KickstarterHero
                 campaign={heroCampaign}
@@ -1576,12 +1565,12 @@ export default function App({ route = { view: 'home' } }: AppProps) {
                 <h2 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">بازی‌های موجود در انبار</h2>
 
                 {games.length > 0 && (
-                  <button
-                    onClick={() => handleNavClick('games')}
+                  <StoreLink href={navPath('games')}
+                    onSelect={() => handleNavClick('games')}
                     className="text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline shrink-0 inline-flex items-center min-h-9"
                   >
                     مشاهده همه ←
-                  </button>
+                  </StoreLink>
                 )}
               </div>
 

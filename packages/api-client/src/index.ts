@@ -189,7 +189,8 @@ export function createClient(options: ClientOptions) {
     init: RequestInit = {},
     query?: Record<string, unknown>,
     /** Internal: true once the request has already been retried after a refresh. */
-    retried = false
+    retried = false,
+    responseType: "json" | "blob" = "json"
   ): Promise<T> {
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
     const fullPath = `${normalizedBase}${cleanPath}`.replace(/([^:]\/)\/+/g, "$1");
@@ -237,12 +238,13 @@ export function createClient(options: ClientOptions) {
         const fresh = await refreshOnce();
         if (fresh) {
           onSessionRefreshed?.(fresh);
-          return request<T>(path, init, query, true);
+          return request<T>(path, init, query, true, responseType);
         }
       }
       onUnauthorized?.();
     }
 
+    if (res.ok && responseType === "blob") return await res.blob() as T;
     const body = await res.json().catch(() => null);
 
     if (!res.ok) throw apiError(res, body);
@@ -328,6 +330,7 @@ export function createClient(options: ClientOptions) {
 
   return {
     request,
+    download: (path: string, signal?: AbortSignal) => request<Blob>(path, { signal }, undefined, false, "blob"),
 
     /** Image uploads — `uploads.image(file)` returns the stored public URL. */
     uploads: {

@@ -1,8 +1,14 @@
-import App from '../../../src/App';
+import StorefrontPage from '@/src/components/StorefrontPage';
+import { campaignMetadata } from '@/src/lib/public-metadata';
 
-type PageProps = { params: Promise<{ slug: string }> };
+export const dynamic = 'force-dynamic';
+type Props = { params: Promise<{ slug: string }> };
 
-export default async function KickstarterCampaignPage({ params }: PageProps) {
+export async function generateMetadata({ params }: Props) {
+  return campaignMetadata((await params).slug);
+}
+
+export default async function Page({ params }: Props) {
   const { slug } = await params;
-  return <App route={{ view: 'kickstarter', campaignSlug: slug }} />;
+  return <StorefrontPage route={{ view: 'kickstarter', campaignSlug: slug }} />;
 }

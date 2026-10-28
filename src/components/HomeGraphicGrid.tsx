@@ -1,5 +1,7 @@
 'use client';
 
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
 import {
   Flame,
@@ -91,18 +93,18 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
     <section className="space-y-4 sm:space-y-6">
       {/* Clean Header — compact on mobile */}
       <div className="flex items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-3">
-        <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] tracking-tight">
-          بخش‌های اصلی
-        </h2>
+        <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-[var(--cs-text)] tracking-tight">
+          خرید بردگیم و بازی رومیزی
+        </h1>
 
         {/* User Panel Link */}
-        <button
-          onClick={() => onNavigate('profile')}
+        <StoreLink href={navPath('profile')}
+          onSelect={() => onNavigate('profile')}
           className="bg-[var(--cs-surface)] hover:bg-gradient-to-r hover:from-violet-600 hover:to-purple-600 hover:text-white border border-[var(--cs-border-medium)] px-3 min-h-11 rounded-xl text-xs font-bold text-[var(--cs-text)] flex items-center gap-1.5 transition-all group shrink-0 shadow-xs"
         >
           <Wallet className="w-3.5 h-3.5 text-purple-600 group-hover:text-white transition-colors" />
           <span>پنل کاربری</span>
-        </button>
+        </StoreLink>
       </div>
 
       {/* Bento grid cards */}
@@ -114,11 +116,10 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
           const isSoon = !card.active;
 
           return (
-            <button
+            <StoreLink href={navPath(card.id.replace('-hub', ''))}
               key={card.id}
-              type="button"
-              disabled={isSoon}
-              onClick={card.onClick}
+              aria-disabled={isSoon}
+              onSelect={card.onClick}
               className={`min-w-0 ${card.colSpan} ${card.height} relative rounded-2xl sm:rounded-3xl overflow-hidden ${card.isWide ? 'p-4 sm:p-7' : 'p-3.5 sm:p-5'} flex flex-col justify-between text-start group transition-all duration-300 ${
                 isSoon
                   ? 'bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] select-none cursor-default'
@@ -238,7 +239,7 @@ export const HomeGraphicGrid: React.FC<HomeGraphicGridProps> = ({
                   </div>
                 )}
               </div>
-            </button>
+            </StoreLink>
           );
         })}
       </div>

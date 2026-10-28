@@ -114,7 +114,7 @@ export function readStoredAccessToken(): string | undefined {
 type BackendProfile = Parameters<typeof mapBackendUser>[0];
 
 /** Exchange a refresh token for a fresh pair (the backend rotates + revokes it). */
-async function rotateTokens(refreshToken: string): Promise<AuthTokens | null> {
+async function exchangeTokens(refreshToken: string): Promise<AuthTokens | null> {
   try {
     const res = await fetch('/api/auth/refresh', {
       method: 'POST',
@@ -135,18 +135,34 @@ async function rotateTokens(refreshToken: string): Promise<AuthTokens | null> {
   }
 }
 
+// The store and Tools serialize refreshes through the same cross-tab lock.
+let refreshFlight: Promise<AuthTokens | null> | null = null;
+async function rotateTokens(refreshToken: string): Promise<AuthTokens | null> {
+  if (refreshFlight) return refreshFlight;
+  const rotate = async () => {
+    const current = loadTokens();
+    if (!current) return null;
+    if (current.refreshToken !== refreshToken) return current;
+    const result = await exchangeTokens(current.refreshToken);
+    if (loadTokens()?.refreshToken !== current.refreshToken) return null;
+    if (result) saveTokens(result);
+    return result;
+  };
+  refreshFlight = ('locks' in navigator ? navigator.locks.request('onito-auth-refresh', rotate) : rotate()).finally(() => { refreshFlight = null; });
+  return refreshFlight;
+}
+
 /** `/api/auth/me` for a token — `null` when the token is expired/invalid. */
 async function fetchProfile(accessToken: string): Promise<BackendProfile | null> {
   try {
     const res = await fetch('/api/auth/me', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (!res.ok) return null;
+    if (res.status === 401) return null;
+    if (!res.ok) throw new Error('Profile temporarily unavailable');
     const body = await res.json();
     return body?.success && body.data ? (body.data as BackendProfile) : null;
-  } catch {
-    return null;
-  }
+  } catch (error) { throw error; }
 }
 
 /** Map backend /v1/me response to the store's User type. */
@@ -219,22 +235,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (cancelled) return;
       if (!profile) {
-        setTokens(null);
-        saveTokens(null);
+        if (loadTokens()?.refreshToken === tokens.refreshToken) {
+          setTokens(null);
+          saveTokens(null);
+        }
         setLoading(false);
         return;
       }
 
       const mapped = mapBackendUser(profile);
       mapped.addresses = await loadCustomerAddresses(tokens.accessToken);
-      if (cancelled) return;
+      if (cancelled || loadTokens()?.accessToken !== tokens.accessToken) return;
       setUser(mapped);
       setLoading(false);
-    })();
+    })().catch(() => { if (!cancelled) setLoading(false); });
 
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const sync = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      const current = loadTokens(); setTokens(current);
+      if (!current) { setUser(null); return; }
+      void fetchProfile(current.accessToken).then(async profile => {
+        if (!alive || loadTokens()?.accessToken !== current.accessToken || !profile) return;
+        const mapped = mapBackendUser(profile); mapped.addresses = await loadCustomerAddresses(current.accessToken);
+        if (alive && loadTokens()?.accessToken === current.accessToken) setUser(mapped);
+      }).catch(() => {});
+    };
+    window.addEventListener('storage', sync);
+    return () => { alive = false; window.removeEventListener('storage', sync); };
   }, []);
 
   const login = useCallback(async (phone: string, password: string) => {
@@ -515,11 +549,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     // Fire-and-forget: revoke the refresh token server-side (no proxy route
     // needed — the backend still rotates it on the next refresh attempt).
-    if (tokens?.refreshToken) {
+    const latest = loadTokens();
+    if (latest?.refreshToken) {
       fetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+        body: JSON.stringify({ refreshToken: latest.refreshToken }),
       }).catch(() => {});
     }
     setUser(null);

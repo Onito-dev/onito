@@ -1,5 +1,9 @@
-import App from '../../src/App';
+import StorefrontPage from '@/src/components/StorefrontPage';
+import { pageMetadata } from '@/src/lib/seo';
 
-export default function VendorsPage() {
-  return <App route={{ view: 'vendors' }} />;
+export const dynamic = 'force-dynamic';
+export const metadata = pageMetadata("ناشران بازی رومیزی و بردگیم | اونیتو", "ناشران همکار اونیتو، معرفی بازی‌ها و کمپین‌های پیش‌خرید هر ناشر بازی رومیزی.", "/vendors");
+
+export default function Page() {
+  return <StorefrontPage route={{ view: 'vendors' }} />;
 }

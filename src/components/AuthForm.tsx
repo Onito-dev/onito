@@ -11,6 +11,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { safeToolsReturn } from '../lib/tools-return';
 
 /**
  * Mirrors `normalizeIranianPhone` in @onito/shared-types (the storefront does
@@ -106,7 +107,8 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
       } else {
         await loginWithOtp(normalizePhone(phone), otp);
       }
-      onSuccess?.();
+      const destination = safeToolsReturn(new URLSearchParams(window.location.search).get('returnTo'), window.location.origin);
+      if (destination) window.location.assign(destination); else onSuccess?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ورود ناموفق بود');
     } finally {

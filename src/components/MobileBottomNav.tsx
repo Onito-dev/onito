@@ -1,5 +1,7 @@
 'use client';
 
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
 import {
   Dices,
@@ -44,10 +46,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
           if (item.isCenter) {
             return (
-              <button
+              <StoreLink href={navPath(item.id)}
                 key={item.id}
                 id={`mobile-nav-${item.id}`}
-                onClick={() => onNavigate(item.id)}
+                onSelect={() => onNavigate(item.id)}
                 className="flex flex-col items-center justify-center -mt-5 group relative focus:outline-none"
               >
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 shadow-lg ${
@@ -62,15 +64,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
                 }`}>
                   {item.label}
                 </span>
-              </button>
+              </StoreLink>
             );
           }
 
           return (
-            <button
+            <StoreLink href={navPath(item.id)}
               key={item.id}
               id={`mobile-nav-${item.id}`}
-              onClick={() => onNavigate(item.id)}
+              onSelect={() => onNavigate(item.id)}
               className={`flex flex-col items-center justify-center py-1 rounded-xl transition-all relative ${
                 isActive ? 'text-purple-600 dark:text-purple-400 font-bold' : 'text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'
               }`}
@@ -89,7 +91,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               {isActive && (
                 <span className="w-1 h-1 rounded-full bg-purple-600 dark:bg-purple-400 mt-0.5" />
               )}
-            </button>
+            </StoreLink>
           );
         })}
       </div>

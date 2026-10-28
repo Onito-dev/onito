@@ -1,3 +1,6 @@
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Flame,
@@ -276,24 +279,24 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
       {/* Top Header & Breadcrumbs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
-        <button
+        <StoreLink href={"/kickstarter"}
           id="campaign-back-btn"
-          onClick={onBack}
+          onSelect={onBack}
           className="inline-flex items-center gap-1.5 min-h-11 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-violet-600 dark:hover:text-violet-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)]"
         >
           <ChevronRight className="w-4 h-4" />
           <span>بازگشت به کمپین‌های پیش‌ثبت‌نام</span>
-        </button>
+        </StoreLink>
 
         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
           {campaign.vendor && (
-            <button
-              onClick={() => onViewVendor && onViewVendor(campaign.vendorId)}
+            <StoreLink href={catalogPath('vendors', campaign.vendor || { id: campaign.vendorId })}
+              onSelect={() => onViewVendor && onViewVendor(campaign.vendorId)}
               className="flex items-center gap-2 min-h-11 text-xs text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
             >
               <Building2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
               <span>ناشر: {campaign.vendor.nameFa}</span>
-            </button>
+            </StoreLink>
           )}
 
           <button
@@ -325,7 +328,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               onClick={() => setIsLightboxOpen(true)}
               className="relative aspect-video sm:aspect-[16/10] rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-2xl group cursor-zoom-in"
             >
-              <img
+              <CatalogImage
                 src={activeImage}
                 alt={`${campaign.titleFa} — تصویر اصلی`}
                 width={1200}
@@ -380,7 +383,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         : 'border-[var(--cs-border-subtle)] opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img
+                    <CatalogImage
                       src={img}
                       alt={`${campaign.titleFa} — نمای ${idx + 1}`}
                       loading="lazy"

@@ -124,6 +124,9 @@ export async function backendFetch<T = unknown>(
 
   const now = Date.now();
   const cached = catalogCache.get(path);
+  if (cached?.refreshing && (cached.value === undefined || now - cached.fetchedAt >= CATALOG_STALE_MS)) {
+    return cached.refreshing as Promise<T>;
+  }
 
   // Fresh (or stale-but-young) entry: serve immediately, refresh in background
   // once the hard TTL has passed.

@@ -1,0 +1,193 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import type { AuthUser } from '../common/decorators/current-user.decorator';
+import { SCORING_PACKS } from '../sessions/scoring-engine';
+import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, querySchema, saveSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
+type Tx = Prisma.TransactionClient;
+const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+export const permits = (u: AuthUser, p: string) => u.roles.some(r => ['admin','super_admin'].includes(r)) || u.permissions.includes(p);
+const permission = (kind: string, operation: string) => `community.${kind === 'game' ? 'games' : 'articles'}.${operation}`;
+@Injectable()
+export class CommunityService {
+ constructor(private readonly db: PrismaService) {}
+ private kind(value: string) { if (!['game','article'].includes(value)) throw new BadRequestException('نوع محتوا معتبر نیست.'); return value; }
+ private parsed<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T; error?: { issues: unknown } } }, value: unknown): T {
+  const result = schema.safeParse(value); if (!result.success) {
+   const fields:Record<string,string>={title:'عنوان',slug:'آدرس',bggId:'شناسهٔ BGG',description:'توضیح کامل',players:'تعداد بازیکن',minutes:'زمان',age:'سن',year:'سال انتشار',cover:'تصویر',image:'تصویر',source:'منبع اصلی',sources:'منابع',sections:'بدنهٔ نوشته',relatedGames:'بازی‌های مرتبط',publishedAt:'تاریخ انتشار',updatedAt:'تاریخ بازبینی',seo:'سئو',revision:'نسخهٔ اطلاعات',publishAt:'زمان انتشار',data:'محتوا'};
+   const issues=result.error?.issues as {path:(string|number)[]}[]|undefined,key=String(issues?.[0]?.path[0]||'');
+   throw new BadRequestException({ message: fields[key]?`فیلد «${fields[key]}» معتبر نیست؛ مقدار و محدودهٔ آن را بررسی کنید.`:'اطلاعات معتبر نیست؛ فیلدها را بررسی کنید.', issues });
+  } return result.data as T;
+ }
+ private require(u: AuthUser, p: string) { if (!permits(u,p)) throw new ForbiddenException('مجوز این عملیات را ندارید.'); }
+ private audit(tx: Tx, u: AuthUser, action: string, entityKind: string, entityId: string | null, details: unknown) {
+  return tx.auditLog.create({ data: { userId: u.id, roleSlug: u.roles[0], action: `community.${action}`, entityKind, entityId, newValue: json(details) } });
+ }
+ private async operation(u: AuthUser, requestId: string, input: unknown, work: (tx: Tx) => Promise<unknown>) {
+  const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  try { return await this.db.$transaction(async tx => {
+   // Serialize receipts per actor, before row locks; no duplicate writes on retry.
+   await tx.$queryRaw`SELECT id FROM users WHERE id=${u.id}::uuid FOR UPDATE`;
+   const previous = await tx.communityOperation.findUnique({ where: { actorId_requestId: { actorId: u.id, requestId } } });
+   if (previous) { if (previous.hash !== hash) throw new ConflictException('شناسهٔ درخواست با دادهٔ دیگری استفاده شده است.'); return previous.result; }
+   const result = await work(tx);
+   await tx.communityOperation.create({ data: { actorId: u.id, requestId, hash, result: json(result) } }); return result;
+  }); } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('شناسه، BGG یا آدرس قبلاً ثبت شده است.'); throw e; }
+ }
+ async dashboard(u: AuthUser) {
+  await this.releaseDue();
+  const count = (p: string, action: () => Promise<number>) => permits(u,p) ? action() : null;
+  const [music, games, articles, sessions, shelf] = await Promise.all([
+   count('music.moderate', () => this.db.musicTrack.count({ where: { source: 'catalog', status: 'pending' } })),
+   count('community.games.read', () => this.db.communityDocument.count({ where: { kind: 'game', status: { in: ['draft','review'] } } })),
+   count('community.articles.read', () => this.db.communityDocument.count({ where: { kind: 'article', status: { in: ['draft','review'] } } })),
+   count('community.sessions.read', () => this.db.gameRoom.count()),
+   count('community.shelf.read', () => this.db.toolsRecord.count({ where: { collection: 'shelf', deleted: false } })),
+  ]);
+  return { music, games, articles, sessions, shelf, reports: null, toolUsage: null, activity: permits(u,'community.audit.read') ? await this.auditList({ page: 1 }) : null };
+ }
+ async list(kind: string, query: unknown, u: AuthUser) {
+  this.kind(kind); this.require(u, permission(kind,'read')); await this.releaseDue(); const q = this.parsed(querySchema, query);
+  if (q.status && !['draft','review','scheduled','published','archived'].includes(q.status)) throw new BadRequestException('وضعیت معتبر نیست.');
+  const where: Prisma.CommunityDocumentWhereInput = { kind, ...(q.status ? { status: q.status } : {}), ...(q.q ? { OR: [{ slug: { contains: q.q, mode: 'insensitive' } }, { data: { path: ['title'], string_contains: q.q } }] } : {}) };
+  const [data,total] = await this.db.$transaction([this.db.communityDocument.findMany({ where, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], skip: (q.page-1)*20, take: 20 }), this.db.communityDocument.count({ where })]);
+  return { data, total, page: q.page, totalPages: Math.ceil(total/20) };
+ }
+ async document(kind: string, id: string, u: AuthUser) {
+  this.kind(kind); this.require(u, permission(kind,'read'));
+  const row = await this.db.communityDocument.findUnique({ where: { id } }); if (!row || row.kind !== kind) throw new NotFoundException('محتوا پیدا نشد.');
+  return { ...row, editions: kind === 'game' ? await this.db.communityEdition.findMany({ where: { gameId: id } }) : [], products: kind === 'game' ? await this.db.communityGameProduct.findMany({ where: { gameId: id } }) : [] };
+ }
+ async save(kind: string, id: string, input: unknown, u: AuthUser) {
+  this.kind(kind); this.require(u, permission(kind,'write')); const body = this.parsed(saveSchema, input);
+  if (['published','scheduled','archived'].includes(body.status)) this.require(u,permission(kind,'publish'));
+  const publishing=['published','scheduled'].includes(body.status);
+  const data = kind === 'game' ? publishing ? this.parsed(gameSchema, body.data) : this.parsed(gameDraftSchema, body.data) : publishing ? this.parsed(articleSchema, body.data) : this.parsed(articleDraftSchema, body.data);
+  if (data.seo?.canonical) { const canonical=new URL(data.seo.canonical); if(canonical.hostname!=='onito.ir'||canonical.search||canonical.hash||!canonical.pathname.startsWith(kind==='game'?'/tools/games/':'/tools/journal/')) throw new BadRequestException('canonical باید صفحهٔ معتبر همین بخش در onito.ir باشد.'); }
+  if (body.status === 'scheduled' && (!body.publishAt || Date.parse(body.publishAt) <= Date.now())) throw new BadRequestException('زمان انتشار آینده را وارد کنید.');
+  if (publishing && (!data.title || (kind === 'game' ? !(data as any).description[0]?.trim() : !(data as any).excerpt?.trim() || !(data as any).sections.some((s:any)=>s.paragraphs.some((p:string)=>p.trim()))))) throw new BadRequestException('متن انتشار را کامل کنید.');
+  return this.operation(u,body.requestId,{ kind,id,body },async tx => {
+   // Also serialize slug claims across articles and redirects.
+   await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291026)::text`;
+   await tx.$queryRaw`SELECT id FROM community_documents WHERE id=${id}::uuid FOR UPDATE`;
+   const old = await tx.communityDocument.findUnique({ where: { id } });
+   if (old && old.kind !== kind) throw new BadRequestException('نوع محتوا تغییر نمی‌کند.');
+   if (old?.status === 'scheduled' && !permits(u,permission(kind,'publish'))) throw new ForbiddenException('برای تغییر مطلب زمان‌بندی‌شده، ابتدا مسئول انتشار باید زمان‌بندی را لغو کند.');
+   if ((old?.revision ?? 0) !== body.revision) throw new ConflictException('نسخهٔ دیگری ذخیره شده است؛ دوباره دریافت کنید.');
+   if (kind === 'game' && old && old.slug !== data.slug) throw new BadRequestException('شناسهٔ پایدار بازی در موسیقی، شلف و جلسه‌ها استفاده می‌شود و قابل تغییر نیست.');
+   const alias = await tx.communityRedirect.findUnique({ where: { kind_slug: { kind, slug: data.slug } } });
+   if (alias && alias.documentId !== id) throw new ConflictException('این آدرس متعلق به محتوای دیگری است.');
+   if (kind === 'article') {
+    for (const gameSlug of ((data as any).relatedGames || []) as string[]) if (!await tx.communityDocument.findUnique({ where: { kind_slug: { kind: 'game', slug: gameSlug } } })) throw new BadRequestException(`بازی مرتبط موجود نیست: ${gameSlug}`);
+   }
+   const now = new Date(), revision = body.revision+1;
+   if (old && old.slug !== data.slug) await tx.communityRedirect.upsert({ where: { kind_slug: { kind, slug: old.slug } }, create: { kind, slug: old.slug, documentId: id }, update: { documentId: id } });
+   const fields = { slug: data.slug, status: body.status, revision, data: json(data), publishAt: body.status === 'scheduled' ? new Date(body.publishAt!) : null, updatedAt: now,
+    ...(body.status === 'published' ? { publishedData: json(data) } : body.status === 'archived' ? { publishedData: Prisma.DbNull } : {}) };
+   const row = old ? await tx.communityDocument.update({ where: { id }, data: fields }) : await tx.communityDocument.create({ data: { id,kind,...fields } });
+   await tx.communityRevision.create({ data: { documentId: id, revision, actorId: u.id, status: body.status, data: json(data) } });
+   await this.audit(tx,u,`${kind}.save`,`community_${kind}`,id,{ revision, status: body.status, slug: data.slug }); return row;
+  });
+ }
+ async links(id: string, input: unknown, u: AuthUser) {
+  this.require(u,'community.games.write'); const body = this.parsed(linksSchema,input);
+  return this.operation(u,body.requestId,{id,body},async tx => {
+   await tx.$queryRaw`SELECT id FROM community_documents WHERE id=${id}::uuid FOR UPDATE`;
+   const game = await tx.communityDocument.findUnique({ where: { id } }); if (!game || game.kind !== 'game') throw new NotFoundException('بازی پیدا نشد.');
+   if (game.revision !== body.revision) throw new ConflictException('نسخهٔ بازی تغییر کرده است.');
+   if (new Set(body.editions.map(e => e.id)).size !== body.editions.length || new Set(body.products.map(e => e.productId)).size !== body.products.length) throw new BadRequestException('شناسهٔ تکراری است.');
+   for (const e of body.editions) {
+    const other = await tx.communityEdition.findUnique({ where: { id: e.id } }); if (other && other.gameId !== id) throw new BadRequestException('نسخه متعلق به بازی دیگری است.');
+    if (e.publisherId && !await tx.publisher.findUnique({ where: { id: e.publisherId } })) throw new BadRequestException('ناشر موجود نیست.');
+   }
+   for (const p of body.products) {
+    if (!await tx.product.findUnique({ where: { id: p.productId } }) || p.editionId && !body.editions.some(e => e.id === p.editionId)) throw new BadRequestException('محصول یا ارتباط نسخه معتبر نیست.');
+   }
+   await tx.communityGameProduct.deleteMany({ where: { gameId: id } });
+   await tx.communityEdition.deleteMany({ where: { gameId: id, id: { notIn: body.editions.map(e => e.id) } } });
+   for (const e of body.editions) await tx.communityEdition.upsert({ where: { id: e.id }, create: { ...e,gameId: id }, update: e });
+   if (body.products.length) await tx.communityGameProduct.createMany({ data: body.products.map(p => ({...p,gameId:id})) });
+   const result = await tx.communityDocument.update({ where: { id }, data: { revision: { increment: 1 } } });
+   await tx.communityRevision.create({ data: { documentId: id,revision:result.revision,actorId:u.id,status:game.status,data:json({content:game.data,editions:body.editions,products:body.products}) } });
+   await this.audit(tx,u,'game.links','community_game',id,{ revision: result.revision }); return result;
+  });
+ }
+ async history(kind: string,id: string,u: AuthUser) { await this.document(kind,id,u); return this.db.communityRevision.findMany({where:{documentId:id},orderBy:{revision:'desc'},take:50}); }
+ async releaseDue() {
+  // Scheduled snapshot is frozen: editing a scheduled document requires another explicit save.
+  await this.db.$executeRaw`UPDATE community_documents SET published_data=data, status='published', updated_at=now() WHERE status='scheduled' AND publish_at <= now()`;
+ }
+ async publicList(kind: string) {
+  this.kind(kind); await this.releaseDue();
+  const rows = await this.db.communityDocument.findMany({ where: { kind, NOT: { publishedData: { equals: Prisma.DbNull } }, status: { not: 'archived' } }, orderBy: { createdAt: 'asc' } });
+  return rows.filter(r => r.publishedData !== null).map(r => ({ ...(r.publishedData as object), id:r.id }));
+ }
+ async publicOne(kind:string, value:string) {
+  const rows = await this.publicList(kind); const direct = rows.find((r:any) => r.slug === value); if (direct) return {data:direct};
+  const alias = await this.db.communityRedirect.findUnique({where:{kind_slug:{kind,slug:value}}});
+  const target = alias && rows.find((r:any) => r.id === alias.documentId); if (!target) throw new NotFoundException('محتوا پیدا نشد.'); return {redirect:(target as any).slug};
+ }
+ async publicProducts(slug:string){
+  const game=(await this.publicList('game')).find((r:any)=>r.slug===slug);if(!game)throw new NotFoundException('بازی پیدا نشد.');
+  return this.db.communityGameProduct.findMany({where:{gameId:game.id},select:{productId:true,editionId:true}});
+ }
+ async redirect(slug:string){
+  await this.releaseDue();const alias=await this.db.communityRedirect.findUnique({where:{kind_slug:{kind:'article',slug}}});
+  if(!alias)return{slug:null};const target=await this.db.communityDocument.findUnique({where:{id:alias.documentId},select:{publishedData:true,status:true}});
+  return{slug:target&&target.status!=='archived'?(target.publishedData as any)?.slug||null:null};
+ }
+ async music(query:unknown) {
+  const q = this.parsed(querySchema,query); if (q.status && !['pending','approved','rejected'].includes(q.status)) throw new BadRequestException('وضعیت معتبر نیست.');
+  const where: Prisma.MusicTrackWhereInput = { source:'catalog', ...(q.status ? {status:q.status}:{}), ...(q.gameSlug ? {gameSlug:q.gameSlug}:{}), ...(q.q ? { OR:[{title:{contains:q.q,mode:'insensitive'}},{credit:{contains:q.q,mode:'insensitive'}}]}:{}) };
+  const [rows,total] = await this.db.$transaction([this.db.musicTrack.findMany({where,orderBy:[{createdAt:'asc'},{id:'asc'}],skip:(q.page-1)*20,take:20,select:{id:true,gameSlug:true,title:true,audioUrl:true,credit:true,note:true,duration:true,status:true,rejectionReason:true,updatedAt:true,file:{select:{size:true,mime:true}}}}),this.db.musicTrack.count({where})]);
+  return {data:rows.map(({file,...r})=>({...r,uploaded:!!file})),total,page:q.page,totalPages:Math.ceil(total/20)};
+ }
+ async editMusic(id:string,input:unknown,u:AuthUser) {
+  const body=this.parsed(musicEditSchema,input);
+  return this.operation(u,body.requestId,{id,body},async tx=>{
+   await tx.$queryRaw`SELECT id FROM music_tracks WHERE id=${id} FOR UPDATE`;
+   const old=await tx.musicTrack.findUnique({where:{id}}); if(!old||old.source!=='catalog') throw new NotFoundException('قطعه پیدا نشد.');
+   if(old.updatedAt.toISOString()!==body.updatedAt) throw new ConflictException('قطعه تغییر کرده است؛ دوباره دریافت کنید.');
+   if(old.status==='approved'&&body.duration<=0) throw new BadRequestException('مدت واقعی الزامی است.');
+   if(!await tx.communityDocument.findUnique({where:{kind_slug:{kind:'game',slug:body.gameSlug}}})) throw new BadRequestException('بازی موجود نیست.');
+   const {requestId,updatedAt,...fields}=body;
+   const result=await tx.musicTrack.update({where:{id},data:fields});
+   await this.audit(tx,u,'music.edit','music_track',id,{title:result.title,gameSlug:result.gameSlug,duration:result.duration});return {id,updatedAt:result.updatedAt};
+  });
+ }
+ async sessions(query:unknown) {
+  const q=this.parsed(querySchema,query); if(q.status&&!['lobby','active','paused','finished'].includes(q.status)) throw new BadRequestException('وضعیت معتبر نیست.');
+  const where:Prisma.GameRoomWhereInput={...(q.status?{state:{path:['phase'],equals:q.status}}:{}),...(q.gameSlug?{gameSlug:q.gameSlug}:{}),...(q.q?{id:/^[0-9a-f-]{36}$/i.test(q.q)?q.q:'00000000-0000-0000-0000-000000000000'}:{}),...(q.from||q.to?{createdAt:{...(q.from?{gte:new Date(q.from)}:{}),...(q.to?{lte:new Date(q.to)}:{})}}:{})};
+  const [rows,total]=await this.db.$transaction([this.db.gameRoom.findMany({where,orderBy:[{createdAt:'desc'},{id:'asc'}],skip:(q.page-1)*20,take:20,select:{id:true,gameSlug:true,revision:true,createdAt:true,updatedAt:true,state:true,_count:{select:{members:true,commands:true}}}}),this.db.gameRoom.count({where})]);
+  // Never spread state: no names, values, secrets, invite codes, results or undo.
+  return {data:rows.map(r=>{const s=r.state as any;return{id:r.id,gameSlug:r.gameSlug,revision:r.revision,createdAt:r.createdAt,updatedAt:r.updatedAt,phase:s.phase,rules:s.rules,members:r._count.members,commands:r._count.commands};}),total,page:q.page,totalPages:Math.ceil(total/20)};
+ }
+ async support(id:string,input:unknown,u:AuthUser) {
+  const body=this.parsed(supportSchema,input);return this.operation(u,body.requestId,{id,body},async tx=>{
+   await tx.$queryRaw`SELECT id FROM game_rooms WHERE id=${id}::uuid FOR UPDATE`;
+   const room=await tx.gameRoom.findUnique({where:{id}});if(!room)throw new NotFoundException('جلسه موجود نیست.');
+   if(room.revision!==body.revision)throw new ConflictException('جلسه تغییر کرده است.');
+   if((room.state as any).phase!=='lobby')throw new BadRequestException('فقط دعوت میز در انتظار را می‌توان بست.');
+   await tx.gameRoom.update({where:{id},data:{inviteExpiresAt:new Date(0),revision:{increment:1}}});
+   await this.audit(tx,u,'session.close_invite','game_room',id,{reason:body.reason,revision:room.revision+1});return{id,revision:room.revision+1};
+  });
+ }
+ async scoring(){return{packs:SCORING_PACKS.map(p=>({id:p.id,version:p.version,players:p.players})),bindings:await this.db.communityScoringBinding.findMany()};}
+ async bind(gameSlug:string,input:unknown,u:AuthUser){
+  const body=this.parsed(bindingSchema,input);if(body.packId==='catan-base'&&gameSlug!=='catan')throw new BadRequestException('بستهٔ کتان فقط برای بازی کتان است.');
+  return this.operation(u,body.requestId,{gameSlug,body},async tx=>{
+   await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291027)::text`;
+   if(!await tx.communityDocument.findUnique({where:{kind_slug:{kind:'game',slug:gameSlug}}}))throw new BadRequestException('بازی موجود نیست.');
+   const old=await tx.communityScoringBinding.findUnique({where:{gameSlug}});if((old?.revision??0)!==body.revision)throw new ConflictException('اتصال تغییر کرده است.');
+   const fields={packId:body.packId,version:body.version,enabled:body.enabled,revision:body.revision+1};
+   const result=await tx.communityScoringBinding.upsert({where:{gameSlug},create:{gameSlug,...fields},update:fields});
+   await this.audit(tx,u,'scoring.bind','community_scoring',null,{gameSlug,...fields});return result;
+  });
+ }
+ async shelf(){const [entries,accounts]=await Promise.all([this.db.toolsRecord.count({where:{collection:'shelf',deleted:false}}),this.db.toolsAccount.count()]);return{entries,accounts,syncErrors:null};}
+ async auditList(query:unknown){
+  const q=this.parsed(querySchema,query),where:Prisma.AuditLogWhereInput={OR:[{action:{startsWith:'community.'}},{action:'music.moderate'}]};
+  const [data,total]=await this.db.$transaction([this.db.auditLog.findMany({where,orderBy:[{createdAt:'desc'},{id:'asc'}],skip:(q.page-1)*20,take:20,select:{id:true,action:true,entityKind:true,entityId:true,createdAt:true,user:{select:{displayName:true}}}}),this.db.auditLog.count({where})]);return{data,total,page:q.page,totalPages:Math.ceil(total/20)};
+ }
+}

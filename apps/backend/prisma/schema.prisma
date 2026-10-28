@@ -12,6 +12,8 @@ datasource db {
 // ═════════════════════════════════════════════════════════════════════════
 
 model User {
+  hostedGameRooms GameRoom[]
+  gameMemberships GameMember[]
   id            String        @id @default(uuid()) @db.Uuid
   phone         String?       @unique
   email         String?       @unique
@@ -44,6 +46,14 @@ model User {
   moderatedReviews  ProductReview[]    @relation("ReviewModerator")
   reviewComments    ReviewComment[]    @relation("ReviewCommentAuthor")
   reviewVotes       ReviewHelpfulVote[]
+
+  musicSuggestions MusicTrack[] @relation("MusicAuthor")
+  musicModerations MusicTrack[] @relation("MusicModerator")
+  musicVotes MusicVote[]
+  toolsAccount ToolsAccount?
+  toolsRecords ToolsRecord[]
+  toolsAudio ToolsAudio[]
+  toolsOperations ToolsOperation[]
 
   @@map("users")
 }
@@ -335,6 +345,11 @@ model Product {
   reviewsCount              Int      @default(0) @map("reviews_count")
   shortDescriptionFa        String?  @map("short_description_fa")
   descriptionFa             String?  @map("description_fa")
+  seoTitle                  String?  @map("seo_title")
+  seoDescription            String?  @map("seo_description")
+  ogImageUrl                String?  @map("og_image_url")
+  categoryNames             Json     @default("[]") @map("category_names")
+  mechanismNames            Json     @default("[]") @map("mechanism_names")
   featuresFa                Json     @default("[]") @map("features_fa")
   contentsListFa            Json     @default("[]") @map("contents_list_fa")
   coverUrl                  String?  @map("cover_url")
@@ -373,11 +388,22 @@ model Product {
   inventory Inventory?
   reviews   ProductReview[]
   paymentPlans ProductPaymentPlan[]
+  slugs        ProductSlug[]
 
   @@index([publisherId])
   @@index([status])
   @@index([productType])
   @@map("products")
+}
+
+/// Reserves both current and former product slugs so a renamed URL never points to another product.
+model ProductSlug {
+  slug      String  @id
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_slugs")
 }
 
 model ProductAddon {
@@ -1235,4 +1261,216 @@ model ReviewHelpfulVote {
 
   @@unique([reviewId, userId])
   @@map("review_helpful_votes")
+}
+model MusicTrack {
+  id              String    @id @default(uuid())
+  gameSlug        String    @map("game_slug")
+  title           String
+  source          String    @default("catalog")
+  preset          String?
+  audioUrl        String?   @map("audio_url")
+  credit          String?
+  note            String?
+  duration        Int       @default(0)
+  status          String    @default("pending")
+  authorId        String?   @map("author_id") @db.Uuid
+  moderatedById   String?   @map("moderated_by_id") @db.Uuid
+  moderatedAt     DateTime? @map("moderated_at") @db.Timestamptz()
+  rejectionReason String?   @map("rejection_reason")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  author      User? @relation("MusicAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  moderatedBy User? @relation("MusicModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  file        MusicFile?
+  votes       MusicVote[]
+
+  @@unique([gameSlug, audioUrl])
+  @@index([gameSlug, status])
+  @@index([status, createdAt])
+  @@map("music_tracks")
+}
+
+model MusicVote {
+  trackId   String   @map("track_id")
+  userId    String   @map("user_id") @db.Uuid
+  value     Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  track     MusicTrack @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, userId])
+  @@map("music_votes")
+}
+
+model ToolsAccount {
+  userId    String @id @map("user_id") @db.Uuid
+  revision  Int    @default(0)
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("tools_accounts")
+}
+
+model ToolsRecord {
+  userId            String   @map("user_id") @db.Uuid
+  collection        String
+  key               String
+  data              Json?
+  deleted           Boolean  @default(false)
+  version           Int
+  changedAtRevision Int      @map("changed_at_revision")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, collection, key])
+  @@index([userId, changedAtRevision])
+  @@map("tools_records")
+}
+
+model ToolsAudio {
+  userId    String   @map("user_id") @db.Uuid
+  id        String
+  bytes     Bytes
+  size      Int
+  mime      String
+  hash      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, id])
+  @@map("tools_audio")
+}
+
+model ToolsOperation {
+  userId    String   @map("user_id") @db.Uuid
+  requestId String   @map("request_id") @db.Uuid
+  hash      String
+  result    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, requestId])
+  @@index([userId, createdAt])
+  @@map("tools_operations")
+}
+
+/// Server-authoritative session. State carries an immutable ruleset version.
+model GameRoom {
+  id String @id @db.Uuid
+  hostId String @map("host_id") @db.Uuid
+  title String
+  gameSlug String? @map("game_slug")
+  createHash String @map("create_hash")
+  state Json
+  revision Int @default(1)
+  inviteCode String @unique @map("invite_code")
+  inviteExpiresAt DateTime @map("invite_expires_at") @db.Timestamptz()
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  host User @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  members GameMember[]
+  commands GameCommand[]
+  @@index([hostId, createdAt])
+  @@map("game_rooms")
+}
+model GameMember {
+  roomId String @map("room_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  name String
+  role String
+  seatId String? @map("seat_id")
+  shelfId String? @map("shelf_id")
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([roomId, userId])
+  @@unique([roomId, seatId])
+  @@index([userId])
+  @@map("game_members")
+}
+model GameCommand {
+  roomId String @map("room_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  hash String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  @@id([roomId, userId, requestId])
+  @@map("game_commands")
+}
+
+model MusicFile {
+  trackId String @id @map("track_id")
+  bytes Bytes
+  size Int
+  mime String
+  hash String
+  metadataHash String @map("metadata_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  track MusicTrack @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  @@map("music_files")
+}
+
+/// Canonical community Game or Article. Commercial Product is never reused as Game.
+model CommunityDocument {
+  id String @id @db.Uuid
+  kind String
+  slug String
+  status String @default("draft")
+  revision Int @default(1)
+  data Json
+  publishedData Json? @map("published_data")
+  publishAt DateTime? @map("publish_at") @db.Timestamptz()
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  @@unique([kind, slug])
+  @@index([kind, status])
+  @@map("community_documents")
+}
+model CommunityEdition {
+  id String @id @db.Uuid
+  gameId String @map("game_id") @db.Uuid
+  name String
+  language String
+  publisherId String? @map("publisher_id") @db.Uuid
+  year Int?
+  @@index([gameId])
+  @@map("community_editions")
+}
+model CommunityGameProduct {
+  gameId String @map("game_id") @db.Uuid
+  editionId String? @map("edition_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  @@id([gameId, productId])
+  @@map("community_game_products")
+}
+model CommunityRevision {
+  documentId String @map("document_id") @db.Uuid
+  revision Int
+  actorId String @map("actor_id") @db.Uuid
+  data Json
+  status String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  @@id([documentId, revision])
+  @@map("community_revisions")
+}
+model CommunityRedirect {
+  kind String
+  slug String
+  documentId String @map("document_id") @db.Uuid
+  @@id([kind, slug])
+  @@map("community_redirects")
+}
+model CommunityOperation {
+  actorId String @map("actor_id") @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  hash String
+  result Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  @@id([actorId, requestId])
+  @@map("community_operations")
+}
+model CommunityScoringBinding {
+  gameSlug String @id @map("game_slug")
+  packId String @map("pack_id")
+  version Int
+  enabled Boolean @default(true)
+  revision Int @default(1)
+  @@map("community_scoring_bindings")
 }

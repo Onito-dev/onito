@@ -1,3 +1,4 @@
+import { CommunityModule } from './community/community.module';
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { configuration } from "./config/configuration";
@@ -26,6 +27,9 @@ import { ApprovalsModule } from "./approvals/approvals.module";
 import { ContentModule } from "./content/content.module";
 import { CashbackModule } from "./cashback/cashback.module";
 import { UploadsModule } from "./uploads/uploads.module";
+import { SessionsModule } from "./sessions/sessions.module";
+import { ToolsModule } from "./tools/tools.module";
+import { MusicModule } from "./music/music.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 
 /**
@@ -37,6 +41,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     HealthModule,
+    CommunityModule,
     // Global infrastructure
     PrismaModule,
     AuditModule,
@@ -48,6 +53,9 @@ import { ReviewsModule } from "./reviews/reviews.module";
     ProductsModule,
     UploadsModule,
     ReviewsModule,
+    MusicModule,
+    ToolsModule,
+    SessionsModule,
     CatalogModule,
     PublishersModule,
     CustomersModule,

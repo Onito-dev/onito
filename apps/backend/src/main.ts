@@ -13,7 +13,7 @@ async function bootstrap() {
   // trustProxy: behind Coolify's Traefik (and ArvanCloud) the socket peer is
   // the proxy, so X-Forwarded-For must be honored — otherwise request.ip (and
   // therefore the rate limiter's bucket) is shared by every real user.
-  const adapter = new FastifyAdapter({ trustProxy: true });
+  const adapter = new FastifyAdapter({ trustProxy: true, bodyLimit: 6 * 1024 * 1024 });
 
   // Fastify-level concerns (kept off the Nest layer): BigInt-safe serializer,
   // signed cookies, and rate limiting. The adapter's instance type conflicts
@@ -39,6 +39,8 @@ async function bootstrap() {
     { parseAs: "buffer", bodyLimit: 8 * 1024 * 1024 },
     (_request, body, done) => done(null, body as Buffer)
   );
+
+  raw.addContentTypeParser(/^audio\//, { parseAs: "buffer", bodyLimit: 80 * 1024 * 1024 }, (_request, body, done) => done(null, body as Buffer));
 
   // High-performance HTTP request logging via Fastify lifecycle hook
   raw.addHook("onResponse", (request, reply, done) => {
@@ -102,7 +104,7 @@ async function bootstrap() {
     // the API through a same-origin proxy, but a direct cross-origin upload
     // (admin.onito.ir → api.onito.ir) sends a preflight, and a header missing
     // from this list fails that preflight no matter what the route accepts.
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept", "X-File-Name"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept", "X-File-Name", "X-Audio-Metadata", "X-Account-Id"],
   });
 
   // Refuse to serve production traffic with the placeholder secrets from

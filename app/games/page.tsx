@@ -1,6 +1,3 @@
-import App from '../../src/App';
+import { permanentRedirect } from 'next/navigation';
 
-/** Backward-compatible catalog URL. */
-export default function GamesPage() {
-  return <App route={{ view: 'games' }} />;
-}
+export default function Page() { permanentRedirect('/shop'); }

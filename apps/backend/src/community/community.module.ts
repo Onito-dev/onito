@@ -1,0 +1,8 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { MusicModule } from '../music/music.module';
+import { CommunityController, CommunityPublicController } from './community.controller';
+import { CommunityService } from './community.service';
+import { CommunityGuard } from './community.guard';
+@Module({ imports: [AuthModule, MusicModule], controllers: [CommunityController, CommunityPublicController], providers: [CommunityService, CommunityGuard] })
+export class CommunityModule {}

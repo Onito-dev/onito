@@ -38,6 +38,7 @@ export function ProductReviews({
   productId,
   productSlug,
   onReviewsCount,
+  initial,
 }: {
   productId: string;
   /** Fallback identifier: the reviews proxy resolves a slug to the product id. */
@@ -49,8 +50,9 @@ export function ProductReviews({
    * review was written while the summary right below said «از ۱ نظر».
    */
   onReviewsCount?: (count: number) => void;
+  initial?: import('../lib/reviews').InitialReviews;
 }) {
-  const reviews = useProductReviews(productId, productSlug);
+  const reviews = useProductReviews(productId, productSlug, initial);
   const {
     summary,
     reviews: list,

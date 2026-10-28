@@ -1,9 +1,12 @@
-import App from '../../../src/App';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { getGame } from '@/src/lib/catalog-data';
+import { catalogPath } from '@/src/lib/storefront-paths';
 
-type PageProps = { params: Promise<{ slug: string }> };
-
-/** Backward-compatible game-detail URL. */
-export default async function GamePage({ params }: PageProps) {
-  const { slug } = await params;
-  return <App route={{ view: 'games', gameSlug: slug }} />;
+export const dynamic = 'force-dynamic';
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const game = await getGame((await params).slug);
+  if (!game) notFound();
+  permanentRedirect(game.preorderCampaign?.slug
+    ? catalogPath('kickstarter', { id: game.preorderCampaign.id, slug: game.preorderCampaign.slug })
+    : catalogPath('shop', game));
 }

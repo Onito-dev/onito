@@ -1,3 +1,6 @@
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
@@ -19,7 +22,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { BoardGame, GameEdition, InstallmentPlanConfig } from '../types';
-import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, mechanismLabelFa, categoryLabelFa, calculateInstallmentBreakdown } from '../lib/utils';
+import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, mechanismLabelFa, categoryLabelFa, calculateInstallmentBreakdown, formatGameRange } from '../lib/utils';
 import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { RichText } from './RichText';
@@ -33,6 +36,7 @@ const DETAIL_TAB_ORDER: DetailTab[] = ['story', 'features', 'contents', 'specs',
 
 interface GameDetailViewProps {
   game: BoardGame;
+  initialReviews?: import('../lib/reviews').InitialReviews;
   /** Real installment plans from the backend; empty until they load. */
   paymentPlans?: PublicPaymentPlan[];
   onBack: () => void;
@@ -47,6 +51,7 @@ interface GameDetailViewProps {
 
 export const GameDetailView: React.FC<GameDetailViewProps> = ({
   game,
+  initialReviews,
   paymentPlans,
   onBack,
   onAddToCart,
@@ -150,10 +155,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
     if (has(game.minPlayers) || has(game.maxPlayers)) {
       rows.push({
         label: 'تعداد بازیکنان',
-        value:
-          game.minPlayers === game.maxPlayers
-            ? `${formatNumberFa(game.maxPlayers)} نفر`
-            : `${formatNumberFa(game.minPlayers)} تا ${formatNumberFa(game.maxPlayers)} نفر`
+        value: formatGameRange(game.minPlayers, game.maxPlayers, 'نفر')
       });
     }
     if (game.bestPlayerCount && game.bestPlayerCount !== '-') {
@@ -165,10 +167,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
     if (has(game.minPlaytime) || has(game.maxPlaytime)) {
       rows.push({
         label: 'زمان بازی',
-        value:
-          game.minPlaytime === game.maxPlaytime
-            ? `${formatNumberFa(game.maxPlaytime)} دقیقه`
-            : `${formatNumberFa(game.minPlaytime)} تا ${formatNumberFa(game.maxPlaytime)} دقیقه`
+        value: formatGameRange(game.minPlaytime, game.maxPlaytime, 'دقیقه')
       });
     }
     if (has(game.minAge)) {
@@ -255,24 +254,24 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
       {/* Top Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
-        <button
+        <StoreLink href={"/shop"}
           id="game-detail-back-btn"
-          onClick={onBack}
+          onSelect={onBack}
           className="inline-flex items-center gap-1.5 min-h-11 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)] shadow-xs"
         >
           <ChevronRight className="w-4 h-4" />
           <span>بازگشت به فروشگاه</span>
-        </button>
+        </StoreLink>
 
         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
           {game.vendor && (
-            <button
-              onClick={() => onViewVendor(game.vendorId)}
+            <StoreLink href={catalogPath('vendors', game.vendor || { id: game.vendorId })}
+              onSelect={() => onViewVendor(game.vendorId)}
               className="flex items-center gap-2 min-h-11 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
             >
               <Building2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
               <span>ناشر: {game.vendor.nameFa}</span>
-            </button>
+            </StoreLink>
           )}
 
           <button
@@ -294,7 +293,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             onClick={() => setIsLightboxOpen(true)}
             className="relative aspect-square rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-xl p-4 flex items-center justify-center cursor-zoom-in group"
           >
-            <img
+            <CatalogImage
               src={activeImage}
               alt={`${game.titleFa} — تصویر اصلی`}
               width={800}
@@ -342,7 +341,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                       : 'border-[var(--cs-border-subtle)] opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img
+                  <CatalogImage
                     src={img}
                     alt={`${game.titleFa} — تصویر ${i + 1}`}
                     loading="lazy"
@@ -359,14 +358,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           )}
 
           {/* Publisher Card Box */}
-          <div
-            onClick={() => onViewVendor(game.vendorId)}
-            className="bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-raised)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] cursor-pointer transition-all flex items-center justify-between group shadow-xs"
+          <StoreLink href={catalogPath('vendors', game.vendor || { id: game.vendorId })}
+            onSelect={() => onViewVendor(game.vendorId)}
+            className="block bg-[var(--cs-surface)] hover:bg-[var(--cs-surface-raised)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] cursor-pointer transition-all flex items-center justify-between group shadow-xs"
           >
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-[var(--cs-surface-high)] border border-[var(--cs-border-subtle)] overflow-hidden flex items-center justify-center">
                 {game.vendor?.logo ? (
-                  <img
+                  <CatalogImage
                     src={game.vendor.logo}
                     alt={game.vendor.nameFa}
                     loading="lazy"
@@ -392,7 +391,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               پروفایل ناشر
               <ChevronRight className="w-3.5 h-3.5 rotate-180" />
             </span>
-          </div>
+          </StoreLink>
 
         </div>
 
@@ -424,14 +423,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <div className="p-2.5 bg-[var(--cs-surface-raised)] rounded-xl border border-[var(--cs-border-subtle)] text-center">
               <Users className="w-4 h-4 text-purple-600 dark:text-purple-400 mx-auto mb-1" />
               <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">تعداد بازیکن</span>
-              <strong className="text-xs text-[var(--cs-text)] font-bold">{game.minPlayers} الی {game.maxPlayers} نفر</strong>
+              <strong className="text-xs text-[var(--cs-text)] font-bold">{formatGameRange(game.minPlayers, game.maxPlayers, 'نفر')}</strong>
               <span className="text-[9px] text-purple-700 dark:text-purple-300 block mt-0.5 font-semibold">بهترین: {game.bestPlayerCount}</span>
             </div>
 
             <div className="p-2.5 bg-[var(--cs-surface-raised)] rounded-xl border border-[var(--cs-border-subtle)] text-center">
               <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400 mx-auto mb-1" />
               <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">مدت زمان بازی</span>
-              <strong className="text-xs text-[var(--cs-text)] font-bold">{game.minPlaytime}-{game.maxPlaytime} دقیقه</strong>
+              <strong className="text-xs text-[var(--cs-text)] font-bold">{formatGameRange(game.minPlaytime, game.maxPlaytime, 'دقیقه')}</strong>
               <span className="text-[9px] text-[var(--cs-text-muted)] block mt-0.5">رده سنی: +{game.minAge} سال</span>
             </div>
 
@@ -445,7 +444,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <div className="p-2.5 bg-[var(--cs-surface-raised)] rounded-xl border border-[var(--cs-border-subtle)] text-center">
               <Star className="w-4 h-4 text-amber-500 fill-amber-500 mx-auto mb-1" />
               <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">امتیاز کاربران</span>
-              <strong className="text-xs text-[var(--cs-text)] font-bold">{game.rating.toFixed(1)} / ۱۰</strong>
+              <strong className="text-xs text-[var(--cs-text)] font-bold">{game.rating.toFixed(1)} / ۵</strong>
               <span className="text-[9px] text-[var(--cs-text-muted)] block mt-0.5">({formatNumberFa(game.reviewsCount)} نظر)</span>
             </div>
           </div>
@@ -752,13 +751,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           })}
         </div>
 
-        <div
-          id={`detail-panel-${activeTab}`}
+        {DETAIL_TAB_ORDER.map(panel => (
+        <div key={panel} hidden={activeTab !== panel}
+          id={`detail-panel-${panel}`}
           role="tabpanel"
-          aria-labelledby={`detail-tab-${activeTab}`}
+          aria-labelledby={`detail-tab-${panel}`}
           className="p-5 sm:p-8"
         >
-          {activeTab === 'story' &&
+          {panel === 'story' &&
             (game.descriptionFa?.trim() ? (
               <RichText text={game.descriptionFa} />
             ) : (
@@ -767,7 +767,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </p>
             ))}
 
-          {activeTab === 'features' &&
+          {panel === 'features' &&
             (game.featuresFa.length ? (
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {game.featuresFa.map((f, i) => (
@@ -784,7 +784,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               <p className="text-sm text-[var(--cs-text-muted)]">ویژگی‌ای برای این نسخه ثبت نشده است.</p>
             ))}
 
-          {activeTab === 'contents' &&
+          {panel === 'contents' &&
             (game.contentsListFa.length ? (
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {game.contentsListFa.map((c, i) => (
@@ -801,15 +801,16 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               <p className="text-sm text-[var(--cs-text-muted)]">فهرست محتویات این بازی ثبت نشده است.</p>
             ))}
 
-          {activeTab === 'reviews' && (
+          {panel === 'reviews' && (
             <ProductReviews
+              initial={initialReviews}
               productId={game.id}
               productSlug={game.slug}
               onReviewsCount={setReviewsCount}
             />
           )}
 
-          {activeTab === 'specs' && (
+          {panel === 'specs' && (
             <div className="space-y-5">
               {specRows.length ? (
                 <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -836,6 +837,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             </div>
           )}
         </div>
+        ))}
       </div>
 
     </div>

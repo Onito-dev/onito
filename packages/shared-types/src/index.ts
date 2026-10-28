@@ -76,7 +76,7 @@ const slug = () =>
   z
     .string()
     .min(1)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be kebab-case");
+    .regex(/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u, "اسلاگ باید از حروف، عدد و خط تیره ساخته شود.");
 
 // ─── Enums ──────────────────────────────────────────────────────────────
 
@@ -642,6 +642,11 @@ export const productSchema = z.object({
   reviewsCount: z.number().int().nonnegative(),
   shortDescriptionFa: z.string().optional(),
   descriptionFa: z.string().optional(),
+  seoTitle: z.string().max(200).nullable().optional(),
+  seoDescription: z.string().max(500).nullable().optional(),
+  ogImageUrl: z.string().max(1000).nullable().optional(),
+  categories: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  mechanisms: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
   featuresFa: z.array(z.string()),
   contentsListFa: z.array(z.string()),
   // URL-ish but not validated as strict URLs — admin forms may paste
@@ -2301,3 +2306,28 @@ export const reviewApprovalBodySchema = z.object({
   reviewNote: z.string().max(2000).optional(),
 });
 export type ReviewApprovalBody = z.infer<typeof reviewApprovalBodySchema>;
+
+// ─── Board game music: identity and moderation belong to the shared backend ───
+const musicHttpsUrl = z.string().trim().max(2048).url().refine(value => {
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && url.href.length <= 2048; } catch { return false; }
+}, "یک پیوند HTTPS معتبر وارد کنید.").transform(value => { const url = new URL(value); url.hash = ""; return url.href; });
+export const suggestMusicBodySchema = z.object({
+  gameSlug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80),
+  title: z.string().trim().min(2).max(160),
+  audioUrl: musicHttpsUrl,
+  credit: z.string().trim().max(160).optional(),
+  note: z.string().trim().max(1000).optional(),
+}).strict();
+export const musicUploadBodySchema = suggestMusicBodySchema.omit({ audioUrl: true }).extend({ id: z.string().uuid() }).strict();
+export const voteMusicBodySchema = z.object({ value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }).strict();
+export const moderateMusicBodySchema = z.object({
+  status: z.enum(["approved", "rejected"]),
+  duration: z.number().int().min(1).max(86400).optional(),
+  reason: z.string().trim().min(3).max(500).optional(),
+}).strict().superRefine((body, ctx) => {
+  if (body.status === "approved" && !body.duration) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["duration"], message: "پیش از تأیید، مدت واقعی فایل را وارد کنید." });
+  if (body.status === "rejected" && !body.reason) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reason"], message: "دلیل رد پیشنهاد را بنویسید." });
+});
+export type SuggestMusicBody = z.infer<typeof suggestMusicBodySchema>;
+export type VoteMusicBody = z.infer<typeof voteMusicBodySchema>;
+export type ModerateMusicBody = z.infer<typeof moderateMusicBodySchema>;

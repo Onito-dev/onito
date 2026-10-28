@@ -77,6 +77,11 @@ export interface ReviewDraft {
   cons: string[];
 }
 
+export interface InitialReviews {
+  summary: ReviewSummary;
+  reviews: { data: ProductReview[]; total: number; totalPages: number };
+}
+
 const EMPTY_SUMMARY: ReviewSummary = {
   productId: '',
   averageRating: 0,
@@ -151,7 +156,7 @@ const PAGE_SIZE = 5;
  * the UI can perform. Writes reload the affected slice so the summary, the
  * product aggregate and the thread can never drift from what was just saved.
  */
-export function useProductReviews(productId: string, productSlug?: string): UseProductReviews {
+export function useProductReviews(productId: string, productSlug?: string, initial?: InitialReviews): UseProductReviews {
   const { tokens, isAuthenticated } = useAuth();
   const token = tokens?.accessToken;
 
@@ -160,11 +165,11 @@ export function useProductReviews(productId: string, productSlug?: string): UseP
   // otherwise post an empty productId and fail with a technical error.
   const [serverProductId, setServerProductId] = useState('');
 
-  const [summary, setSummary] = useState<ReviewSummary>(EMPTY_SUMMARY);
-  const [reviews, setReviews] = useState<ProductReview[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<ReviewSummary>(initial?.summary ?? EMPTY_SUMMARY);
+  const [reviews, setReviews] = useState<ProductReview[]>(initial?.reviews.data ?? []);
+  const [total, setTotal] = useState(initial?.reviews.total ?? 0);
+  const [totalPages, setTotalPages] = useState(initial?.reviews.totalPages ?? 1);
+  const [loading, setLoading] = useState(!initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');

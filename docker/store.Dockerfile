@@ -36,6 +36,10 @@ COPY app ./app
 COPY public ./public
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ARG SITE_URL=https://onito.ir
+ARG SITE_INDEXABLE=true
+ENV SITE_URL=$SITE_URL
+ENV SITE_INDEXABLE=$SITE_INDEXABLE
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT=standalone
 # Cache mount keeps `.next/cache` across builds: a rebuild of unchanged pages

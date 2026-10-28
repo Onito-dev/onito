@@ -1,3 +1,6 @@
+import { CatalogImage } from './CatalogImage';
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useState } from 'react';
 import {
   Building2,
@@ -66,19 +69,19 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
 
       {/* Top Breadcrumb */}
-      <button
+      <StoreLink href={"/vendors"}
         id="vendor-back-btn"
-        onClick={onBack}
+        onSelect={onBack}
         className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--cs-text-muted)] hover:text-purple-600 dark:hover:text-purple-400 transition-colors bg-[var(--cs-surface)] px-3.5 py-2 rounded-xl border border-[var(--cs-border-subtle)] shadow-xs"
       >
         <ChevronRight className="w-4 h-4" />
         <span>بازگشت به لیست ناشران</span>
-      </button>
+      </StoreLink>
 
       {/* Vendor Profile Header Banner */}
       <div className="relative rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-xl">
         <div className="h-48 sm:h-64 relative">
-          <img
+          <CatalogImage
             src={vendor.banner}
             alt={vendor.nameFa}
             className="w-full h-full object-cover"
@@ -94,7 +97,7 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
 
             <div className="flex flex-wrap items-end gap-4 min-w-0">
               <div className="absolute -top-20 right-6 sm:right-8 w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[var(--cs-surface)] border-4 border-[var(--cs-surface)] shadow-2xl">
-                <img src={vendor.logo} alt={vendor.nameFa} className="w-full h-full object-cover" />
+                <CatalogImage src={vendor.logo} alt={vendor.nameFa} className="w-full h-full object-cover" />
               </div>
 
               <div className="min-w-0">

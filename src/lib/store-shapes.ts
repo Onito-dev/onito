@@ -42,7 +42,7 @@ function normalizeImages(raw: unknown, coverUrl?: unknown, galleryUrls?: unknown
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const fallbackCover =
     asString(coverUrl) || asString(obj.cover) || "/placeholder-game.svg";
-  const gallery = asStringArray(obj.gallery ?? galleryUrls);
+  const gallery = asStringArray(galleryUrls ?? obj.gallery);
   return {
     cover: fallbackCover,
     box3D: asString(obj.box3D) || undefined,
@@ -132,17 +132,17 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
     stockCount: raw.stockCount == null ? undefined : asNumber(raw.stockCount),
     inventoryTracked:
       raw.inventoryTracked == null ? undefined : asBool(raw.inventoryTracked),
-    minPlayers: asNumber(raw.minPlayers, 1),
-    maxPlayers: asNumber(raw.maxPlayers, 1),
+    minPlayers: asNumber(raw.minPlayers),
+    maxPlayers: asNumber(raw.maxPlayers),
     bestPlayerCount: asString(raw.bestPlayerCount, "-"),
     recommendedPlayerCount: asString(raw.recommendedPlayerCount, "-"),
-    minPlaytime: asNumber(raw.minPlaytime ?? raw.minPlaytimeMin),
-    maxPlaytime: asNumber(raw.maxPlaytime ?? raw.maxPlaytimeMin),
+    minPlaytime: asNumber(raw.minPlaytimeMin ?? raw.minPlaytime),
+    maxPlaytime: asNumber(raw.maxPlaytimeMin ?? raw.maxPlaytime),
     minAge: asNumber(raw.minAge, 1),
     complexityWeight: asNumber(raw.complexityWeight, 1),
     editions: Array.isArray(raw.editions) ? raw.editions : [],
-    mechanisms: asStringArray(raw.mechanisms),
-    categories: asStringArray(raw.categories),
+    mechanisms: asStringArray(raw.mechanismNames ?? raw.mechanisms),
+    categories: asStringArray(raw.categoryNames ?? raw.categories),
     descriptionFa: asString(raw.descriptionFa) || asString(raw.shortDescriptionFa),
     shortDescriptionFa: asString(raw.shortDescriptionFa),
     featuresFa: asStringArray(raw.featuresFa),
@@ -163,8 +163,8 @@ export function normalizeGame(raw: RawRecord, publishers?: RawRecord[]): RawReco
 
 /** Coerce any backend publisher row into the store's Vendor shape. */
 export function normalizeVendor(raw: RawRecord): RawRecord {
-  const logo = asString(raw.logo) || asString(raw.coverUrl) || "/placeholder-publisher.svg";
-  const banner = asString(raw.banner) || logo;
+  const logo = (raw.logoUrl !== undefined ? asString(raw.logoUrl) : asString(raw.logo) || asString(raw.coverUrl)) || "/placeholder-publisher.svg";
+  const banner = (raw.bannerUrl !== undefined ? asString(raw.bannerUrl) : asString(raw.banner)) || logo;
 
   return {
     ...raw,

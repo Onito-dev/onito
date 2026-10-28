@@ -39,6 +39,7 @@
     "node_modules",
     "apps",
     "packages",
+    "scripts/check-seo-domain.ts",
     "dist"
   ]
 }

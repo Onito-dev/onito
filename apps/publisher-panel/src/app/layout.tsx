@@ -3,6 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: "پنل ناشران اونیتو",
   description: "مدیریت محصولات، سفارش‌ها و تسویه‌های ناشران اونیتو",
 };

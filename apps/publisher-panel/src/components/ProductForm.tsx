@@ -30,6 +30,8 @@ type ProductDetail = Product & {
   publisher?: { id: string; nameFa: string; slug: string } | null;
 };
 
+import ProductSeoFields from './ProductSeoFields';
+
 type FormState = {
   titleFa: string;
   titleEn: string;
@@ -63,6 +65,11 @@ type FormState = {
   descriptionFa: string;
   featuresText: string;
   contentsText: string;
+  seoTitle: string;
+  seoDescription: string;
+  ogImageUrl: string;
+  categoriesText: string;
+  mechanismsText: string;
   installmentSupported: boolean;
   paymentPlanIds: string[];
 };
@@ -116,6 +123,11 @@ function toForm(p: ProductDetail | null, defaultPublisherId: string = ""): FormS
     descriptionFa: p?.descriptionFa ?? "",
     featuresText: (p?.featuresFa ?? []).join("\n"),
     contentsText: (p?.contentsListFa ?? []).join("\n"),
+    seoTitle: p?.seoTitle ?? "",
+    seoDescription: p?.seoDescription ?? "",
+    ogImageUrl: p?.ogImageUrl ?? "",
+    categoriesText: (p?.categories ?? []).join("\n"),
+    mechanismsText: (p?.mechanisms ?? []).join("\n"),
     installmentSupported: p?.installmentSupported ?? false,
     paymentPlanIds: p?.paymentPlanIds ?? [],
   };
@@ -227,6 +239,13 @@ export default function ProductForm({ productId }: { productId?: string }) {
       setError("اسلاگ الزامی است — با تایپ عنوان به‌صورت خودکار پر می‌شود.");
       return;
     }
+    for (const [from, to, label] of [[form.minPlayers, form.maxPlayers, 'تعداد بازیکن'], [form.minPlaytimeMin, form.maxPlaytimeMin, 'زمان بازی']]) {
+      const min = numOrNull(from); const max = numOrNull(to);
+      if ((min != null && min < 1) || (max != null && max < 1) || (min != null && max != null && min > max)) {
+        setError('بازه ' + label + ' معتبر نیست؛ حداقل باید مثبت و کوچک‌تر یا مساوی حداکثر باشد.');
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
 
@@ -265,6 +284,11 @@ export default function ProductForm({ productId }: { productId?: string }) {
       videoUrl: form.videoUrl.trim() || undefined,
       shortDescriptionFa: form.shortDescriptionFa.trim() || undefined,
       descriptionFa: form.descriptionFa.trim() || undefined,
+      seoTitle: form.seoTitle.trim() || null,
+      seoDescription: form.seoDescription.trim() || null,
+      ogImageUrl: form.ogImageUrl.trim() || null,
+      categories: [...new Set(form.categoriesText.split(/\n+/).map(s => s.trim()).filter(Boolean))],
+      mechanisms: [...new Set(form.mechanismsText.split(/\n+/).map(s => s.trim()).filter(Boolean))],
       featuresFa: form.featuresText
         .split(/\n+/)
         .map((s) => s.trim())
@@ -835,6 +859,8 @@ export default function ProductForm({ productId }: { productId?: string }) {
             </div>
           </div>
         </section>
+
+        <ProductSeoFields form={form} onChange={set} />
 
         {error ? <ErrorBox message={error} /> : null}
 

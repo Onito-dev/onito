@@ -1,5 +1,7 @@
 'use client';
 
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useMemo } from 'react';
 import {
   Dices,
@@ -60,14 +62,15 @@ const Promise_ = ({ icon, label }: { icon: React.ReactNode; label: string }) => 
  * Footer link. `min-h-9` (36px) keeps dense link lists comfortable on touch
  * while staying well above the 24px WCAG 2.5.8 minimum for inline text links.
  */
-const FLink: React.FC<{ onClick?: () => void; children: React.ReactNode }> = ({ onClick, children }) => (
-  <button
-    onClick={onClick}
+const FLink: React.FC<{ href: string; onClick?: () => void; children: React.ReactNode }> = ({ href, onClick, children }) => (
+  <StoreLink
+    href={href}
+    onSelect={onClick}
     className="group text-start inline-flex items-center gap-1.5 min-h-9 text-[var(--cs-text-muted)] hover:text-[var(--cap-600)] dark:hover:text-[var(--cap-300)] transition-colors"
   >
     <ArrowLeft className="w-3 h-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
     {children}
-  </button>
+  </StoreLink>
 );
 
 const StatBox = ({ value, label, hint }: { value: string; label: string; hint?: string }) => (
@@ -158,20 +161,20 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0 w-full sm:w-auto">
-              <button
-                onClick={() => onNavigate('kickstarter')}
+              <StoreLink href={navPath('kickstarter')}
+                onSelect={() => onNavigate('kickstarter')}
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-2xl bg-white text-[var(--cap-700)] font-black hover:bg-white/90 transition-colors shadow-md"
               >
                 <Flame className="w-4 h-4" />
                 کمپین‌های فعال
-              </button>
-              <button
-                onClick={() => onNavigate('profile')}
+              </StoreLink>
+              <StoreLink href={navPath('profile')}
+                onSelect={() => onNavigate('profile')}
                 className="inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-2xl border border-white/30 bg-white/10 text-white font-bold backdrop-blur-sm hover:bg-white/20 transition-colors"
               >
                 <UserIcon className="w-4 h-4" />
                 {isAuthenticated ? 'پنل کاربری من' : 'ورود / ثبت‌نام'}
-              </button>
+              </StoreLink>
             </div>
           </div>
 
@@ -242,9 +245,12 @@ export const Footer: React.FC<FooterProps> = ({
               بخش‌های سایت
             </h3>
             <ul className="space-y-1.5">
-              <li><FLink onClick={() => onNavigate('kickstarter')}>کمپین‌های پیش‌خرید</FLink></li>
-              <li><FLink onClick={() => onNavigate('shop')}>فروشگاه بازی‌های موجود</FLink></li>
-              <li><FLink onClick={() => onNavigate('vendors')}>ناشران و تولیدکنندگان</FLink></li>
+              <li><FLink href={navPath('kickstarter')} onClick={() => onNavigate('kickstarter')}>کمپین‌های پیش‌خرید</FLink></li>
+              <li><FLink href={navPath('shop')} onClick={() => onNavigate('shop')}>فروشگاه بازی‌های موجود</FLink></li>
+              <li><FLink href={navPath('vendors')} onClick={() => onNavigate('vendors')}>ناشران و تولیدکنندگان</FLink></li>
+              <li><FLink href="/categories">دسته‌بندی بازی‌ها</FLink></li>
+              <li><FLink href="/blog">مجله و راهنمای خرید</FLink></li>
+              <li><FLink href="/pages">اطلاعات و راهنمای فروشگاه</FLink></li>
             </ul>
           </nav>
 
@@ -262,8 +268,8 @@ export const Footer: React.FC<FooterProps> = ({
                   const daysLeft = campaign.daysRemaining ?? getDaysLeft(campaign.endDate);
                   return (
                     <li key={campaign.id}>
-                      <button
-                        onClick={() => onSelectCampaign(campaign.id)}
+                      <StoreLink href={catalogPath('kickstarter', campaign)}
+                        onSelect={() => onSelectCampaign(campaign.id)}
                         className="group w-full text-start rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-3 hover:border-[var(--cap-500)]/50 hover:shadow-[var(--shadow-md)] transition-all"
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -286,7 +292,7 @@ export const Footer: React.FC<FooterProps> = ({
                             {daysLeft > 0 ? `${formatNumberFa(daysLeft)} روز مانده` : 'مهلت پایانیافته'}
                           </span>
                         </div>
-                      </button>
+                      </StoreLink>
                     </li>
                   );
                 })}
@@ -306,12 +312,12 @@ export const Footer: React.FC<FooterProps> = ({
             </h3>
             <ul className="space-y-1.5">
               <li>
-                <FLink onClick={() => onNavigate('profile')}>
+                <FLink href={navPath('profile')} onClick={() => onNavigate('profile')}>
                   {isAuthenticated ? 'پنل کاربری من' : 'ورود و ثبت‌نام'}
                 </FLink>
               </li>
-              <li><FLink onClick={() => onNavigate('orders')}>پیگیری سفارش‌ها</FLink></li>
-              <li><FLink onClick={() => onNavigate('orders')}>آپلود فیش بانکی و اقساط</FLink></li>
+              <li><FLink href={navPath('orders')} onClick={() => onNavigate('orders')}>پیگیری سفارش‌ها</FLink></li>
+              <li><FLink href={navPath('orders')} onClick={() => onNavigate('orders')}>آپلود فیش بانکی و اقساط</FLink></li>
             </ul>
 
             <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-3">
@@ -337,13 +343,13 @@ export const Footer: React.FC<FooterProps> = ({
           </p>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => onNavigate('orders')}
+            <StoreLink href={navPath('orders')}
+              onSelect={() => onNavigate('orders')}
               className="inline-flex items-center gap-1.5 min-h-9 px-3 rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] font-bold text-[var(--cs-text-secondary)] hover:border-[var(--cap-500)]/50 transition-colors"
             >
               <ClipboardList className="w-3.5 h-3.5" />
               پیگیری سفارش
-            </button>
+            </StoreLink>
             <button
               onClick={scrollToTop}
               aria-label="بازگشت به بالای صفحه"

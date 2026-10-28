@@ -1,8 +1,14 @@
-import App from '../../../src/App';
+import StorefrontPage from '@/src/components/StorefrontPage';
+import { gameMetadata } from '@/src/lib/public-metadata';
 
-type PageProps = { params: Promise<{ slug: string }> };
+export const dynamic = 'force-dynamic';
+type Props = { params: Promise<{ slug: string }> };
 
-export default async function ShopGamePage({ params }: PageProps) {
+export async function generateMetadata({ params }: Props) {
+  return gameMetadata((await params).slug);
+}
+
+export default async function Page({ params }: Props) {
   const { slug } = await params;
-  return <App route={{ view: 'shop', gameSlug: slug }} />;
+  return <StorefrontPage route={{ view: 'shop', gameSlug: slug }} />;
 }

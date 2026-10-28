@@ -1,5 +1,7 @@
 'use client';
 
+import { StoreLink } from './StoreLink';
+import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useState } from 'react';
 import {
   Dices,
@@ -82,10 +84,10 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-between h-16 gap-2 sm:gap-4 min-w-0">
 
           {/* Logo & Brand Identity */}
-          <div
+          <StoreLink href={navPath('home')}
             id="brand-logo-btn"
-            onClick={() => handleTabChange('home')}
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer group shrink-0 select-none"
+            onSelect={() => handleTabChange('home')}
+            className="block flex items-center gap-2 sm:gap-2.5 cursor-pointer group shrink-0 select-none"
           >
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-purple-500/25 group-hover:scale-105 group-hover:rotate-3 transition-transform duration-300 shrink-0">
               <Dices className="w-5 h-5 text-white stroke-[2.5]" />
@@ -99,55 +101,55 @@ export const Navbar: React.FC<NavbarProps> = ({
                 کیک‌استارتر و فروشگاه تخصصی بردگیم
               </div>
             </div>
-          </div>
+          </StoreLink>
 
           {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-1 bg-[var(--cs-surface-high)]/70 border border-[var(--cs-border-subtle)] p-1 rounded-2xl">
-            <button
+            <StoreLink href={navPath('home')}
               id="nav-home-tab"
-              onClick={() => handleTabChange('home')}
+              onSelect={() => handleTabChange('home')}
               className={`${NAV_BASE} ${activeTab === 'home' ? NAV_ACTIVE : NAV_IDLE}`}
             >
               <Dices className="w-4 h-4" />
               <span>خانه</span>
-            </button>
+            </StoreLink>
 
-            <button
+            <StoreLink href={navPath('kickstarter')}
               id="nav-kickstarter-tab"
-              onClick={() => handleTabChange('kickstarter')}
+              onSelect={() => handleTabChange('kickstarter')}
               className={`${NAV_BASE} ${activeTab === 'kickstarter' ? NAV_ACTIVE : NAV_IDLE} relative`}
             >
               <Flame className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <span>پیش‌خرید</span>
               <span className="w-2 h-2 rounded-full bg-purple-600 dark:bg-purple-400 animate-ping absolute -top-0.5 -left-0.5" />
-            </button>
+            </StoreLink>
 
-            <button
+            <StoreLink href={navPath('shop')}
               id="nav-shop-tab"
-              onClick={() => handleTabChange('shop')}
+              onSelect={() => handleTabChange('shop')}
               className={`${NAV_BASE} ${activeTab === 'shop' || activeTab === 'games' ? NAV_ACTIVE : NAV_IDLE}`}
             >
               <Store className="w-4 h-4" />
               <span>فروشگاه</span>
-            </button>
+            </StoreLink>
 
-            <button
+            <StoreLink href={navPath('vendors')}
               id="nav-vendors-tab"
-              onClick={() => handleTabChange('vendors')}
+              onSelect={() => handleTabChange('vendors')}
               className={`${NAV_BASE} ${activeTab === 'vendors' ? NAV_ACTIVE : NAV_IDLE}`}
             >
               <Building2 className="w-4 h-4" />
               <span>ناشران</span>
-            </button>
+            </StoreLink>
 
-            <button
+            <StoreLink href={navPath('profile')}
               id="nav-profile-tab"
-              onClick={() => handleTabChange('profile')}
+              onSelect={() => handleTabChange('profile')}
               className="px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition-all duration-200 flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-md shadow-purple-900/20"
             >
               <UserIcon className="w-4 h-4" />
               <span>پنل کاربری</span>
-            </button>
+            </StoreLink>
           </nav>
 
           {/* Desktop Search Bar */}
@@ -218,14 +220,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Signed in: avatar + dropdown. Signed out: one honest CTA — no
                 invented display name, no zeroed wallet, no "#guest" id. */}
             {!isAuthenticated ? (
-              <button
+              <StoreLink href={navPath('profile')}
                 id="header-signin-btn"
-                onClick={() => handleTabChange('profile')}
+                onSelect={() => handleTabChange('profile')}
                 className="hidden sm:flex items-center gap-2 min-h-11 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-md shadow-purple-900/20 transition-all active:scale-95 shrink-0"
               >
                 <LogIn className="w-4 h-4" />
                 <span className="whitespace-nowrap">ورود / ثبت‌نام</span>
-              </button>
+              </StoreLink>
             ) : (
             /* Hidden on phones, where the same entry lives in the drawer and the
                bottom nav; it kept the header row wider than the viewport
@@ -273,8 +275,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-[var(--cs-border-subtle)] flex flex-col gap-2">
-                    <button
-                      onClick={() => { handleTabChange('profile'); setUserDropdownOpen(false); }}
+                    <StoreLink href={navPath('profile')}
+                      onSelect={() => { handleTabChange('profile'); setUserDropdownOpen(false); }}
                       className="w-full text-right px-3 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 text-xs font-bold text-white shadow-sm transition-all flex items-center justify-between"
                     >
                       <span className="flex items-center gap-2">
@@ -282,7 +284,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <span>پنل کاربری</span>
                       </span>
                       <span className="text-[10px] opacity-80">سفارشات، اقساط، کیف پول ←</span>
-                    </button>
+                    </StoreLink>
                   </div>
                 </div>
               )}
@@ -323,41 +325,41 @@ export const Navbar: React.FC<NavbarProps> = ({
         {mobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-[var(--cs-border-subtle)] space-y-2 animate-in fade-in">
             <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => handleTabChange('home')}
+              <StoreLink href={navPath('home')}
+                onSelect={() => handleTabChange('home')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'home' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Dices className="w-4 h-4" />
                 <span>خانه</span>
-              </button>
-              <button
-                onClick={() => handleTabChange('kickstarter')}
+              </StoreLink>
+              <StoreLink href={navPath('kickstarter')}
+                onSelect={() => handleTabChange('kickstarter')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Flame className="w-4 h-4 text-purple-400" />
                 <span>پیش‌خرید</span>
-              </button>
-              <button
-                onClick={() => handleTabChange('shop')}
+              </StoreLink>
+              <StoreLink href={navPath('shop')}
+                onSelect={() => handleTabChange('shop')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'shop' || activeTab === 'games' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Store className="w-4 h-4" />
                 <span>فروشگاه</span>
-              </button>
-              <button
-                onClick={() => handleTabChange('vendors')}
+              </StoreLink>
+              <StoreLink href={navPath('vendors')}
+                onSelect={() => handleTabChange('vendors')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'vendors' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 <Building2 className="w-4 h-4" />
                 <span>ناشران</span>
-              </button>
-              <button
-                onClick={() => handleTabChange('profile')}
+              </StoreLink>
+              <StoreLink href={navPath('profile')}
+                onSelect={() => handleTabChange('profile')}
                 className={`p-3 min-h-11 rounded-2xl text-xs font-bold text-center flex items-center justify-center gap-2 ${activeTab === 'profile' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-high)] text-[var(--cs-text-secondary)]'}`}
               >
                 {isAuthenticated ? <UserIcon className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
                 <span>{isAuthenticated ? 'پنل کاربری' : 'ورود / ثبت‌نام'}</span>
-              </button>
+              </StoreLink>
               {/* Accent palette lives here on phones; the floating FAB used to
                   cover product cards. */}
               <button

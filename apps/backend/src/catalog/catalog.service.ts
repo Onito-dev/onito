@@ -11,6 +11,8 @@ import { CashbackService, effectiveCashbackPercent } from "../cashback/cashback.
  * fixed 6-digit BIN per bank, so the storefront's «نام بانک و صاحب حساب» line
  * can still name the bank instead of rendering an empty value.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const CARD_BIN_BANKS: Array<[string, string]> = [
   ["603799", "بانک ملی ایران"],
   ["610433", "بانک ملت"],
@@ -51,7 +53,8 @@ function bankNameFromCard(cardNumber: string): string {
 
 /**
  * Public storefront catalog — merges each record's storefront `payload`
- * (when present) over the normalized columns. Records created from the
+ * (when present) with normalized columns. Editable product columns win over
+ * legacy payload values. Records created from the
  * admin/publisher panels render purely from the normalized columns; the
  * storefront's shape normalizer fills in the rest. No auth: this is the
  * public storefront (sensitive payload keys are stripped).
@@ -201,8 +204,8 @@ export class CatalogService {
         : [];
       const product = this.withAvailability(
         {
-          ...rest,
           ...this.publicPayload(payload),
+          ...rest,
           // The product KIND is DB truth: a stale storefront payload must not
           // keep a released game labelled «به‌زودی» (or make an unreleased one
           // look orderable) after a panel edit.
@@ -230,9 +233,12 @@ export class CatalogService {
         take: 1,
       },
     };
-    const row =
-      (await this.prisma.product.findUnique({ where: { slug: slugOrId }, include })) ??
-      (await this.prisma.product.findUnique({ where: { id: slugOrId }, include }));
+    let row = await this.prisma.product.findUnique({ where: { slug: slugOrId }, include });
+    if (!row) {
+      const alias = await this.prisma.productSlug.findUnique({ where: { slug: slugOrId } });
+      const id = alias?.productId ?? (UUID.test(slugOrId) ? slugOrId : undefined);
+      if (id) row = await this.prisma.product.findUnique({ where: { id }, include });
+    }
     if (!row || row.status !== "active") {
       throw new NotFoundException("بازی مورد نظر یافت نشد.");
     }
@@ -249,8 +255,8 @@ export class CatalogService {
       ? paymentPlans.map((p) => p.paymentPlanId)
       : [];
     const merged = {
-      ...rest,
       ...this.publicPayload(payload),
+      ...rest,
       // Same rule as the list: the column is authoritative over a frozen
       // payload copy.
       productType: rest.productType,
@@ -296,7 +302,7 @@ export class CatalogService {
   async getPublisher(slugOrId: string) {
     const row =
       (await this.prisma.publisher.findUnique({ where: { slug: slugOrId } })) ??
-      (await this.prisma.publisher.findUnique({ where: { id: slugOrId } }));
+      (UUID.test(slugOrId) ? await this.prisma.publisher.findUnique({ where: { id: slugOrId } }) : null);
     if (!row || row.status !== "active") {
       throw new NotFoundException("ناشر یافت نشد.");
     }
@@ -383,8 +389,8 @@ export class CatalogService {
       ? paymentPlans.map((p: any) => p.paymentPlanId ?? p)
       : (row.paymentPlanIds as string[] | undefined);
     return {
-      ...rest,
       ...this.publicPayload(payload),
+      ...rest,
       // The column is the product KIND's source of truth (see listProducts).
       productType: rest.productType,
       ...(planIds !== undefined ? { paymentPlanIds: planIds } : {}),
@@ -503,10 +509,10 @@ export class CatalogService {
         where: { slug: productIdOrSlug },
         select: { id: true, status: true },
       })) ??
-      (await this.prisma.product.findUnique({
+      (UUID.test(productIdOrSlug) ? await this.prisma.product.findUnique({
         where: { id: productIdOrSlug },
         select: { id: true, status: true },
-      }));
+      }) : null);
     if (!product || product.status !== "active") {
       throw new NotFoundException("محصول یافت نشد.");
     }
@@ -537,7 +543,7 @@ export class CatalogService {
     } as const;
     const row =
       (await this.prisma.campaign.findUnique({ where: { slug: slugOrId }, include })) ??
-      (await this.prisma.campaign.findUnique({ where: { id: slugOrId }, include }));
+      (UUID.test(slugOrId) ? await this.prisma.campaign.findUnique({ where: { id: slugOrId }, include }) : null);
     // Same rule as the list: a cancelled campaign is no longer public. The
     // authenticated /v1/campaigns/:id endpoint still reads it for the panels.
     if (!row || row.status === "cancelled" || row.publisher?.status !== "active") {
@@ -552,5 +558,32 @@ export class CatalogService {
       this.presentCampaign(safe, product, publisher, policy),
       stats.get(row.id)
     );
+  }
+
+  async listPosts() {
+    return this.prisma.blogPost.findMany({
+      where: { status: 'published', OR: [{ publishedAt: null }, { publishedAt: { lte: new Date() } }] },
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      select: { slug: true, titleFa: true, coverUrl: true, seoDescription: true, robots: true, publishedAt: true, createdAt: true },
+    });
+  }
+
+  async getPost(slug: string) {
+    const post = await this.prisma.blogPost.findFirst({ where: { slug, status: 'published', OR: [{ publishedAt: null }, { publishedAt: { lte: new Date() } }] } });
+    if (!post) throw new NotFoundException('مقاله یافت نشد.');
+    return post;
+  }
+
+  async listPages() {
+    return this.prisma.page.findMany({
+      where: { status: 'published' }, orderBy: { titleFa: 'asc' },
+      select: { slug: true, titleFa: true, robots: true, updatedAt: true },
+    });
+  }
+
+  async getPage(slug: string) {
+    const page = await this.prisma.page.findFirst({ where: { slug, status: 'published' } });
+    if (!page) throw new NotFoundException('صفحه یافت نشد.');
+    return page;
   }
 }
