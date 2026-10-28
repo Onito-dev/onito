@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeTrackingNumber, safeTrackingUrl } from "./shipping";
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -239,20 +240,32 @@ export type UpdateShippingMethodBody = z.infer<typeof updateShippingMethodBodySc
 export const shipmentSchema = z.object({
   id: uuid(),
   orderId: uuid(),
-  methodId: uuid().optional(),
-  trackingNumber: z.string().optional(),
+  methodId: uuid().nullish(),
+  carrier: z.string().nullish(),
+  trackingUrl: z.string().nullish(),
+  method: z.object({ nameFa: z.string(), carrier: z.string().nullish() }).nullish(),
+  trackingNumber: z.string().nullish(),
   status: shipmentStatusEnum,
-  shippedAt: timestamptz().optional(),
-  deliveredAt: timestamptz().optional(),
+  shippedAt: timestamptz().nullish(),
+  deliveredAt: timestamptz().nullish(),
   createdAt: timestamptz(),
 });
 export type Shipment = z.infer<typeof shipmentSchema>;
 
 export const updateShipmentBodySchema = z.object({
-  trackingNumber: z.string().max(100).optional(),
+  trackingNumber: z.string().transform(normalizeTrackingNumber).pipe(z.string().max(100)).optional(),
+  carrier: z.string().trim().min(1).max(100).optional(),
+  trackingUrl: z.string().trim().max(2048).refine((v) => !v || Boolean(safeTrackingUrl(v)), "لینک رهگیری باید یک نشانی معتبر https باشد.").optional(),
   status: shipmentStatusEnum.optional(),
 });
 export type UpdateShipmentBody = z.infer<typeof updateShipmentBodySchema>;
+
+export const createShipmentBodySchema = updateShipmentBodySchema.omit({ status: true }).extend({
+  orderId: uuid(),
+  carrier: z.string().trim().min(1).max(100),
+  trackingNumber: z.string().transform(normalizeTrackingNumber).pipe(z.string().min(1).max(100)),
+});
+export type CreateShipmentBody = z.infer<typeof createShipmentBodySchema>;
 
 // ─── User / Auth ────────────────────────────────────────────────────────
 

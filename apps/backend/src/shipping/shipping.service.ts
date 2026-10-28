@@ -7,6 +7,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import type {
   CreateShippingMethodBody,
+  CreateShipmentBody,
   UpdateShipmentBody,
   UpdateShippingMethodBody,
 } from "@onito/shared-types";
@@ -149,7 +150,72 @@ export class ShippingService {
 
   // ── Shipments ─────────────────────────────────────────────────────────
 
+  private assertShipmentAccess(
+    order: { items: { product: { publisherId: string | null } }[] },
+    user: AuthUser
+  ) {
+    if (
+      user.roles.includes("publisher") &&
+      (!user.publisherId || !order.items.some((item) => item.product.publisherId === user.publisherId))
+    ) {
+      throw new ForbiddenException("دسترسی غیرمجاز — این محموله شامل محصولات شما نیست.");
+    }
+  }
+
+  async createShipment(body: CreateShipmentBody, user: AuthUser, ip?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: body.orderId },
+      select: {
+        id: true,
+        orderStatus: true,
+        items: { select: { product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+    this.assertShipmentAccess(order, user);
+    if (["cancelled", "refunded"].includes(order.orderStatus)) {
+      throw new BadRequestException("برای سفارش لغو یا مسترد شده نمی‌توان مرسوله ثبت کرد.");
+    }
+    const shipment = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.shipment.create({
+        data: {
+          orderId: body.orderId,
+          carrier: body.carrier,
+          trackingNumber: body.trackingNumber,
+          trackingUrl: body.trackingUrl || null,
+          status: "pending",
+        },
+      });
+      await this.notifications.notifyForOrder(body.orderId, {
+        toCustomer: true,
+        type: "shipment",
+        titleFa: "کد رهگیری سفارش ثبت شد",
+        bodyFa: `کد رهگیری مرسوله شما: ${body.trackingNumber}`,
+        entityKind: "Shipment",
+        entityId: created.id,
+      }, tx);
+      return created;
+    });
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "CREATE_SHIPMENT",
+      entityKind: "Shipment",
+      entityId: shipment.id,
+      newValue: {
+        orderId: body.orderId,
+        carrier: body.carrier,
+        trackingNumber: body.trackingNumber,
+        trackingUrl: body.trackingUrl || null,
+      },
+    });
+    return shipment;
+  }
+
   async listShipments(query: Record<string, unknown>, user: AuthUser) {
+    if (user.roles.includes("publisher") && !user.publisherId) {
+      throw new ForbiddenException("حساب ناشر به ناشری متصل نیست.");
+    }
     const params = parsePagination(query);
     const where: Prisma.ShipmentWhereInput = {};
     if (typeof query.status === "string" && query.status) {
@@ -226,14 +292,7 @@ export class ShippingService {
     });
     if (!shipment) throw new NotFoundException("محموله یافت نشد.");
 
-    if (isPublisher(user)) {
-      const hasOwnProduct = shipment.order.items.some(
-        (i) => i.product.publisherId === user.publisherId
-      );
-      if (!hasOwnProduct) {
-        throw new ForbiddenException("دسترسی غیرمجاز — این محموله شامل محصولات شما نیست.");
-      }
-    }
+    this.assertShipmentAccess(shipment.order, user);
 
     return shipment;
   }
@@ -247,12 +306,28 @@ export class ShippingService {
   async updateShipment(id: string, body: UpdateShipmentBody, user: AuthUser, ip?: string) {
     const shipment = await this.prisma.shipment.findUnique({
       where: { id },
-      include: { order: { select: { id: true, orderStatus: true } } },
+      include: {
+        order: {
+          select: {
+            id: true,
+            orderStatus: true,
+            items: { select: { product: { select: { publisherId: true } } } },
+          },
+        },
+      },
     });
     if (!shipment) throw new NotFoundException("محموله یافت نشد.");
+    this.assertShipmentAccess(shipment.order, user);
+    if (["cancelled", "refunded"].includes(shipment.order.orderStatus)) {
+      throw new BadRequestException("مرسوله سفارش لغو یا مسترد شده قابل تغییر نیست.");
+    }
 
-    const status = body.status;
-    if (status && status === shipment.status) {
+    // A panel may submit the current status while correcting its tracking code.
+    const status = body.status !== shipment.status ? body.status : undefined;
+    const trackingChanged = body.trackingNumber !== undefined && body.trackingNumber !== (shipment.trackingNumber ?? "");
+    const carrierChanged = body.carrier !== undefined && body.carrier !== shipment.carrier;
+    const urlChanged = body.trackingUrl !== undefined && (body.trackingUrl || null) !== shipment.trackingUrl;
+    if (body.status === shipment.status && !trackingChanged && !carrierChanged && !urlChanged) {
       throw new BadRequestException("وضعیت محموله تغییر نکرده است.");
     }
 
@@ -262,6 +337,8 @@ export class ShippingService {
         where: { id },
         data: {
           ...(body.trackingNumber !== undefined ? { trackingNumber: body.trackingNumber } : {}),
+          ...(body.carrier !== undefined ? { carrier: body.carrier } : {}),
+          ...(body.trackingUrl !== undefined ? { trackingUrl: body.trackingUrl || null } : {}),
           ...(status
             ? {
                 status,
@@ -334,6 +411,16 @@ export class ShippingService {
         }
       }
 
+      if (!status && body.trackingNumber && body.trackingNumber !== shipment.trackingNumber) {
+        await this.notifications.notifyForOrder(shipment.orderId, {
+          toCustomer: true,
+          type: "shipment",
+          titleFa: "کد رهگیری سفارش به‌روزرسانی شد",
+          bodyFa: `کد رهگیری مرسوله شما: ${body.trackingNumber}`,
+          entityKind: "Shipment",
+          entityId: id,
+        }, tx);
+      }
       return updated;
     });
 
@@ -346,10 +433,14 @@ export class ShippingService {
       previousValue: {
         status: shipment.status,
         trackingNumber: shipment.trackingNumber,
+        carrier: shipment.carrier,
+        trackingUrl: shipment.trackingUrl,
       },
       newValue: {
         status: result.status,
         trackingNumber: result.trackingNumber,
+        carrier: result.carrier,
+        trackingUrl: result.trackingUrl,
       },
     });
 

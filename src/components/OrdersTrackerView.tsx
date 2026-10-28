@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { OrderShipments } from './OrderShipments';
 import {
   ClipboardList,
   CheckCircle2,
@@ -680,6 +681,8 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                         </div>
 
                         {/* Production / Shipping Timeline for Kickstarter */}
+                        <OrderShipments shipments={order.shipments} />
+
                         {order.items.some(i => i.isKickstarter) && (
                           <div className="bg-[var(--cs-surface-raised)] p-4 rounded-xl border border-[var(--cs-border-subtle)] space-y-2">
                             <span className="text-xs font-bold text-violet-600 dark:text-violet-400 flex items-center gap-1">

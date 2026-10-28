@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw, RotateCcw, MapPin, MessageSquare, Phone, AlertTriangle } from "lucide-react";
 import type { OrderStatus } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
+import { OrderShipmentsEditor } from "@/components/OrderShipmentsEditor";
 import {
   formatToman,
   formatDateFa,
@@ -98,6 +99,7 @@ interface OrderInstallment {
 }
 
 interface OrderDetail {
+  shipments?: import("@onito/shared-types").Shipment[];
   id: string;
   orderNumber: string;
   totalItemsToman: number;
@@ -461,6 +463,9 @@ export default function OrderDetailPage() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-3">
+          <OrderShipmentsEditor orderId={order.id} orderStatus={order.orderStatus} shipments={order.shipments} onSaved={() => fetchOrder(true)} />
+        </div>
         <div className="lg:col-span-2 space-y-4">
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center justify-between">

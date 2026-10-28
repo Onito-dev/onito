@@ -458,7 +458,7 @@ export class OrdersService {
             },
           },
         },
-        shipments: true,
+        shipments: { include: { method: { select: { nameFa: true, carrier: true } } }, orderBy: { createdAt: "asc" } },
       },
     });
     if (!order) throw new NotFoundException("سفارش یافت نشد.");
@@ -723,6 +723,7 @@ export class OrdersService {
           recipientName: true,
           recipientPhone: true,
           customerNotes: true,
+          shipments: { include: { method: { select: { nameFa: true, carrier: true } } }, orderBy: { createdAt: "asc" } },
           address: {
             select: {
               id: true,

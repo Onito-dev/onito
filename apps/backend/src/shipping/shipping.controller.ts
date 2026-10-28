@@ -13,11 +13,13 @@ import {
 import type { FastifyRequest } from "fastify";
 import type {
   CreateShippingMethodBody,
+  CreateShipmentBody,
   UpdateShipmentBody,
   UpdateShippingMethodBody,
 } from "@onito/shared-types";
 import {
   createShippingMethodBodySchema,
+  createShipmentBodySchema,
   updateShipmentBodySchema,
   updateShippingMethodBodySchema,
 } from "@onito/shared-types";
@@ -96,6 +98,17 @@ export class ShippingController {
 
   // ── Shipments ───────────────────────────────────────────────────────
 
+  @Post("shipments")
+  @UseGuards(AuthGuard, PermissionsGuard)
+  @Permissions("shipping.update", "orders.update")
+  async createShipment(
+    @Body(new ZodValidationPipe(createShipmentBodySchema)) body: CreateShipmentBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.shipping.createShipment(body, user, req.ip) };
+  }
+
   @Get("shipments")
   @UseGuards(AuthGuard, PermissionsGuard)
   @Permissions("shipping.read")
@@ -112,7 +125,7 @@ export class ShippingController {
 
   @Patch("shipments/:id")
   @UseGuards(AuthGuard, PermissionsGuard)
-  @Permissions("shipping.update")
+  @Permissions("shipping.update", "orders.update")
   async updateShipment(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(updateShipmentBodySchema)) body: UpdateShipmentBody,

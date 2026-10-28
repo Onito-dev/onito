@@ -25,6 +25,7 @@ import { resolveOrderVendor } from '../lib/order-mapper';
 import { canPayOrder, isCustomerOrderVisible } from '../lib/customer-orders';
 import { useAuth, readStoredAccessToken } from '../context/AuthContext';
 import { ReceiptUploadModal, ReceiptUploadTarget } from './ReceiptUploadModal';
+import { OrderShipments } from './OrderShipments';
 
 interface OrderDetailViewProps {
   orderId: string;
@@ -258,6 +259,8 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
           ) : null}
         </div>
       </div>
+
+      <OrderShipments shipments={order.shipments} />
 
       {/* Items + add-ons */}
       <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">

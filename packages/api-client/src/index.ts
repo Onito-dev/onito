@@ -16,6 +16,7 @@ import type {
   UpdateOrderItemBody,
   UpdateOrderStatusBody,
   CreateShippingMethodBody,
+  CreateShipmentBody,
   Customer,
   DashboardStats,
   Inventory,
@@ -637,6 +638,11 @@ export function createClient(options: ClientOptions) {
         public: () => request<ShippingMethod[]>("/v1/shipping/methods/public"),
       },
       shipments: {
+        create: (body: CreateShipmentBody) =>
+          request<Shipment>("/v1/shipping/shipments", {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
         list: (params: PaginationParams = {}) =>
           request<Paginated<Shipment>>("/v1/shipping/shipments", {}, params),
         get: (id: string) => request<Shipment>(`/v1/shipping/shipments/${id}`),

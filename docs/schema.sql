@@ -574,6 +574,8 @@ CREATE TABLE shipments (
   order_id       UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   method_id      UUID REFERENCES shipping_methods(id) ON DELETE SET NULL,
   tracking_number TEXT,
+  carrier        TEXT,
+  tracking_url   TEXT,
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending','shipped','in_transit','delivered','returned')),
   shipped_at     TIMESTAMPTZ,

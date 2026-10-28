@@ -26,6 +26,7 @@
     "test:inventory:imports:migration": "node scripts/test-imported-stock-migration.mjs",
     "test:orders:cancellation": "node scripts/test-order-cancellation.cjs",
     "test:orders:ui": "node scripts/test-admin-order-ui.mjs",
+    "test:orders:tracking": "node scripts/test-shipment-tracking.cjs",
     "test:seo:indexing": "node scripts/check-seo-indexing.mjs",
     "test:seo:storefront": "node scripts/check-seo-storefront.mjs",
     "test:seo:domain": "node scripts/check-seo-domain.cjs",

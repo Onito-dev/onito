@@ -34,6 +34,7 @@ import {
 import { User, Order, UserAddress, WalletTransaction, Vendor } from '../types';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { OrderInstallmentsModal } from './OrderInstallmentsModal';
+import { OrderShipments } from './OrderShipments';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
@@ -951,6 +952,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                       </div>
 
                       {/* Order Items */}
+                      <OrderShipments shipments={order.shipments} />
+
                       <div className="space-y-2">
                         {order.items.map((item, i) => (
                           <div key={i} className="flex items-center justify-between text-xs text-[var(--cs-text-secondary)]">

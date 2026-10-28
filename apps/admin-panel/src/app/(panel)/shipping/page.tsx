@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { shippingCarrierLabel } from "@onito/shared-types/shipping";
 import { Search, Save, Plus, Pencil, X } from "lucide-react";
 import type { ShippingMethod, Shipment, CreateShippingMethodBody } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
@@ -413,13 +415,16 @@ export default function ShippingPage() {
                     <React.Fragment key={s.id}>
                       <tr className="transition-colors hover:bg-slate-50">
                         <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                          {s.orderId.slice(0, 8)}…
+                          <Link href={`/orders/${s.orderId}`} className="text-indigo-600 hover:underline">
+                            {s.orderId.slice(0, 8)}…
+                          </Link>
                         </td>
                         <td className="px-4 py-3">
                           <Badge tone={meta.tone}>{meta.label}</Badge>
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-600">
                           {s.trackingNumber ?? "—"}
+                          {(s.carrier || s.method?.carrier) && <span className="mt-1 block font-sans text-[11px] text-slate-400">{shippingCarrierLabel(s.carrier || s.method?.carrier)}</span>}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-500">
                           {formatDateFa(s.shippedAt)}

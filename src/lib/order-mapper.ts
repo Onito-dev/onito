@@ -250,6 +250,7 @@ function mapAddress(raw?: JsonObject | null): UserAddress {
 
 export function mapBackendOrder(raw: JsonObject): Order {
   const itemsRaw = Array.isArray(raw.items) ? raw.items : [];
+  const shipments = Array.isArray(raw.shipments) ? raw.shipments : [];
   const installmentsRaw = Array.isArray(raw.installments) ? raw.installments : [];
   const paymentsRaw = Array.isArray(raw.payments) ? raw.payments : [];
   const latestPayment = (paymentsRaw[0] as JsonObject | undefined) ?? undefined;
@@ -407,6 +408,21 @@ export function mapBackendOrder(raw: JsonObject): Order {
       address,
     },
     items,
+    shipments: shipments.filter((s) => s && typeof s === 'object').map((s: JsonObject) => {
+      const method = (s.method ?? {}) as JsonObject;
+      return {
+        id: String(s.id ?? ''), orderId: String(s.orderId ?? raw.id ?? ''),
+        methodId: s.methodId ? String(s.methodId) : undefined,
+        carrier: s.carrier ? String(s.carrier) : method.carrier ? String(method.carrier) : undefined,
+        trackingNumber: s.trackingNumber ? String(s.trackingNumber) : undefined,
+        trackingUrl: s.trackingUrl ? String(s.trackingUrl) : undefined,
+        status: String(s.status ?? 'pending') as NonNullable<Order['shipments']>[number]['status'],
+        shippedAt: s.shippedAt ? String(s.shippedAt) : undefined,
+        deliveredAt: s.deliveredAt ? String(s.deliveredAt) : undefined,
+        createdAt: String(s.createdAt ?? raw.createdAt ?? ''),
+        method: method.nameFa ? { nameFa: String(method.nameFa), carrier: method.carrier ? String(method.carrier) : undefined } : undefined,
+      };
+    }),
     totalItemsPriceToman: toNumber(raw.totalItemsToman),
     totalAmountToman: toNumber(raw.finalPayableToman),
     discountAmountToman: toNumber(raw.discountToman),

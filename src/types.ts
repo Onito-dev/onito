@@ -416,6 +416,7 @@ export interface CardToCardDetails {
 }
 
 export interface Order {
+  shipments?: import('@onito/shared-types/shipping').ShipmentTracking[];
   id: string;
   orderNumber: string;
   userId: string;

@@ -973,6 +973,8 @@ model Shipment {
   orderId        String    @map("order_id") @db.Uuid
   methodId       String?   @map("method_id") @db.Uuid
   trackingNumber String?   @map("tracking_number")
+  carrier        String?
+  trackingUrl    String?   @map("tracking_url")
   status         String    @default("pending")
   shippedAt      DateTime? @map("shipped_at") @db.Timestamptz()
   deliveredAt    DateTime? @map("delivered_at") @db.Timestamptz()
