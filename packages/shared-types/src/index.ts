@@ -58,9 +58,8 @@ const phoneField = () =>
  * only thing that can decide whether a code is correct, so pinning an exact
  * length here would reject codes the gateway would have accepted.
  *
- * Exported because the monitor reports it: a backend still running the older
- * fixed-length rule answers «درخواست نامعتبر است» for every real 5-digit code,
- * which is invisible until a customer tries to log in.
+ * Exported for authenticated backend diagnostics, so deployments can report
+ * the validation rule they enforce.
  */
 export const OTP_PATTERN = /^\d{4,12}$/;
 

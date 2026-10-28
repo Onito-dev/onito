@@ -1,18 +1,12 @@
 # Onito backend (NestJS + Fastify + Prisma), port 4000.
 # Build context is the repository root.
-# The @onito/shared-types package ships raw TypeScript and is required at
-# runtime, so its source stays in the final image together with the
-# hoisted production node_modules.
+# Workspace packages are compiled to CommonJS for the plain Node.js runtime.
 
 FROM node:22-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=development
-# The SAME five workspace manifests are copied here as in the other four
-# Dockerfiles, which keeps this `deps` stage byte-identical everywhere: BuildKit
-# then builds it once per lockfile, so this service runs `npm ci` and the other
-# four log CACHED for this stage. The backend's dev deps (Nest CLI, tsx, Prisma
-# engines) dominate that install, so the other four images get it for free.
-# Add a new workspace manifest to ALL FIVE Dockerfiles, never to one of them.
+# Keep the same workspace manifests and install command in all four service
+# Dockerfiles so BuildKit can reuse this dependency stage across builds.
 COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
@@ -20,11 +14,8 @@ COPY packages/logger/package.json packages/logger/
 COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
-COPY apps/monitor/package.json apps/monitor/
-# Cache mount: repeat builds reuse npm's download cache instead of fetching
-# every tarball again. Keep this stage byte-identical across the five Dockerfiles
-# so the content-addressed build cache is reused instead of reinstalling.
-RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
+# The shared npm cache survives dependency-stage invalidation.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev --no-audit --no-fund
 
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -37,11 +28,38 @@ COPY --from=deps /app/apps/backend/node_modules ./apps/backend/node_modules
 COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY apps/backend ./apps/backend
+COPY docker/compile-workspace-runtime.cjs ./docker/compile-workspace-runtime.cjs
 WORKDIR /app/apps/backend
 # Placeholder database URL: prisma generate only needs the env var present.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
+ENV CHECKPOINT_DISABLE=1
 # Cache the Prisma engine download across builds (it re-downloads otherwise).
 RUN --mount=type=cache,target=/root/.cache/prisma npx prisma generate && npm run build
+RUN node /app/docker/compile-workspace-runtime.cjs /out/packages
+
+# Install only the backend's production tree. Prisma and tsx are production
+# dependencies because migrations and the optional seed commands run here.
+# No Next.js, React, SWC or Nest CLI is copied into the runtime image.
+FROM node:22-alpine AS runtime-deps
+WORKDIR /app
+ENV NODE_ENV=production
+ENV CHECKPOINT_DISABLE=1
+ENV PRISMA_SKIP_POSTINSTALL_GENERATE=true
+RUN apk add --no-cache openssl
+COPY package.json package-lock.json ./
+COPY packages/shared-types/package.json packages/shared-types/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/logger/package.json packages/logger/
+COPY apps/backend/package.json apps/backend/
+COPY apps/admin-panel/package.json apps/admin-panel/
+COPY apps/publisher-panel/package.json apps/publisher-panel/
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/root/.cache/prisma \
+    npm ci --omit=dev --workspace=apps/backend --include-workspace-root=false --no-audit --no-fund \
+    && mkdir -p apps/backend/node_modules
+# Preserve the generated client and the correct Alpine/OpenSSL query engine.
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+RUN node -e "const backend = require('node:module').createRequire('/app/apps/backend/package.json'); for (const name of ['next', 'react', '@nestjs/cli']) { try { backend.resolve(name); throw new Error(name + ' must not be in the runtime'); } catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; } }"
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
@@ -52,11 +70,12 @@ ENV PORT=4000
 ENV CHECKPOINT_DISABLE=1
 RUN apk add --no-cache openssl \
   && addgroup -S nestjs && adduser -S nestjs -G nestjs
-COPY --from=build --chown=nestjs:nestjs /app/node_modules ./node_modules
-COPY --from=build --chown=nestjs:nestjs /app/apps/backend/node_modules ./apps/backend/node_modules
+COPY --from=runtime-deps --chown=nestjs:nestjs /app/node_modules ./node_modules
+COPY --from=runtime-deps --chown=nestjs:nestjs /app/apps/backend/node_modules ./apps/backend/node_modules
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/dist ./apps/backend/dist
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/package.json ./apps/backend/package.json
-COPY --from=build --chown=nestjs:nestjs /app/packages ./packages
+COPY --from=build --chown=nestjs:nestjs /out/packages ./packages
+RUN node --no-experimental-strip-types -e "require('./apps/backend/dist/app.module.js')"
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/prisma ./apps/backend/prisma
 # Helper imported by prisma/seed.ts so the seed runs inside this image.
 COPY --from=build --chown=nestjs:nestjs /app/apps/backend/src/auth/crypto.util.ts ./apps/backend/src/auth/crypto.util.ts

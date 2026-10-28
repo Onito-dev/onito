@@ -34,8 +34,6 @@ services:
       MIGRATE_RECOVERY: '${MIGRATE_RECOVERY:-auto}'
       MIGRATE_MAX_ATTEMPTS: '${MIGRATE_MAX_ATTEMPTS:-6}'
       MIGRATE_MAX_RECOVERY_ROUNDS: '${MIGRATE_MAX_RECOVERY_ROUNDS:-6}'
-      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
-      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
       # Uploaded product images. MUST match the volume below — the directory
       # lives in the container's writable layer, so without the mount every
       # redeploy deletes every picture the panels uploaded.
@@ -78,9 +76,6 @@ services:
       SITE_INDEXABLE: '${STOREFRONT_SITE_INDEXABLE:-true}'
       NODE_ENV: production
       PORT: 3000
-      # Server-side proxies report failures to the monitor (@onito/logger).
-      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
-      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3000:3000'
     networks:
@@ -115,8 +110,6 @@ services:
       # Runtime address of the backend for the /backend-api proxy
       BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
       BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
-      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
-      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3001:3001'
     networks:
@@ -145,8 +138,6 @@ services:
       # Runtime address of the backend for the /backend-api proxy
       BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
       BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
-      MONITOR_URL: '${MONITOR_URL:-http://monitor:3003}'
-      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
     ports:
       - '3002:3002'
     networks:
@@ -160,45 +151,11 @@ services:
       retries: 3
       start_period: 15s
 
-  monitor:
-    build:
-      context: .
-      dockerfile: docker/monitor.Dockerfile
-    image: onito/monitor
-    init: true
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      PORT: 3003
-      MONITOR_AUTH_TOKEN: '${MONITOR_AUTH_TOKEN:-}'
-      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
-      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
-      PANEL_URL: '${PANEL_URL:-https://panel.onito.ir}'
-      PUBLISHER_URL: '${PUBLISHER_URL:-https://publisher.onito.ir}'
-      STOREFRONT_URL: '${STOREFRONT_URL:-https://new.onito.ir}'
-      # Probed by the "service status" tab so OTP/SMS outages are visible.
-      OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-https://sms.dipy.ir}'
-    ports:
-      - '3003:3003'
-    networks:
-      - coolify
-    volumes:
-      - monitor-data:/app/apps/monitor/data
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - 'node -e "fetch(''http://127.0.0.1:3003/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-
 networks:
   coolify:
     external: true
 
 volumes:
-  monitor-data:
   # Product images uploaded from the admin/publisher panels: a named volume so
   # `docker compose up --build` keeps them instead of wiping the whole catalog's
   # media on every deploy.

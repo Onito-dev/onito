@@ -56,8 +56,6 @@ async function start(indexable = true) {
     env: {
       ...process.env,
       BACKEND_URL: `http://127.0.0.1:${backendPort}`,
-      MONITOR_URL: `http://127.0.0.1:${backendPort}`,
-      MONITOR_AUTH_TOKEN: 'seo-preview-fixture',
       SITE_URL: 'https://onito.ir',
       SITE_INDEXABLE: String(indexable),
       NEXT_TELEMETRY_DISABLED: '1',

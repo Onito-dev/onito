@@ -23,7 +23,7 @@ Companion file: [`docs/schema.sql`](./schema.sql) — full PostgreSQL DDL.
 | Backend | **NestJS 11 (Modular Monolith) on Fastify 5 adapter** + **Prisma** + PostgreSQL |
 | Data layer | `src/data/mockData.ts` fixtures → `src/lib/store.ts` in-memory global store (demo fallback only) |
 | Auth | Backend has password/OTP login, JWT access/refresh, RBAC and publisher isolation; some legacy storefront SSO/mock paths remain |
-| Observability | `@onito/logger` (console + remote batch transport) → `apps/monitor` (port 3003): log stream, live service/database/OTP-gateway status, retention in `data/logs.jsonl` — see `docs/monitoring.md` |
+| Observability | `@onito/logger` writes local console logs; public liveness and authenticated system health endpoints — see `docs/operations.md` |
 | Integrations | Gemini (unused) |
 | UI | `src/App.tsx` single client component holding **all** state + business logic |
 

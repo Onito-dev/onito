@@ -1,6 +1,6 @@
 # Onito — Docker Compose Deployment
 
-Five containers on one host, built from the repo's Dockerfiles:
+Four containers on one host, built from the repo's Dockerfiles:
 
 | Service | Port | Public URL |
 |---|---|---|
@@ -8,7 +8,6 @@ Five containers on one host, built from the repo's Dockerfiles:
 | `backend` | 4000 | `https://api.onito.ir` |
 | `admin` | 3001 | `https://admin.onito.ir` |
 | `publisher` | 3002 | `https://publisher.onito.ir` |
-| `monitor` | 3003 | internal only (`/api/*` is token-protected) |
 
 ## 1. Get the code on the server
 
@@ -146,18 +145,15 @@ docker compose logs backend    # look for "database schema is up to date"
 
 ## 8. Persistent data (volumes)
 
-Two directories live outside the image and must outlive the container,
-otherwise a redeploy silently destroys them:
+Uploaded product images must live outside the image so they survive redeploys:
 
 | What | Container path | Compose volume |
 | --- | --- | --- |
 | Product images uploaded from the panels | `/app/apps/backend/uploads` (`UPLOAD_DIR`) | `backend-uploads` |
-| Monitor logs / health history | `/app/apps/monitor/data` | `monitor-data` |
 
-`docker-compose.yaml` declares both, so a compose deploy needs nothing extra.
-Symptoms when the volume is missing: pictures uploaded before a rebuild become
-broken images (the files only ever existed in the container's writable layer),
-and the monitor dashboard starts empty.
+`docker-compose.yaml` declares this volume, so a compose deploy needs nothing extra.
+When it is missing, pictures uploaded before a rebuild become broken images
+because the files only ever existed in the container's writable layer.
 
 Check what is actually mounted:
 
@@ -168,16 +164,15 @@ docker inspect --format '{{range .Mounts}}{{.Name}} -> {{.Destination}}{{"\n"}}{
 **On Coolify it depends on how the services are deployed:**
 
 - **As one "Docker Compose" resource** (this repo's `docker-compose.yaml`):
-  both volumes are created and kept across deploys. Coolify prefixes their
-  names with the application UUID, so they do not show up as plain
+  the volume is created and kept across deploys. Coolify prefixes its
+  name with the application UUID, so it does not show up as plain
   `backend-uploads` in `docker volume ls`. Only a redeploy that deletes volumes
   wipes them.
 - **As separate Applications** (one per service, each built from its own
-  Dockerfile): the compose file is *not* used, so add the mount in each app
+  Dockerfile): the compose file is *not* used, so add the mount in the backend app
   under **Configuration → Persistent Storage → Add → Volume Mount** (no source
   path, so Docker manages the location): backend → name `backend-uploads`,
-  destination `/app/apps/backend/uploads`; monitor → name `monitor-data`,
-  destination `/app/apps/monitor/data`.
+  destination `/app/apps/backend/uploads`.
 
 ### Bind-mounting the uploads to a host directory instead
 
@@ -216,12 +211,11 @@ Either way — volume or bind mount — the data still lives on that one server,
 schedule a backup that leaves it (Coolify can archive storage mounts; a nightly
 `tar` of the directory next to the database dump also works).
 
-Both images create their directory with the container user's ownership
-(`nestjs` / `nextjs`), because Docker creates a named volume's mount point as
+The backend image creates its uploads directory with the container user's ownership
+(`nestjs`), because Docker creates a named volume's mount point as
 root while the services deliberately run as non-root. (This is what matters for
 named volumes; a bind mount keeps the host directory's own owner instead — see
-above.) If you point `UPLOAD_DIR`
-(or the monitor's data dir) somewhere else, create that path in the image too —
+above.) If you point `UPLOAD_DIR` somewhere else, create that path in the image too —
 a path without the `mkdir`/`chown` fails with a permission error instead of
 storing anything.
 
@@ -247,22 +241,26 @@ otherwise the host each upload arrived on is baked into the stored URL.
 - The backend enables `trustProxy`, so rate limiting buckets real client IPs
   correctly behind proxies.
 - The `@onito/*` workspace packages ship raw TypeScript; the images are
-  built to carry what each service needs at runtime — no registry or npm
-  publish step is involved.
+  transpiled by Next.js or compiled to CommonJS for the backend's plain Node.js
+  runtime. No registry or npm publish step is involved.
 
 ### Build performance
 
-Every Dockerfile is a three-stage build (`deps` → `build` → `runtime`) and only
-runs as much of the workspace as its own service needs:
+The Next.js Dockerfiles use three stages (`deps` → `build` → `runtime`). The
+backend adds a `runtime-deps` stage to install only its production dependencies:
 
-- **Trimmed `deps` stage.** npm workspaces install exactly the workspaces whose
-  `package.json` is present in the image, so each Next.js image installs its own
-  app plus its `@onito/*` deps only — ~114–118 packages instead of all ~438
-  (the backend stays ~434, because its tree is dominated by the Nest/Prisma
-  tooling that every workspace pull-in would not change). Naming all services
-  in every `deps` stage meant five full-monorepo installs per deploy. If a
-  service starts importing another workspace package, add that workspace's
-  `package.json` to its `deps` stage too, or the image will install without it.
+- **Shared `deps` stage.** All four Dockerfiles copy the same workspace
+  manifests and run the same `npm ci` command, so BuildKit can reuse the install
+  across service builds. Add any new workspace manifest to all four files.
+- **Backend production dependencies.** The final backend image excludes the
+  storefront dependencies and build tools. Prisma CLI and tsx remain available
+  for migrations and seed commands. The generated Prisma client and its native
+  query engine are copied from the build stage.
+- **Compiled workspace runtime.** `docker/compile-workspace-runtime.cjs` emits
+  CommonJS copies of `shared-types` and `logger`, including package subpath
+  exports. The backend image checks that its modules load in plain Node.js
+  without TypeScript support. Run `npm run build:backend` and then
+  `npm run test:backend:runtime` to check this locally.
 - **BuildKit cache mounts.** `npm ci` mounts `/root/.npm` and the Next.js builds
   mount `.next/cache`, so repeat deploys reuse downloaded tarballs and compiled
   pages. This needs BuildKit (Docker's default builder since v23; Coolify uses
@@ -271,10 +269,12 @@ runs as much of the workspace as its own service needs:
   traced files land in the runtime image; `public/` is copied explicitly because
   standalone output excludes it.
 - **Non-root runtime.** The backend runs as `nestjs`, the panels as `nextjs`.
-  `/app/apps/backend/uploads` and `/app/apps/monitor/data` are created with the
-  service user's ownership in the image, so the `backend-uploads` and
-  `monitor-data` named volumes (which Docker creates as root) stay writable —
+  `/app/apps/backend/uploads` is created with the backend user's ownership in
+  the image, so the `backend-uploads` named volume stays writable —
   see [Persistent data](#8-persistent-data-volumes).
 - **Healthchecks.** Every service defines one, so `docker compose ps` shows
   `healthy` instead of a black box; the backend checks `/api/health`, the
   Next.js services check `/`.
+
+For separate Coolify applications on a small server, see
+[`deploy-coolify.md`](deploy-coolify.md) for build concurrency and watch paths.

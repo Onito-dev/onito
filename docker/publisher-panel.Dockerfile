@@ -4,12 +4,8 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 ENV NODE_ENV=development
-# The SAME five workspace manifests are copied here as in the other four
-# Dockerfiles, which keeps this `deps` stage byte-identical everywhere: BuildKit
-# then builds it once per lockfile, so one service runs `npm ci` and the other
-# four log CACHED for this stage. Listing only this panel's manifests would make
-# the stage unique again and every service would install its own tree (~4 extra
-# installs on a cold builder). Add a new workspace manifest to ALL FIVE files.
+# Keep the same workspace manifests and install command in all four service
+# Dockerfiles so BuildKit can reuse this dependency stage across builds.
 COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
@@ -17,11 +13,8 @@ COPY packages/logger/package.json packages/logger/
 COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
-COPY apps/monitor/package.json apps/monitor/
-# BuildKit cache mount (shared across builds on this daemon, survives layer
-# invalidation). Keep this stage byte-identical across the five Dockerfiles
-# so the content-addressed build cache is reused instead of reinstalling.
-RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
+# The shared npm cache survives dependency-stage invalidation.
+RUN --mount=type=cache,target=/root/.npm npm ci --include=dev --no-audit --no-fund
 
 FROM node:22-alpine AS build
 WORKDIR /app

@@ -148,8 +148,11 @@ npm run typecheck:all    # every workspace, or: npm run ci -> prisma + types + b
 npm run build:backend    # nest build
 ```
 
-`.github/workflows/ci.yml` runs those checks (plus the storefront, both panels
-and the monitor builds) on every push to `main` and on every pull request.
+`.github/workflows/ci.yml` runs those checks (plus the storefront and both panel
+builds) on every push to `main` and on every pull request.
+
+Service logs and health endpoints are described in [`docs/operations.md`](docs/operations.md).
+For separate Coolify applications, see [`docs/deploy-coolify.md`](docs/deploy-coolify.md).
 
 ## Visual theme
 

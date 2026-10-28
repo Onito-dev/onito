@@ -24,7 +24,7 @@ export const configuration = () => {
   cookieSecret: process.env.COOKIE_SECRET || "cookie-secret-change-me",
   corsOrigins: (
     process.env.CORS_ORIGINS ||
-    "http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir,https://new.onito.ir"
+    "http://localhost:3000,http://localhost:3001,http://localhost:3002,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir,https://new.onito.ir"
   )
     .split(",")
     .map((s) => s.trim().replace(/\/+$/, ""))
@@ -37,10 +37,6 @@ export const configuration = () => {
   otpGatewayUrl: process.env.OTP_GATEWAY_URL || "",
   otpGatewayApiKey: process.env.OTP_GATEWAY_API_KEY || "",
   otpGatewayApiSecret: process.env.OTP_GATEWAY_API_SECRET || "",
-  // Shared secret with the monitor service: used by @onito/logger to push
-  // logs and by GET /api/health/monitor for the deep health check.
-  monitorUrl: process.env.MONITOR_URL || "",
-  monitorAuthToken: process.env.MONITOR_AUTH_TOKEN || process.env.MONITOR_TOKEN || "",
   // Uploaded product media. `uploadDir` MUST be a mounted volume in production:
   // it lives in the container's writable layer, so without one every redeploy
   // silently deletes every picture the panels uploaded.

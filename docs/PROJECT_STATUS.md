@@ -3,9 +3,22 @@
 > Written for future agents (AI or human) that pick up this repository.
 > Companion docs: [`docs/architecture.md`](architecture.md) (design + phases),
 > [`docs/schema.sql`](schema.sql) (PostgreSQL DDL),
-> [`docs/monitoring.md`](monitoring.md) (logs + service status), [`README.md`](../README.md),
+> [`docs/operations.md`](operations.md) (logs + health checks), [`README.md`](../README.md),
 > [`../.freebuff/run.md`](../.freebuff/run.md) (machine-specific runbook).
-> Last updated: **2026-10-05**.
+> Last updated: **2026-10-29**.
+>
+> **Current operations (2026-10-29):** the standalone monitor application,
+> remote log transport and token-based monitor health endpoint have been
+> removed. Local console logging, public liveness and authenticated system
+> diagnostics remain. Monitoring references in the dated entries below describe
+> historical behavior; use `docs/operations.md` for the current setup.
+>
+> **Coolify packaging (2026-10-29):** the backend image compiles its workspace
+> packages to CommonJS and installs a backend-only production dependency tree.
+> This fixes the plain Node `shared-types/src/shipping` import failure and avoids
+> copying frontend/build dependencies into the backend runtime. See
+> `docs/deploy-coolify.md`; `test:backend:runtime` checks module loading after the
+> backend build.
 
 ---
 
@@ -549,7 +562,7 @@ reported **۱۰۰٪** (it was computed from zero logs).
 backend, storefront, both panels and the monitor; `http://monitor:3003` only
 resolves inside the compose network (separate Coolify services need the public
 `https://monitor.onito.ir`). `OTP_GATEWAY_URL` on the monitor enables the
-gateway health card. See [`docs/monitoring.md`](monitoring.md).
+gateway health card. This setup has since been retired; see [`docs/operations.md`](operations.md).
 
 Verification: `npm run typecheck:all`, `build:backend`, storefront `build` and
 `build:monitor` all pass; the logger → monitor wire, the 401-requeue path, the

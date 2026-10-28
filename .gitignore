@@ -21,9 +21,6 @@ next-env.d.ts
 .freebuff/
 metadata.json
 
-# Monitor runtime data (log store, mounted as a volume in docker-compose)
-apps/monitor/data/
-
 # Uploaded product images (UPLOAD_DIR). Runtime data, not source: in production
 # this directory is a named volume (see docker-compose.yaml). Patterns are
 # anchored to runtime locations only — a bare `uploads/` also matched

@@ -27,7 +27,7 @@ const STATUS_CODES: Record<number, string> = {
  * Fastify plugins do not raise Nest `HttpException`s: `@fastify/rate-limit`
  * throws a plain `Error` carrying `statusCode = 429`. Checking only for
  * `HttpException` therefore reported every throttled request as a 500, which
- * told clients and the monitor that the server had crashed and hid the real
+ * reported a server crash to clients and logs and hid the real
  * signal ("slow down") behind an outage. Honour the framework's own status
  * when it is a valid HTTP error code.
  */

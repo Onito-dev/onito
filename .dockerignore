@@ -21,7 +21,6 @@ next-env.d.ts.bak
 **/.env
 **/.env.local
 **/.env*.local
-apps/monitor/data
 
 # Docs & scratch not needed inside images
 docs

@@ -26,7 +26,7 @@ export async function startSeoPreview(handler, { directory = '.', port: requeste
   let logs = '';
   const child = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
     cwd: resolve(directory), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, BACKEND_URL: `http://127.0.0.1:${backend.address().port}`, MONITOR_URL: `http://127.0.0.1:${backend.address().port}`, MONITOR_AUTH_TOKEN: 'seo-preview-fixture', SITE_URL: 'https://onito.ir', SITE_INDEXABLE: 'true', NEXT_TELEMETRY_DISABLED: '1' },
+    env: { ...process.env, BACKEND_URL: `http://127.0.0.1:${backend.address().port}`, SITE_URL: 'https://onito.ir', SITE_INDEXABLE: 'true', NEXT_TELEMETRY_DISABLED: '1' },
   });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-10000); });
   const origin = `http://127.0.0.1:${port}`;

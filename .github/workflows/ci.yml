@@ -3,7 +3,7 @@ name: CI
 # The repo shipped with no automation at all: nothing caught a broken type or a
 # failing build before merge. This is the smallest useful gate — install once,
 # then typecheck every workspace (storefront, backend, shared-types, api-client,
-# both panels, monitor) and build the deployables.
+# logger, both panels) and build the deployables.
 on:
   push:
     branches: [main]
@@ -54,14 +54,14 @@ jobs:
       - name: Build backend (NestJS)
         run: npm run build:backend
 
+      - name: Check plain Node.js backend runtime
+        run: npm run test:backend:runtime
+
       - name: Build storefront (Next.js)
         run: npm run build
 
       - name: Build admin & publisher panels
         run: npm run build -w apps/admin-panel && npm run build -w apps/publisher-panel
-
-      - name: Build monitor
-        run: npm run build:monitor
 
   smoke:
     name: Live smoke suites

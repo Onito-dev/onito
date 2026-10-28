@@ -55,8 +55,7 @@ async function fetchUncached<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch (err) {
-    // Only transport/5xx failures are reported to the monitor — a 4xx is a
-    // normal business answer here and would flood the log stream.
+    // Log transport/5xx failures locally; a 4xx is a normal business answer.
     storeLogger.error(`[Proxy Fail] ${init?.method ?? "GET"} ${path} - ${(err as Error).message}`, {
       url,
     });
