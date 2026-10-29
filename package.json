@@ -25,6 +25,7 @@
     "test:inventory:imports:migration": "node scripts/test-imported-stock-migration.mjs",
     "test:orders:cancellation": "node scripts/test-order-cancellation.cjs",
     "test:products:archive": "node scripts/test-product-archive.cjs",
+    "test:orders:legacy-installments": "node scripts/test-legacy-installment-orders.mjs",
     "test:orders:ui": "node scripts/test-admin-order-ui.mjs",
     "test:orders:tracking": "node scripts/test-shipment-tracking.cjs",
     "test:shipping:products": "node scripts/test-product-shipping.mjs",

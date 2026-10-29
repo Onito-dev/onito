@@ -648,6 +648,8 @@ model Order {
   internalNotes     String?  @map("internal_notes")
   couponCode        String?  @map("coupon_code")
   wpOrderId         BigInt?  @map("wp_order_id")
+  // Retained WooCommerce payment shells are source records, not purchases.
+  parentOrderId     String?  @map("parent_order_id") @db.Uuid
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -660,8 +662,11 @@ model Order {
   shipments       Shipment[]
   settlementItems SettlementItem[]
   walletTxs       WalletTransaction[]
+  parentOrder     Order?   @relation("LegacyInstallmentOrders", fields: [parentOrderId], references: [id], onDelete: Restrict)
+  installmentOrders Order[] @relation("LegacyInstallmentOrders")
 
   @@index([customerId])
+  @@index([parentOrderId])
   @@index([orderStatus])
   @@index([paymentStatus])
   @@index([createdAt(sort: Desc)])

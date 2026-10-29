@@ -10,7 +10,7 @@
  *                                          custom-plugin installment shells are folded into
  *                                          installments/payments instead of being duplicated)
  *   wp_woocommerce_order_items           → order_items (missing products auto-created as
- *                                          archived placeholder products owned by iran-games)
+ *                                          draft placeholder products owned by iran-games)
  *   wp_wc_installment_orders             → payment_installments + payment_plans + paid Payments
  *   YITH `_wc_deposits_payment_schedule` → payment_installments (deposit + partial_payment rows)
  *   wp_woo_wallet_transactions           → wallets + wallet_transactions
@@ -29,6 +29,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { installmentShell, legacyInstallmentGroups, importedOrderStatus } from "./lib/woocommerce-orders.mjs";
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,15 +58,6 @@ const DRY = process.argv.includes("--dry-run");
 const RESET = process.argv.includes("--reset");
 const RESET_ONLY = process.argv.includes("--reset-only");
 
-const ORDER_STATUS = {
-  "wc-pending": ["pending", "pending_payment"],
-  "wc-on-hold": ["pending", "in_review"],
-  "wc-processing": ["pending", "processing"],
-  "wc-completed": ["paid", "completed"],
-  "wc-partially-paid": ["partially_paid", "pending_payment"],
-  "wc-cancelled": ["rejected", "cancelled"],
-  trash: ["rejected", "cancelled"],
-};
 const METHOD = {
   WC_ZPal: "online",
   gateland: "online",
@@ -400,7 +392,7 @@ async function main() {
         `INSERT INTO products
            (id, slug, publisher_id, title_fa, sku, product_type, status, price_toman,
             short_description_fa, payload, installment_supported, updated_at)
-         VALUES ($1,$2,$3,$4,$5,'regular','archived',$6,$7,$8,false, NOW())
+         VALUES ($1,$2,$3,$4,$5,'regular','draft',$6,$7,$8,false, NOW())
          RETURNING id`,
         [
           uuid(),
@@ -443,9 +435,15 @@ async function main() {
   );
   const orderIdMap = new Map(); // wp id → pg order id
   const orderCtxByWpId = new Map();
+  const shellGroups = legacyInstallmentGroups(orders, itemByOrder);
+  const shellIds = new Set([...shellGroups.values()].flatMap(group => group.children.map(child => child.id)));
 
   for (const o of orders) {
+    if (shellIds.has(o.id)) { bump("orders.installment_shell_skipped"); continue; }
     const items = itemByOrder.get(o.id) || [];
+    if (items.length === 1 && installmentShell(items[0])) {
+      bump("orders.unresolved_installment_shell_skipped"); continue;
+    }
 
     const [addrRows] = await my.query(
       `SELECT address_type, first_name, last_name, address_1, address_2, city, state,
@@ -527,6 +525,7 @@ async function main() {
     );
     const hasCustomInstallments = Number(instCountRows[0].c) > 0;
     let yithRows = [];
+    let usingShellSchedule = false;
     if (schedRows[0] && !hasCustomInstallments) {
       try {
         const sched = parsePhpUnserialize(String(schedRows[0].meta_value));
@@ -563,8 +562,24 @@ async function main() {
       }
     }
 
-    let paymentStatus = ORDER_STATUS[o.status]?.[0] ?? "pending";
-    if (o.status === "wc-partially-paid") paymentStatus = "partially_paid";
+    // Old plugins also created ordinary shop_order rows with a synthetic
+    // installment product. Fold their amounts into the parent's schedule.
+    const shellGroup = shellGroups.get(Number(o.id));
+    if (shellGroup && !hasCustomInstallments && yithRows.length === 0) {
+      usingShellSchedule = true;
+      const sourceStages = [o, ...shellGroup.children];
+      yithRows = sourceStages.map((stage, index) => ({
+        type: index === 0 ? "deposit" : "partial_payment",
+        total: toman(stage.total_amount),
+        dueAt: null,
+        paid: ["wc-processing", "wc-completed"].includes(stage.status),
+        referenceId: `wp-order-${stage.id}`,
+        paidAt: stage.date_updated_gmt || stage.date_created_gmt,
+      }));
+    }
+    let paymentStatus = importedOrderStatus(o.status)[0];
+    if (["wc-cancelled", "wc-refunded", "trash"].includes(o.status)) paymentStatus = importedOrderStatus(o.status)[0];
+    else if (o.status === "wc-partially-paid") paymentStatus = "partially_paid";
     else if (yithRows.length && yithRows.every((r) => r.paid)) paymentStatus = "paid";
     else if (yithRows.length && yithRows.some((r) => r.paid)) paymentStatus = "partially_paid";
 
@@ -572,7 +587,7 @@ async function main() {
       `SELECT date_paid_gmt FROM wp_wc_order_operational_data WHERE order_id=?`, [o.id]
     );
 
-    const total = toman(o.total_amount);
+    const total = shellGroup ? shellGroup.invoice : toman(o.total_amount);
     const paidSoFar = yithRows.filter((r) => r.paid).reduce((s, r) => s + r.total, 0);
 
     const up = await pg.query(
@@ -590,7 +605,7 @@ async function main() {
         total,
         total,
         paymentStatus,
-        ORDER_STATUS[o.status]?.[1] ?? "cancelled",
+        importedOrderStatus(o.status)[1],
         addressId,
         ship ? [ship.first_name, ship.last_name].filter(Boolean).join(" ").trim() || null : null,
         ship?.phone ? String(ship.phone).trim() : null,
@@ -618,6 +633,7 @@ async function main() {
       )).rows.map((r) => `${r.title_fa}|${r.line_total_toman}`)
     );
     for (const it of items) {
+      if (installmentShell(it)) { bump("items.installment_shell_skipped"); continue; }
       if (!it.product_id) {
         bump("items.skipped_no_product");
         continue;
@@ -643,7 +659,7 @@ async function main() {
 
     // YITH schedule → installments + paid payments
     if (yithRows.length > 0) {
-      const planId = await upsertPlan(`wp-yith-${o.id}`, `پرداخت ${yithRows.length} مرحله‌ای (سفارش WP-${o.id})`, yithRows.length);
+      const planId = await upsertPlan(usingShellSchedule ? `wp-shell-${o.id}` : `wp-yith-${o.id}`, `پرداخت ${yithRows.length} مرحله‌ای (سفارش WP-${o.id})`, yithRows.length);
       for (let idx = 0; idx < yithRows.length; idx++) {
         const r = yithRows[idx];
         // idempotency: (order, plan, number) already imported?
@@ -655,15 +671,15 @@ async function main() {
           bump("installments.duplicate_skipped");
           continue;
         }
-        const status = r.paid ? "paid" : !r.dueAt || r.dueAt < new Date() ? "overdue" : "pending";
+        const status = r.paid ? "paid" : r.dueAt && r.dueAt < new Date() ? "overdue" : "pending";
         const payId = r.paid
-          ? await upsertPayment(pgOrderId, cust.customerId, r.total, r.dueAt || new Date(), METHOD[o.payment_method] || "online", `wp-yith-${o.id}-${idx}`)
+          ? await upsertPayment(pgOrderId, cust.customerId, r.total, r.paidAt ? new Date(r.paidAt) : r.dueAt || new Date(), METHOD[o.payment_method] || "online", r.referenceId || `wp-yith-${o.id}-${idx}`)
           : null;
         await pg.query(
           `INSERT INTO payment_installments
              (id, payment_plan_id, order_id, installment_number, amount_toman, due_at, due_label_fa, status, paid_at, payment_id)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [uuid(), planId, pgOrderId, idx + 1, r.total, r.dueAt, r.type === "deposit" ? "پیش‌پرداخت (ووکامرس)" : `قسط ${idx} (ووکامرس)`, status, r.paid ? r.dueAt : null, payId]
+          [uuid(), planId, pgOrderId, idx + 1, r.total, r.dueAt, r.type === "deposit" ? "پیش‌پرداخت (ووکامرس)" : `قسط ${idx} (ووکامرس)`, status, r.paid ? (r.paidAt ? new Date(r.paidAt) : r.dueAt) : null, payId]
         );
         bump("installments");
       }
@@ -675,7 +691,7 @@ async function main() {
 
     await pg.query(
       `INSERT INTO order_events (id, order_id, to_status, note) VALUES ($1,$2,$3,$4)`,
-      [uuid(), pgOrderId, ORDER_STATUS[o.status]?.[1] ?? "cancelled", `ایمپورت از ووکامرس — وضعیت اصلی: ${o.status}`]
+      [uuid(), pgOrderId, importedOrderStatus(o.status)[1], `ایمپورت از ووکامرس — وضعیت اصلی: ${o.status}`]
     );
   }
 
@@ -792,7 +808,7 @@ async function main() {
              COALESCE(SUM(GREATEST(o.final_payable_toman
                - COALESCE((SELECT SUM(pi.amount_toman) FROM payment_installments pi
                             WHERE pi.order_id=o.id AND pi.status='paid'),0),0)),0) AS outstanding
-      FROM orders o GROUP BY o.customer_id
+      FROM orders o WHERE o.parent_order_id IS NULL GROUP BY o.customer_id
     ) agg
     WHERE c.id = agg.customer_id
   `);

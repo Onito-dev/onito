@@ -130,7 +130,7 @@ export class OrdersService {
 
   async list(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
-    const where: Prisma.OrderWhereInput = {};
+    const where: Prisma.OrderWhereInput = { parentOrderId: null };
 
     if (params.search) {
       where.OR = [
@@ -207,6 +207,7 @@ export class OrdersService {
   async pendingReceipts(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
     const andConditions: Prisma.OrderWhereInput[] = [
+      { parentOrderId: null },
       {
         orderStatus: { notIn: ["cancelled", "refunded"] },
       },
@@ -462,6 +463,9 @@ export class OrdersService {
       },
     });
     if (!order) throw new NotFoundException("سفارش یافت نشد.");
+    if (order.parentOrderId) {
+      throw new NotFoundException("این رکورد پرداخت قسط است؛ جزئیات را در سفارش اصلی مشاهده کنید.");
+    }
 
     // Attach reviewer display names to payments so the order detail keeps a
     // readable audit trail of every receipt decision.
@@ -684,6 +688,7 @@ export class OrdersService {
     }
 
     const where: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       customerId: customer.id,
       // A cancelled order was withdrawn by staff (and a deleted one no longer
       // exists at all) — the customer's account must not show it. ANDed with

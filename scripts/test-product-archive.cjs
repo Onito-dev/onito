@@ -45,7 +45,7 @@ async function main() {
     publisher: { nameFa: publisherId, status: 'active' },
     categoryNames: [], mechanismNames: [], paymentPlans: [], shippingMethods: [],
   }));
-  const order = { id: 'mixed', orderNumber: '1', orderStatus: 'completed', paymentStatus: 'paid', createdAt: new Date() };
+  const order = { id: 'mixed', parentOrderId: null, orderNumber: '1', orderStatus: 'completed', paymentStatus: 'paid', createdAt: new Date() };
   const items = [products[0], products[1], products[3]].map((product, i) => ({
     id: `item-${i}`, productId: product.id, product, orderId: order.id, order,
     quantity: i + 1, lineTotalToman: BigInt((i + 1) * 100),
@@ -54,6 +54,8 @@ async function main() {
   order.items = items;
   const cancelled = { ...order, id: 'cancelled', orderStatus: 'cancelled' };
   items.push({ ...items[1], id: 'cancelled-item', orderId: cancelled.id, order: cancelled });
+  const paymentShell = { ...order, id: 'legacy-payment', parentOrderId: order.id };
+  items.push({ ...items[0], id: 'shell-item', orderId: paymentShell.id, order: paymentShell });
   const auditEntries = [];
   const db = {
     product: {
@@ -92,6 +94,7 @@ async function main() {
   const reports = new ReportsService(db, {});
   const before = await reports.productSales(admin, {});
   assert.equal(before.totals.totalQuantity, 6);
+  assert.equal(before.totals.ordersCount, 1, 'one purchase containing several products is counted once');
 
   await service.remove('target', admin);
   assert.equal((await service.get('target', admin)).status, 'archived', 'archive remains editable for recovery');
@@ -138,7 +141,7 @@ async function main() {
   assert.deepEqual(restored.totals, before.totals, 'restoring includes preserved sales, addons and cancelled counts again');
   assert.equal((await catalog.listCampaigns()).length, 1);
   assert.equal((await catalog.getCampaign('campaign')).id, 'campaign');
-  assert.equal(items.length, 4, 'archive/restore preserves historical order lines');
+  assert.equal(items.length, 5, 'archive/restore preserves historical order lines, including retained payment source records');
   assert.deepEqual(auditEntries.map(entry => entry.action), ['DELETE_PRODUCT', 'UPDATE_PRODUCT']);
   console.log('Product archive checks passed: default lists, search, pagination, publisher isolation, mixed-order sales totals, explicit reports, public campaigns and restore.');
 }

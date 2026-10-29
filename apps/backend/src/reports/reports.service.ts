@@ -71,9 +71,11 @@ export class ReportsService {
       ...(targetProductId ? { productId: targetProductId } : {}),
     };
     const saleOrders: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       orderStatus: { notIn: DEAD_ORDER_STATUSES },
     };
     const paidOnlyOrders: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       paymentStatus: { in: PAID_ORDER_STATUSES },
       orderStatus: { notIn: ["cancelled", "refunded"] },
     };
@@ -109,6 +111,7 @@ export class ReportsService {
       where: {
         ...itemScope,
         order: {
+          parentOrderId: null,
           orderStatus: { in: DEAD_ORDER_STATUSES },
         },
       },
@@ -386,6 +389,11 @@ export class ReportsService {
         },
       }
     );
+    // A purchase with several products is still one order in the grand total.
+    const visibleProductIds = new Set(sortedRows.map(row => row.productId));
+    totals.ordersCount = new Set(pairs.filter(pair => visibleProductIds.has(pair.productId)).map(pair => pair.orderId)).size;
+    totals.paidOrdersCount = new Set(paidPairs.filter(pair => visibleProductIds.has(pair.productId)).map(pair => pair.orderId)).size;
+    totals.pendingOrdersCount = totals.ordersCount - totals.paidOrdersCount;
     totals.installments.collectionRatePercent =
       totals.installments.scheduledToman > 0
         ? Math.min(
@@ -493,6 +501,7 @@ export class ReportsService {
    *  not turn into real revenue can inflate a “sales” figure. */
   private async cancelledStats(publisherId?: string | null) {
     const scope: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       orderStatus: { in: DEAD_ORDER_STATUSES },
       ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
     };
@@ -530,6 +539,7 @@ export class ReportsService {
    */
   private async receivedTotals(publisherId?: string | null) {
     const orderScope: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       orderStatus: { notIn: DEAD_ORDER_STATUSES },
       ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
     };
@@ -585,9 +595,12 @@ export class ReportsService {
   }
 
   private async installmentStats(publisherId?: string | null) {
-    const orderScope: Prisma.PaymentInstallmentWhereInput = publisherId
-      ? { order: { items: { some: { product: { publisherId } } } } }
-      : {};
+    const orderScope: Prisma.PaymentInstallmentWhereInput = {
+      order: {
+        parentOrderId: null,
+        ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
+      },
+    };
 
     const [scheduled, paid, overdue] = await Promise.all([
       this.prisma.paymentInstallment.aggregate({
@@ -646,6 +659,7 @@ export class ReportsService {
         _count: true,
         where: {
           paymentStatus: { in: PAID_ORDER_STATUSES },
+          parentOrderId: null,
           orderStatus: { notIn: ["cancelled", "refunded"] },
           createdAt: { gte: start, lt: end },
           ...(publisherId ? { items: { some: { product: { publisherId } } } } : {}),
@@ -664,6 +678,7 @@ export class ReportsService {
 
   private async publisherDashboard(publisherId: string) {
     const ownProducts: Prisma.OrderWhereInput = {
+      parentOrderId: null,
       items: { some: { product: { publisherId } } },
     };
 
@@ -715,7 +730,7 @@ export class ReportsService {
       this.prisma.payment.count({
         where: {
           status: { in: ["pending", "under_review"] },
-          order: { items: { some: { product: { publisherId } } } },
+          order: { parentOrderId: null, items: { some: { product: { publisherId } } } },
         },
       }),
       this.prisma.campaign.count({ where: { publisherId, status: "active" } }),
@@ -777,25 +792,27 @@ export class ReportsService {
       // installment orders) — matches the «فروش کل (واقعی)» label.
       this.prisma.order.aggregate({
         _sum: { finalPayableToman: true },
-        where: { orderStatus: { notIn: DEAD_ORDER_STATUSES } },
+        where: { parentOrderId: null, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       }),
-      this.prisma.order.count({ where: { orderStatus: { notIn: DEAD_ORDER_STATUSES } } }),
-      this.prisma.order.count({ where: { createdAt: { gte: startOfDay } } }),
+      this.prisma.order.count({ where: { parentOrderId: null, orderStatus: { notIn: DEAD_ORDER_STATUSES } } }),
+      this.prisma.order.count({ where: { parentOrderId: null, createdAt: { gte: startOfDay } } }),
       // «سفارش‌های پرداخت‌شده» — settled orders only. This used to be a second
       // count of ALL non-cancelled orders, so the card showed every real order.
       this.prisma.order.count({
         where: {
           paymentStatus: { in: SETTLED_PAYMENT_STATUSES },
+          parentOrderId: null,
           orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
       this.prisma.order.count({
         where: {
           paymentStatus: "pending",
+          parentOrderId: null,
           orderStatus: { notIn: DEAD_ORDER_STATUSES },
         },
       }),
-      this.prisma.order.count({ where: { paymentStatus: "partially_paid" } }),
+      this.prisma.order.count({ where: { parentOrderId: null, paymentStatus: "partially_paid" } }),
       this.prisma.payment.count({ where: { status: "succeeded" } }),
       this.prisma.payment.count({ where: { status: { in: ["failed", "rejected"] } } }),
       this.prisma.customer.count(),
@@ -891,7 +908,7 @@ export class ReportsService {
     const items = await this.prisma.orderItem.findMany({
       where: {
         productId,
-        order: { orderStatus: { notIn: DEAD_ORDER_STATUSES } },
+        order: { parentOrderId: null, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       },
       select: {
         id: true,

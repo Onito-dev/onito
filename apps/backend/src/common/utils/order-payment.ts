@@ -4,7 +4,11 @@ import { BadRequestException } from "@nestjs/common";
 export function assertOrderAcceptsPayment(order: {
   orderStatus: string;
   paymentStatus?: string;
+  parentOrderId?: string | null;
 }): void {
+  if (order.parentOrderId) {
+    throw new BadRequestException("پرداخت قسط باید از برنامه اقساط سفارش اصلی انجام شود.");
+  }
   if (order.orderStatus === "cancelled") {
     throw new BadRequestException("سفارش لغو شده است و امکان پرداخت یا تأیید پرداخت ندارد.");
   }
