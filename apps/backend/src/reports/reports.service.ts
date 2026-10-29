@@ -60,6 +60,16 @@ export class ReportsService {
         ? query.productId
         : null;
 
+    // Scope the items themselves: a mixed order must not bring archived or
+    // another publisher's products into the report through its other lines.
+    const productScope: Prisma.ProductWhereInput = {
+      status: { not: "archived" },
+      ...(publisherId ? { publisherId } : {}),
+    };
+    const itemScope: Prisma.OrderItemWhereInput = {
+      product: productScope,
+      ...(targetProductId ? { productId: targetProductId } : {}),
+    };
     const saleOrders: Prisma.OrderWhereInput = {
       orderStatus: { notIn: DEAD_ORDER_STATUSES },
     };
@@ -67,22 +77,11 @@ export class ReportsService {
       paymentStatus: { in: PAID_ORDER_STATUSES },
       orderStatus: { notIn: ["cancelled", "refunded"] },
     };
-    if (targetProductId) {
-      const itemScope = {
-        productId: targetProductId,
-        ...(publisherId ? { product: { publisherId } } : {}),
-      };
-      saleOrders.items = { some: itemScope };
-      paidOnlyOrders.items = { some: itemScope };
-    } else if (publisherId) {
-      saleOrders.items = { some: { product: { publisherId } } };
-      paidOnlyOrders.items = { some: { product: { publisherId } } };
-    }
 
     // 1) Per-product unit + revenue sums over the SALE order items (real orders).
     const groups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
-      where: { order: saleOrders },
+      where: { ...itemScope, order: saleOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
 
@@ -90,7 +89,7 @@ export class ReportsService {
     //     the gap vs the totals above = orders still awaiting payment.
     const paidGroups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
-      where: { order: paidOnlyOrders },
+      where: { ...itemScope, order: paidOnlyOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
     const paidByProduct = new Map(
@@ -108,14 +107,10 @@ export class ReportsService {
     const deadGroups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
       where: {
+        ...itemScope,
         order: {
           orderStatus: { in: DEAD_ORDER_STATUSES },
-          ...(publisherId && !targetProductId
-            ? { items: { some: { product: { publisherId } } } }
-            : {}),
         },
-        ...(targetProductId ? { productId: targetProductId } : {}),
-        ...(publisherId ? { product: { publisherId } } : {}),
       },
       _sum: { quantity: true },
       _count: { _all: true },
@@ -134,17 +129,17 @@ export class ReportsService {
 
     // 2) Distinct (product, order) pairs → real orders-count per product.
     const pairs = await this.prisma.orderItem.findMany({
-      where: { order: saleOrders },
+      where: { ...itemScope, order: saleOrders },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
     const paidPairs = await this.prisma.orderItem.findMany({
-      where: { order: paidOnlyOrders },
+      where: { ...itemScope, order: paidOnlyOrders },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
     const addonPairs = await this.prisma.orderItem.findMany({
-      where: { order: paidOnlyOrders, hasAddons: true },
+      where: { ...itemScope, order: paidOnlyOrders, hasAddons: true },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
@@ -154,7 +149,7 @@ export class ReportsService {
     //    money has not fully landed yet — so the PDF/Excel export matches the
     //    sales counts. Payment status travels with each row for filtering.
     const saleItemsWithOrders = await this.prisma.orderItem.findMany({
-      where: { order: saleOrders },
+      where: { ...itemScope, order: saleOrders },
       select: {
         id: true,
         productId: true,
@@ -265,7 +260,7 @@ export class ReportsService {
       ? await this.prisma.product.findMany({
           where: {
             id: { in: productIds },
-            ...(publisherId ? { publisherId } : {}),
+            ...productScope,
           },
           select: {
             id: true,
@@ -725,7 +720,7 @@ export class ReportsService {
       }),
       this.prisma.campaign.count({ where: { publisherId, status: "active" } }),
       this.prisma.inventory.count({
-        where: { product: { publisherId }, currentStock: { lte: 0 } },
+        where: { product: { publisherId, status: { not: "archived" } }, currentStock: { lte: 0 } },
       }),
       this.installmentStats(publisherId),
       this.salesTrend(publisherId),
@@ -805,9 +800,10 @@ export class ReportsService {
       this.prisma.payment.count({ where: { status: { in: ["failed", "rejected"] } } }),
       this.prisma.customer.count(),
       this.prisma.product.count({ where: { status: "active" } }),
-      this.prisma.inventory.count({ where: { currentStock: { lte: 0 } } }),
+      this.prisma.inventory.count({ where: { product: { status: { not: "archived" } }, currentStock: { lte: 0 } } }),
       this.prisma.inventory.count({
         where: {
+          product: { status: { not: "archived" } },
           AND: [
             { currentStock: { gt: 0 } },
             { currentStock: { lte: this.prisma.inventory.fields.minimumStock } },
@@ -872,7 +868,7 @@ export class ReportsService {
         : null;
 
     const product = await this.prisma.product.findFirst({
-      where: { id: productId, ...(publisherId ? { publisherId } : {}) },
+      where: { id: productId, status: { not: "archived" }, ...(publisherId ? { publisherId } : {}) },
       select: {
         id: true,
         titleFa: true,

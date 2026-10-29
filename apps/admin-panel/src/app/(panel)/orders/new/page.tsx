@@ -89,8 +89,11 @@ export default function NewOrderPage() {
   // ── Delivery ────────────────────────────────────────────────────────
   const [addressChoice, setAddressChoice] = useState<string>("new");
   const [newAddress, setNewAddress] = useState({ ...EMPTY_ADDRESS });
-  const [shippingMethods, setShippingMethods] = useState<ShippingMethod[]>([]);
-  const [shippingMethodId, setShippingMethodId] = useState("");
+  const [shippingMethods, setShippingMethods] = useState<Record<string, ShippingMethod[]>>({});
+  const [shippingMethodByLine, setShippingMethodByLine] = useState<Record<string, string>>({});
+  const [shippingLoading, setShippingLoading] = useState(false);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [shippingRetry, setShippingRetry] = useState(0);
 
   // ── Payment / extras ────────────────────────────────────────────────
   const [payMode, setPayMode] = useState<"receipt" | "paid">("receipt");
@@ -131,7 +134,7 @@ export default function NewOrderPage() {
     };
   }, [api]);
 
-  // Load installment plans + shipping methods once.
+  // Load installment plans once.
   useEffect(() => {
     let cancelled = false;
     api.paymentPlans
@@ -140,16 +143,37 @@ export default function NewOrderPage() {
         if (!cancelled) setPlans((res as unknown as PaymentPlan[]).filter((p) => p.isActive));
       })
       .catch(() => undefined);
-    api.shipping.methods
-      .public()
-      .then((res) => {
-        if (!cancelled) setShippingMethods(res as unknown as ShippingMethod[]);
-      })
-      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [api]);
+
+  const shippingProductIds = JSON.stringify([...new Set(lines.map(line => line.productId))].sort());
+  useEffect(() => {
+    let cancelled = false;
+    setShippingLoading(true);
+    setShippingError(null);
+    const ids: string[] = JSON.parse(shippingProductIds);
+    Promise.all(ids.map(async id => [id, await api.shipping.methods.public(id)] as const))
+      .then(entries => { if (!cancelled) setShippingMethods(Object.fromEntries(entries)); })
+      .catch(error => { if (!cancelled) setShippingError(error instanceof Error ? error.message : "خطا در دریافت روش‌های ارسال"); })
+      .finally(() => { if (!cancelled) setShippingLoading(false); });
+    return () => { cancelled = true; };
+  }, [api, shippingProductIds, shippingRetry]);
+
+  useEffect(() => {
+    setShippingMethodByLine(previous => {
+      const next: Record<string, string> = {};
+      for (const line of lines) {
+        const options = shippingMethods[line.productId] ?? [];
+        const chosen = options.find(method => method.id === previous[line.key]) ?? options[0];
+        if (chosen) next[line.key] = chosen.id;
+      }
+      return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+    });
+  }, [lines, shippingMethods]);
+
+  const selectedShipping = (line: Line) => (shippingMethods[line.productId] ?? []).find(method => method.id === shippingMethodByLine[line.key]);
 
   // Debounced customer search.
   useEffect(() => {
@@ -259,9 +283,12 @@ export default function NewOrderPage() {
 
   const estimatedTotal = useMemo(() => {
     const items = lines.reduce((sum, l) => sum + l.unitPriceToman * l.quantity, 0);
-    const method = shippingMethods.find((m) => m.id === shippingMethodId);
-    return items + (method ? Number(method.baseCostToman) || 0 : 0);
-  }, [lines, shippingMethods, shippingMethodId]);
+    const fee = lines.reduce((sum, line) => {
+      const method = (shippingMethods[line.productId] ?? []).find(candidate => candidate.id === shippingMethodByLine[line.key]);
+      return sum + (method?.pricingMode === "fixed" ? Number(method.baseCostToman) || 0 : 0);
+    }, 0);
+    return items + fee;
+  }, [lines, shippingMethods, shippingMethodByLine]);
 
   async function submit() {
     if (submitting || !canCreate) return;
@@ -274,8 +301,8 @@ export default function NewOrderPage() {
       setSubmitError("حداقل یک محصول به سفارش اضافه کنید.");
       return;
     }
-    if (!shippingMethodId) {
-      setSubmitError("روش ارسال را انتخاب کنید.");
+    if (shippingLoading || shippingError || lines.some(line => !selectedShipping(line))) {
+      setSubmitError(shippingError || "برای هر محصول روش ارسال را انتخاب کنید.");
       return;
     }
     if (addressChoice === "new") {
@@ -297,9 +324,9 @@ export default function NewOrderPage() {
       items: lines.map((l) => ({
         productId: l.productId,
         quantity: l.quantity,
+        shippingMethodId: shippingMethodByLine[l.key],
         ...(l.installmentPlanId ? { installmentPlanId: l.installmentPlanId } : {}),
       })),
-      shippingMethodId,
       paymentMethod: "card_to_card",
       ...(payMode === "paid" && !hasInstallmentLine ? { markAsPaid: true } : {}),
       ...(addressChoice !== "new"
@@ -727,23 +754,26 @@ export default function NewOrderPage() {
           </div>
         ) : null}
 
-        <div className="mt-3">
-          <Field label="روش ارسال *">
-            <select
-              aria-label="روش ارسال"
-              value={shippingMethodId}
-              onChange={(e) => setShippingMethodId(e.target.value)}
-              className={inputCls}
-            >
+        <div className="mt-3 space-y-3">
+          <p className="text-xs leading-6 text-slate-500">روش ارسال هر محصول را جداگانه انتخاب کنید. هزینه هر ردیف یک‌بار محاسبه می‌شود و با تعداد کالا افزایش نمی‌یابد.</p>
+          {shippingLoading && <p className="text-xs text-slate-500">در حال دریافت روش‌های ارسال…</p>}
+          {shippingError && <div role="alert" className="text-sm text-red-600">
+            <p>{shippingError}</p>
+            <button type="button" className="mt-1 underline" onClick={() => setShippingRetry(value => value + 1)}>تلاش دوباره</button>
+          </div>}
+          {lines.map(line => <Field key={line.key} label={`روش ارسال — ${line.titleFa} *`}>
+            <select aria-label={`روش ارسال ${line.titleFa}`} value={shippingMethodByLine[line.key] ?? ""}
+              disabled={shippingLoading || Boolean(shippingError)}
+              onChange={event => setShippingMethodByLine(previous => ({ ...previous, [line.key]: event.target.value }))}
+              className={inputCls}>
               <option value="">انتخاب روش ارسال…</option>
-              {shippingMethods.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nameFa}
-                  {m.baseCostToman ? ` — ${formatToman(Number(m.baseCostToman))}` : ""}
-                </option>
-              ))}
+              {(shippingMethods[line.productId] ?? []).map(method => <option key={method.id} value={method.id}>
+                {method.nameFa} — {method.pricingMode === "free" ? "رایگان" : method.pricingMode === "recipient_pays" ? "پس‌کرایه" : formatToman(Number(method.baseCostToman))}
+              </option>)}
             </select>
-          </Field>
+            {!shippingLoading && !shippingError && !(shippingMethods[line.productId]?.length) &&
+              <p role="alert" className="mt-1 text-xs text-red-600">برای این محصول روش ارسال فعالی وجود ندارد.</p>}
+          </Field>)}
         </div>
       </section>
 

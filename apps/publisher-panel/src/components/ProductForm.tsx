@@ -23,7 +23,8 @@ import {
   Spinner,
   ErrorBox,
 } from "@/components/ui";
-import type { Product, PaymentPlan } from "@onito/shared-types";
+import ProductShippingFields from "./ProductShippingFields";
+import type { Product, PaymentPlan, ProductShippingMethodBody } from "@onito/shared-types";
 import { ImageUploader } from "@/components/ImageUploader";
 
 type ProductDetail = Product & {
@@ -43,6 +44,8 @@ type FormState = {
   originalPriceToman: string;
   /** Per-product cashback override; empty means the global policy rate. */
   cashbackPercent: string;
+  useCustomShipping: boolean;
+  shippingMethods: ProductShippingMethodBody[];
   sku: string;
   minPlayers: string;
   maxPlayers: string;
@@ -100,6 +103,8 @@ function toForm(p: ProductDetail | null, defaultPublisherId: string = ""): FormS
       p?.originalPriceToman != null ? String(p.originalPriceToman) : "",
     cashbackPercent:
       p?.cashbackPercent != null ? String(p.cashbackPercent) : "",
+    useCustomShipping: p?.useCustomShipping ?? false,
+    shippingMethods: p?.shippingMethods ?? [],
     sku: p?.sku ?? "",
     minPlayers: p?.minPlayers != null ? String(p.minPlayers) : "",
     maxPlayers: p?.maxPlayers != null ? String(p.maxPlayers) : "",
@@ -246,6 +251,11 @@ export default function ProductForm({ productId }: { productId?: string }) {
         return;
       }
     }
+    if (form.useCustomShipping && (form.shippingMethods.length === 0 || form.shippingMethods.some(method =>
+      !method.nameFa.trim() || (method.pricingMode === "fixed" && (!Number.isSafeInteger(method.baseCostToman) || method.baseCostToman < 0))))) {
+      setError("حداقل یک روش ارسال با نام و هزینه معتبر تعریف کنید.");
+      return;
+    }
     setBusy(true);
     setError(null);
 
@@ -264,6 +274,11 @@ export default function ProductForm({ productId }: { productId?: string }) {
         form.cashbackPercent.trim() === ""
           ? null
           : numOrNull(form.cashbackPercent) ?? null,
+      useCustomShipping: form.useCustomShipping,
+      shippingMethods: form.useCustomShipping ? form.shippingMethods.map(method => ({
+        ...method, nameFa: method.nameFa.trim(),
+        baseCostToman: method.pricingMode === "fixed" ? method.baseCostToman : 0,
+      })) : undefined,
       sku: form.sku.trim() || undefined,
       minPlayers: numOrNull(form.minPlayers),
       maxPlayers: numOrNull(form.maxPlayers),
@@ -569,6 +584,9 @@ export default function ProductForm({ productId }: { productId?: string }) {
             </div>
           </div>
         </section>
+
+        <ProductShippingFields enabled={form.useCustomShipping} methods={form.shippingMethods}
+          onChange={(useCustomShipping, shippingMethods) => set({ useCustomShipping, shippingMethods })} />
 
         {/* ── Section: gameplay ─────────────────────────────────────── */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

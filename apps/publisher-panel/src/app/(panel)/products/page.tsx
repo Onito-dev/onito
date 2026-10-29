@@ -120,7 +120,8 @@ export default function ProductsPage() {
     try {
       await api.products.remove(deleteTarget.id);
       setDeleteTarget(null);
-      fetchPage(page);
+      if (rows.length === 1 && page > 1) setPage(page - 1);
+      else fetchPage(page);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "خطا در حذف/بایگانی محصول");
     } finally {
@@ -163,7 +164,7 @@ export default function ProductsPage() {
         >
           {STATUS_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
-              {opt ? statusMeta(PRODUCT_STATUS, opt).label : "همه وضعیت‌ها"}
+              {opt ? statusMeta(PRODUCT_STATUS, opt).label : "همه به‌جز بایگانی"}
             </option>
           ))}
         </select>
@@ -266,7 +267,7 @@ export default function ProductsPage() {
                           <Puzzle className="h-3.5 w-3.5" />
                           افزونه‌ها
                         </button>
-                        <button
+                        {row.status !== "archived" && <button
                           type="button"
                           onClick={() => setExportFor(row)}
                           title="خروجی آمار و لیست خریداران (PDF)"
@@ -274,8 +275,8 @@ export default function ProductsPage() {
                         >
                           <FileText className="h-3.5 w-3.5" />
                           آمار و PDF
-                        </button>
-                        <button
+                        </button>}
+                        {row.status !== "archived" && <button
                           type="button"
                           onClick={() => {
                             setDeleteTarget(row);
@@ -286,7 +287,7 @@ export default function ProductsPage() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           حذف
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>

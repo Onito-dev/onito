@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import type { CreateProductBody, UpdateProductBody } from "@onito/shared-types";
+import type { CreateProductBody, UpdateProductBody, ProductShippingMethodBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
@@ -25,7 +25,7 @@ const PRODUCT_UPDATE_FIELDS = [
   "seoTitle", "seoDescription", "ogImageUrl",
   "coverUrl", "galleryUrls", "videoUrl",
   "installmentSupported", "targetQuotaCount", "minAdvanceDepositPercent",
-  "cashbackPercent",
+  "cashbackPercent", "useCustomShipping",
 ] as const;
 
 function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
@@ -37,6 +37,46 @@ function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
 }
 
 const publisherSelect = { id: true, nameFa: true, slug: true };
+const shippingMethodsInclude = { where: { isActive: true }, orderBy: { baseCostToman: "asc" as const } };
+
+/** Retire changed methods instead of rewriting the delivery choice on past orders. */
+async function syncProductShipping(
+  tx: Prisma.TransactionClient,
+  productId: string,
+  enabled: boolean,
+  methods?: ProductShippingMethodBody[],
+) {
+  const current = await tx.shippingMethod.findMany({ where: { productId, isActive: true } });
+  if (enabled && (methods ?? current).length === 0) {
+    throw new BadRequestException("برای ارسال اختصاصی محصول، حداقل یک روش ارسال تعریف کنید.");
+  }
+  if (methods === undefined) return;
+  const ids = methods.flatMap(method => method.id ? [method.id] : []);
+  if (new Set(ids).size !== ids.length || ids.some(id => !current.some(method => method.id === id))) {
+    throw new BadRequestException("روش ارسال به این محصول تعلق ندارد یا غیرفعال است.");
+  }
+  const retained: string[] = [];
+  for (const method of methods) {
+    const data = {
+      nameFa: method.nameFa,
+      carrier: method.carrier || null,
+      pricingMode: method.pricingMode,
+      baseCostToman: BigInt(method.pricingMode === "fixed" ? method.baseCostToman : 0),
+    };
+    const previous = current.find(row => row.id === method.id);
+    if (previous && previous.nameFa === data.nameFa && previous.carrier === data.carrier &&
+      previous.pricingMode === data.pricingMode && previous.baseCostToman === data.baseCostToman) {
+      retained.push(previous.id);
+    } else {
+      const created = await tx.shippingMethod.create({ data: { ...data, productId } });
+      retained.push(created.id);
+    }
+  }
+  await tx.shippingMethod.updateMany({
+    where: { productId, isActive: true, id: { notIn: retained } },
+    data: { isActive: false },
+  });
+}
 
 function contentFields<T extends { categoryNames: unknown; mechanismNames: unknown }>(product: T) {
   return { ...product,
@@ -73,7 +113,8 @@ export class ProductsService {
   async list(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
 
-    const where: Prisma.ProductWhereInput = {};
+    // Archived products are only visible through the explicit archive filter.
+    const where: Prisma.ProductWhereInput = { status: { not: "archived" } };
     if (params.search) {
       where.OR = [
         { titleFa: contains(params.search) },
@@ -99,6 +140,7 @@ export class ProductsService {
         include: {
           publisher: { select: publisherSelect },
           paymentPlans: { select: { paymentPlanId: true } },
+          shippingMethods: shippingMethodsInclude,
         },
       }),
       this.prisma.product.count({ where }),
@@ -118,6 +160,7 @@ export class ProductsService {
       include: {
         publisher: { select: publisherSelect },
         paymentPlans: { select: { paymentPlanId: true } },
+        shippingMethods: shippingMethodsInclude,
       },
     });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
@@ -162,7 +205,15 @@ export class ProductsService {
 
     // `slug`/`sku` are unique — a duplicate is a 409, not a 500.
     const product = await withUniqueConflict("محصول", () =>
-      this.prisma.product.create({ data })
+      this.prisma.$transaction(async (tx) => {
+        const created = await tx.product.create({ data });
+        if (body.useCustomShipping || body.shippingMethods !== undefined) {
+          await syncProductShipping(tx, created.id, body.useCustomShipping ?? false, body.shippingMethods);
+        }
+        return tx.product.findUniqueOrThrow({
+          where: { id: created.id }, include: { shippingMethods: shippingMethodsInclude },
+        });
+      })
     );
 
     if (isPublisherOnly(actor) && actor.publisherId) {
@@ -196,8 +247,10 @@ export class ProductsService {
       entityId: product.id,
       newValue: {
         titleFa: product.titleFa,
-        priceToman: product.priceToman,
+        priceToman: Number(product.priceToman),
         paymentPlanIds: body.paymentPlanIds,
+        useCustomShipping: product.useCustomShipping,
+        shippingMethods: product.shippingMethods.map(method => ({ ...method, baseCostToman: Number(method.baseCostToman) })),
       },
     });
     return {
@@ -257,7 +310,14 @@ export class ProductsService {
         if (!reserved) await tx.productSlug.create({ data: { slug: body.slug, productId: id } });
         await tx.productSlug.upsert({ where: { slug: existing.slug }, create: { slug: existing.slug, productId: id }, update: {} });
       }
-      return tx.product.update({ where: { id }, data });
+      // Updating the parent first serializes concurrent shipping edits on its row.
+      const updated = await tx.product.update({ where: { id }, data: { ...data, updatedAt: new Date() } });
+      if (body.useCustomShipping !== undefined || body.shippingMethods !== undefined) {
+        await syncProductShipping(tx, id, updated.useCustomShipping, body.shippingMethods);
+      }
+      return { ...updated, shippingMethods: await tx.shippingMethod.findMany({
+        where: { productId: id, isActive: true }, orderBy: { baseCostToman: "asc" },
+      }) };
     }));
 
     if (isPublisherOnly(actor) && actor.publisherId) {
@@ -343,18 +403,21 @@ export class ProductsService {
       entityKind: "Product",
       entityId: id,
       previousValue: {
-        priceToman: existing.priceToman,
+        priceToman: Number(existing.priceToman),
         status: existing.status,
         titleFa: existing.titleFa,
         publisherId: existing.publisherId,
         cashbackPercent: existing.cashbackPercent,
+        useCustomShipping: existing.useCustomShipping,
       },
       newValue: {
-        priceToman: product.priceToman,
+        priceToman: Number(product.priceToman),
         status: product.status,
         titleFa: product.titleFa,
         publisherId: product.publisherId,
         cashbackPercent: product.cashbackPercent,
+        useCustomShipping: product.useCustomShipping,
+        shippingMethods: product.shippingMethods.map(method => ({ ...method, baseCostToman: Number(method.baseCostToman) })),
         paymentPlanIds: body.paymentPlanIds,
       },
     });

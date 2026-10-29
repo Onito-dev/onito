@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
+import { z } from "zod";
 import type {
   CreateShippingMethodBody,
   CreateShipmentBody,
@@ -51,8 +52,10 @@ export class ShippingController {
 
   /** Public checkout list — no auth. Declared before `methods/:id` so the route resolves. */
   @Get("methods/public")
-  async publicMethods() {
-    return { success: true, data: await this.shipping.publicMethods() };
+  async publicMethods(
+    @Query(new ZodValidationPipe(z.object({ productId: z.string().uuid().optional() }))) query: { productId?: string },
+  ) {
+    return { success: true, data: await this.shipping.publicMethods(query.productId) };
   }
 
   @Get("methods/:id")

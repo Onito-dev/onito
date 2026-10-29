@@ -7,9 +7,11 @@ export const dynamic = "force-dynamic";
  * GET /api/shipping/methods/public — active shipping methods for the
  * checkout page. No auth required (the backend endpoint is public).
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const result = (await backendFetch("/api/v1/shipping/methods/public")) as {
+    const productId = new URL(request.url).searchParams.get("productId");
+    const query = productId ? `?productId=${encodeURIComponent(productId)}` : "";
+    const result = (await backendFetch(`/api/v1/shipping/methods/public${query}`)) as {
       success?: boolean;
       data?: unknown;
     };

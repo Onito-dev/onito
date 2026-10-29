@@ -34,7 +34,7 @@ export class ShippingService {
 
   async listMethods(query: Record<string, unknown>) {
     const params = parsePagination(query);
-    const where: Prisma.ShippingMethodWhereInput = {};
+    const where: Prisma.ShippingMethodWhereInput = { productId: null };
     if (typeof query.isActive === "string" && query.isActive) {
       where.isActive = query.isActive === "true";
     }
@@ -59,16 +59,24 @@ export class ShippingService {
   }
 
   /** Public, unauthenticated: only active methods, for the checkout UI. */
-  async publicMethods() {
+  async publicMethods(productId?: string) {
+    let methodProductId: string | null = null;
+    if (productId) {
+      // Older saved pre-order carts can identify the linked product by campaign id.
+      const product = await this.prisma.product.findUnique({ where: { id: productId } }) ??
+        (await this.prisma.campaign.findUnique({ where: { id: productId }, include: { product: true } }))?.product;
+      if (!product || product.status !== "active") throw new NotFoundException("محصول یافت نشد.");
+      if (product.useCustomShipping) methodProductId = product.id;
+    }
     return this.prisma.shippingMethod.findMany({
-      where: { isActive: true },
+      where: { isActive: true, productId: methodProductId },
       orderBy: { baseCostToman: "asc" },
     });
   }
 
   async getMethod(id: string) {
     const method = await this.prisma.shippingMethod.findUnique({ where: { id } });
-    if (!method) throw new NotFoundException("روش ارسال یافت نشد.");
+    if (!method || method.productId) throw new NotFoundException("روش ارسال عمومی یافت نشد.");
     return method;
   }
 
@@ -97,7 +105,7 @@ export class ShippingService {
 
   async updateMethod(id: string, body: UpdateShippingMethodBody, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.shippingMethod.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("روش ارسال یافت نشد.");
+    if (!existing || existing.productId) throw new NotFoundException("روش ارسال عمومی یافت نشد.");
 
     const method = await this.prisma.shippingMethod.update({
       where: { id },
@@ -128,7 +136,7 @@ export class ShippingService {
   /** Soft-delete: deactivate so it leaves checkout but keeps shipment history. */
   async removeMethod(id: string, actor: AuthUser, ip?: string) {
     const existing = await this.prisma.shippingMethod.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("روش ارسال یافت نشد.");
+    if (!existing || existing.productId) throw new NotFoundException("روش ارسال عمومی یافت نشد.");
 
     const method = await this.prisma.shippingMethod.update({
       where: { id },
@@ -454,10 +462,18 @@ export class ShippingService {
    * transaction. Returns BigInt tomans. The client never decides the cost —
    * the server reads it from the active method.
    */
-  async feeForMethod(methodId: string, tx: Prisma.TransactionClient): Promise<bigint> {
+  async feeForMethod(methodId: string, tx: Prisma.TransactionClient, productId?: string): Promise<bigint> {
     const method = await tx.shippingMethod.findUnique({ where: { id: methodId } });
     if (!method || !method.isActive) {
       throw new BadRequestException("روش ارسال نامعتبر یا غیرفعال است.");
+    }
+    if (productId) {
+      const product = await tx.product.findUnique({ where: { id: productId }, select: { useCustomShipping: true } });
+      if (!product || (product.useCustomShipping ? method.productId !== productId : method.productId !== null)) {
+        throw new BadRequestException("روش ارسال انتخاب‌شده برای این محصول مجاز نیست.");
+      }
+    } else if (method.productId) {
+      throw new BadRequestException("روش ارسال اختصاصی نیاز به انتخاب محصول دارد.");
     }
     if (method.pricingMode === "free" || method.pricingMode === "recipient_pays") return 0n;
     return method.baseCostToman;

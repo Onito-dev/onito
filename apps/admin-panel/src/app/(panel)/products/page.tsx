@@ -57,7 +57,8 @@ export default function ProductsPage() {
     setError(null);
     try {
       await api.products.update(id, { status: "active" });
-      fetchPage(page);
+      if (status && rows.length === 1 && page > 1) setPage(page - 1);
+      else fetchPage(page);
     } catch (err) {
       setError(err instanceof Error ? err.message : "خطا در تأیید محصول");
     } finally {
@@ -134,7 +135,8 @@ export default function ProductsPage() {
     try {
       await api.products.remove(deleteTarget.id);
       setDeleteTarget(null);
-      fetchPage(page);
+      if (rows.length === 1 && page > 1) setPage(page - 1);
+      else fetchPage(page);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "خطا در حذف/بایگانی محصول");
     } finally {
@@ -180,7 +182,7 @@ export default function ProductsPage() {
         >
           {STATUS_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
-              {opt ? statusMeta(PRODUCT_STATUS, opt).label : "همه وضعیت‌ها"}
+              {opt ? statusMeta(PRODUCT_STATUS, opt).label : "همه به‌جز بایگانی"}
             </option>
           ))}
         </select>
@@ -270,16 +272,16 @@ export default function ProductsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        {row.status === "draft" ? (
+                        {row.status === "draft" || row.status === "archived" ? (
                           <button
                             type="button"
                             onClick={() => approveProduct(row.id)}
                             disabled={approvingId === row.id}
-                            title="تأیید نهایی و فعال‌سازی در سایت"
+                            title={row.status === "archived" ? "خروج از بایگانی و فعال‌سازی محصول" : "تأیید نهایی و فعال‌سازی در سایت"}
                             className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 transition-colors hover:bg-emerald-100 border border-emerald-200 shadow-xs cursor-pointer disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            {approvingId === row.id ? "در حال تأیید…" : "تأیید و انتشار"}
+                            {approvingId === row.id ? "در حال فعال‌سازی…" : row.status === "archived" ? "خروج از بایگانی" : "تأیید و انتشار"}
                           </button>
                         ) : null}
                         <button
@@ -299,7 +301,7 @@ export default function ProductsPage() {
                           <Puzzle className="h-3.5 w-3.5" />
                           افزونه‌ها
                         </button>
-                        <button
+                        {row.status !== "archived" && <button
                           type="button"
                           onClick={() => setExportFor(row)}
                           title="خروجی آمار و لیست خریداران (PDF)"
@@ -307,8 +309,8 @@ export default function ProductsPage() {
                         >
                           <FileText className="h-3.5 w-3.5" />
                           آمار و PDF
-                        </button>
-                        <button
+                        </button>}
+                        {row.status !== "archived" && <button
                           type="button"
                           onClick={() => {
                             setDeleteTarget(row);
@@ -319,7 +321,7 @@ export default function ProductsPage() {
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           حذف
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -370,7 +372,7 @@ export default function ProductsPage() {
             <div className="text-xs space-y-1">
               <p className="font-bold">آیا از حذف محصول «{deleteTarget?.titleFa}» اطمینان دارید؟</p>
               <p className="text-amber-700">
-                جهت حفظ تاریخچه و سوابق خریداران، این محصول به وضعیت «بایگانی‌شده» منتقل و از فروشگاه برداشته می‌شود.
+                محصول از فروشگاه، فهرست‌های عادی و گزارش‌های محصول کنار گذاشته می‌شود. سوابق خرید حفظ می‌شود و از فیلتر «بایگانی» می‌توانید آن را بازیابی کنید.
               </p>
             </div>
           </div>

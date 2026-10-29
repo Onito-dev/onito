@@ -635,7 +635,9 @@ export function createClient(options: ClientOptions) {
         remove: (id: string) =>
           request<ShippingMethod>(`/v1/shipping/methods/${id}`, { method: "DELETE" }),
         /** Public list for checkout — only active methods, no auth required. */
-        public: () => request<ShippingMethod[]>("/v1/shipping/methods/public"),
+        public: (productId?: string) => request<ShippingMethod[]>(
+          `/v1/shipping/methods/public${productId ? `?productId=${encodeURIComponent(productId)}` : ""}`
+        ),
       },
       shipments: {
         create: (body: CreateShipmentBody) =>

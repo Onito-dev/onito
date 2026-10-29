@@ -35,6 +35,7 @@ import {
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
+import { shippingCarrierLabel } from '@onito/shared-types/shipping';
 
 interface CheckoutViewProps {
   items: CartItem[];
@@ -166,7 +167,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   // PER GAME (`item.id` → method id): one order can send one title by post and
   // another by express. The fee shown is exactly what the server re-resolves
   // from each line's method when it creates the order.
-  const [shippingMethods, setShippingMethods] = useState<ShippingMethodOption[]>([]);
+  const [shippingMethods, setShippingMethods] = useState<Record<string, ShippingMethodOption[]>>({});
+  const [shippingLoading, setShippingLoading] = useState(true);
+  const [shippingError, setShippingError] = useState<string | null>(null);
+  const [shippingRetry, setShippingRetry] = useState(0);
   const [shippingMethodByItem, setShippingMethodByItem] = useState<Record<string, string>>({});
   // The wallet balance comes from the BACKEND (`GET /api/wallet`), never from
   // an invented local number: the server is what debits it at order time.
@@ -263,35 +267,46 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
     [items, resolvePlan]
   );
 
+  const shippingProductIds = JSON.stringify([...new Set(items.map(item => item.gameId))].sort());
   useEffect(() => {
-    fetch('/api/shipping/methods/public')
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.success && Array.isArray(res.data) && res.data.length > 0) {
-          setShippingMethods(res.data);
-        }
-      })
-      .catch(() => {
-        // No methods → checkout stays blocked until every game has one.
-      });
-  }, []);
+    const controller = new AbortController();
+    setShippingLoading(true);
+    setShippingError(null);
+    const productIds: string[] = JSON.parse(shippingProductIds);
+    Promise.all(productIds.map(async productId => {
+      const response = await fetch(`/api/shipping/methods/public?productId=${encodeURIComponent(productId)}`, { signal: controller.signal });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data)) {
+        throw new Error(result.message || 'خطا در دریافت روش‌های ارسال');
+      }
+      return [productId, result.data as ShippingMethodOption[]] as const;
+    })).then(entries => {
+      if (!controller.signal.aborted) setShippingMethods(Object.fromEntries(entries));
+    }).catch(error => {
+      if (!controller.signal.aborted) setShippingError(error instanceof Error ? error.message : 'خطا در دریافت روش‌های ارسال');
+    }).finally(() => {
+      if (!controller.signal.aborted) setShippingLoading(false);
+    });
+    return () => controller.abort();
+  }, [shippingProductIds, shippingRetry]);
 
   // Seed/repair one choice per cart line. Existing customer choices are kept;
   // removed lines are dropped and a deactivated method falls back to the first
   // active one. The guard returns the SAME object when nothing changed, so this
   // effect cannot loop.
   useEffect(() => {
-    if (shippingMethods.length === 0) return;
-    const activeIds = new Set(shippingMethods.map((method) => method.id));
     setShippingMethodByItem((previous) => {
       const next: Record<string, string> = {};
       let changed = false;
       for (const item of items) {
+        const methods = shippingMethods[item.gameId] ?? [];
         const current = previous[item.id];
-        if (current && activeIds.has(current)) {
+        if (current && methods.some(method => method.id === current)) {
           next[item.id] = current;
-        } else {
-          next[item.id] = shippingMethods[0].id;
+        } else if (methods[0]) {
+          next[item.id] = methods[0].id;
+          changed = true;
+        } else if (current) {
           changed = true;
         }
       }
@@ -318,7 +333,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const shippingByLine = useMemo(
     () =>
       itemLines.map((line) => {
-        const method = shippingMethods.find(
+        const method = (shippingMethods[line.item.gameId] ?? []).find(
           (candidate) => candidate.id === shippingMethodByItem[line.item.id],
         );
         return { line, method, feeToman: shippingMethodFee(method) };
@@ -327,7 +342,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   );
   const shippingFee = shippingByLine.reduce((sum, line) => sum + line.feeToman, 0);
   const allShippingSelected =
-    itemLines.length > 0 && shippingByLine.every((line) => Boolean(line.method));
+    !shippingLoading && !shippingError && itemLines.length > 0 && shippingByLine.every((line) => Boolean(line.method));
 
   const totals = summarizeCart(lines, discountAmount, shippingFee);
   // What the same cart costs without the coupon: the difference is the part of
@@ -1091,10 +1106,15 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
             title="روش ارسال"
             description="برای هر بازی می‌توانید روش ارسال جداگانه انتخاب کنید."
           >
-            {shippingMethods.length === 0 ? (
+            {shippingLoading ? (
               <div className="flex items-center gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4 text-sm text-[var(--cs-text-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>در حال دریافت روش‌های ارسال…</span>
+              </div>
+            ) : shippingError ? (
+              <div role="alert" className="rounded-2xl border border-red-300 p-4 text-sm text-red-600">
+                <p>{shippingError}</p>
+                <button type="button" className="mt-2 underline" onClick={() => setShippingRetry(value => value + 1)}>تلاش دوباره</button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -1122,7 +1142,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                     </div>
 
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {shippingMethods.map((method) => {
+                      {(shippingMethods[line.item.gameId] ?? []).length === 0 && (
+                        <p role="alert" className="text-sm text-amber-700">برای این محصول روش ارسال فعالی وجود ندارد؛ امکان ثبت سفارش آن فعلاً فراهم نیست.</p>
+                      )}
+                      {(shippingMethods[line.item.gameId] ?? []).map((method) => {
                         const selected = chosenMethod?.id === method.id;
                         return (
                           <label
@@ -1150,7 +1173,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                               <span className="min-w-0">
                                 <strong className="block truncate text-sm font-bold text-[var(--cs-text)]">{method.nameFa}</strong>
                                 {method.carrier && (
-                                  <span className="block truncate text-xs text-[var(--cs-text-muted)]">{method.carrier}</span>
+                                  <span className="block truncate text-xs text-[var(--cs-text-muted)]">{shippingCarrierLabel(method.carrier)}</span>
                                 )}
                               </span>
                             </span>

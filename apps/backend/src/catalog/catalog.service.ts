@@ -475,7 +475,7 @@ export class CatalogService {
       // is a soft cancel, so the public catalog must not list it. Ended /
       // failed / funded campaigns stay visible as history. A deactivated
       // publisher's campaigns are gone with it (same rule as its products).
-      where: { status: { not: "cancelled" }, publisher: { status: "active" } },
+      where: { status: { not: "cancelled" }, publisher: { status: "active" }, product: { status: { not: "archived" } } },
       orderBy: { createdAt: "asc" },
       include: {
         product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
@@ -547,7 +547,7 @@ export class CatalogService {
       (UUID.test(slugOrId) ? await this.prisma.campaign.findUnique({ where: { id: slugOrId }, include }) : null);
     // Same rule as the list: a cancelled campaign is no longer public. The
     // authenticated /v1/campaigns/:id endpoint still reads it for the panels.
-    if (!row || row.status === "cancelled" || row.publisher?.status !== "active") {
+    if (!row || row.status === "cancelled" || row.publisher?.status !== "active" || row.product?.status === "archived") {
       throw new NotFoundException("کمپین یافت نشد.");
     }
     const safe = this.safe(row) as Record<string, unknown>;

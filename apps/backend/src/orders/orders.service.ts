@@ -1200,8 +1200,8 @@ export class OrdersService {
     const shippingMethodIds = [
       ...new Set(resolvedItems.map((i) => i.shippingMethodId)),
     ];
-    for (const methodId of shippingMethodIds) {
-      await this.shipping.feeForMethod(methodId, this.prisma);
+    for (const item of resolvedItems) {
+      await this.shipping.feeForMethod(item.shippingMethodId, this.prisma, item.productId);
     }
 
     const orderNumber = `ON-${Date.now().toString(36).toUpperCase()}`;
@@ -1238,10 +1238,10 @@ export class OrdersService {
       //  · once for the whole order when it only inherited the request-level
       //    method (legacy storefront / panel), exactly as before.
       const feeByMethodId = new Map<string, bigint>();
-      for (const methodId of shippingMethodIds) {
+      for (const item of resolvedItems) {
         feeByMethodId.set(
-          methodId,
-          await this.shipping.feeForMethod(methodId, tx)
+          item.shippingMethodId,
+          await this.shipping.feeForMethod(item.shippingMethodId, tx, item.productId)
         );
       }
       let shipFee = 0n;

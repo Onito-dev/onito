@@ -619,6 +619,15 @@ export const updatePublisherBodySchema = nullablePartialPublisher
 
 // ─── Product ────────────────────────────────────────────────────────────
 
+export const productShippingMethodBodySchema = z.object({
+  id: uuid().optional(),
+  nameFa: z.string().trim().min(1).max(100),
+  carrier: z.string().trim().max(100).nullable().optional(),
+  pricingMode: shippingPricingModeEnum,
+  baseCostToman: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+});
+export type ProductShippingMethodBody = z.infer<typeof productShippingMethodBodySchema>;
+
 export const productSchema = z.object({
   id: uuid(),
   slug: slug(),
@@ -680,6 +689,8 @@ export const productSchema = z.object({
   minAdvanceDepositPercent: z.number().int().optional(),
   /** Per-product cashback override; null = the global cashback policy rate. */
   cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
+  useCustomShipping: z.boolean().optional(),
+  shippingMethods: z.array(productShippingMethodBodySchema).max(20).optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });
