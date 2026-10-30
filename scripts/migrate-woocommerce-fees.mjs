@@ -182,29 +182,34 @@ async function runMigration() {
 
       // Fetch existing order items
       const existingItemsRes = await pg.query(`
-        SELECT id, product_id, title_fa, line_total_toman, installment_plan_id
+        SELECT id, product_id, title_fa, line_total_toman, installment_plan_id, line_kind, wp_order_item_id
         FROM order_items
         WHERE order_id = $1
       `, [order.id]);
       const currentItems = existingItemsRes.rows;
-      const orderProductId = currentItems[0]?.product_id || defaultGlobalProductId;
-      const orderPlanId = currentItems[0]?.installment_plan_id || null;
+      const purchaseItem = currentItems.find(item => item.line_kind === "product");
+      const orderProductId = purchaseItem?.product_id || defaultGlobalProductId;
+      const orderPlanId = purchaseItem?.installment_plan_id || null;
 
       // 1) Insert missing positive fee items into order_items
       for (const fee of orderFees) {
         if (fee.amount > 0) {
-          const exists = currentItems.some(
+          const exists = currentItems.find(
             (it) => it.title_fa === fee.name && BigInt(it.line_total_toman) === BigInt(fee.amount)
           );
+          if (exists && !isDryRun) {
+            await pg.query("UPDATE order_items SET line_kind='fee', wp_order_item_id=$1 WHERE id=$2", [fee.id, exists.id]);
+          }
           if (!exists) {
             const newItemId = uuid();
             if (!isDryRun) {
               await pg.query(`
                 INSERT INTO order_items (
                   id, order_id, product_id, title_fa, unit_price_toman, quantity,
-                  addons_total_toman, line_total_toman, installment_plan_id, addons_json, has_addons
-                ) VALUES ($1, $2, $3, $4, $5, 1, 0, $5, $6, '[]'::jsonb, false)
-              `, [newItemId, order.id, orderProductId, fee.name, fee.amount, orderPlanId]);
+                  addons_total_toman, line_total_toman, installment_plan_id, addons_json, has_addons,
+                  line_kind, wp_order_item_id
+                ) VALUES ($1, $2, $3, $4, $5, 1, 0, $5, $6, '[]'::jsonb, false, 'fee', $7)
+              `, [newItemId, order.id, orderProductId, fee.name, fee.amount, orderPlanId, fee.id]);
             }
             currentItems.push({
               id: newItemId,
@@ -212,6 +217,7 @@ async function runMigration() {
               title_fa: fee.name,
               line_total_toman: String(fee.amount),
               installment_plan_id: orderPlanId,
+              line_kind: "fee",
             });
             totalItemsAdded++;
           }

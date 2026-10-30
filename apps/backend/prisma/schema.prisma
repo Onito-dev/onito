@@ -675,6 +675,9 @@ model Order {
 
 model OrderItem {
   id                 String  @id @default(uuid()) @db.Uuid
+  // WooCommerce fee rows carry money, but are not additional product units.
+  lineKind           String  @default("product") @map("line_kind")
+  wpOrderItemId      BigInt? @map("wp_order_item_id")
   orderId            String  @map("order_id") @db.Uuid
   productId          String  @map("product_id") @db.Uuid
   productVariantId   String? @map("product_variant_id") @db.Uuid

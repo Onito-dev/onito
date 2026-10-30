@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import type { ProductSalesRow } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { CashbackService } from "../cashback/cashback.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
@@ -22,6 +23,7 @@ const DEAD_ORDER_STATUSES = ["cancelled", "refunded"];
 
 /** Installment statuses that mean "still owed by the customer". */
 const OUTSTANDING_INSTALLMENT_STATUSES = ["pending", "overdue"];
+type BuyerOrder = Omit<NonNullable<ProductSalesRow["customerOrders"]>[number], "createdAt"> & { createdAt: Date };
 
 @Injectable()
 export class ReportsService {
@@ -70,6 +72,7 @@ export class ReportsService {
       product: productScope,
       ...(targetProductId ? { productId: targetProductId } : {}),
     };
+    const purchaseItemScope = { ...itemScope, lineKind: "product" };
     const saleOrders: Prisma.OrderWhereInput = {
       parentOrderId: null,
       orderStatus: { notIn: DEAD_ORDER_STATUSES },
@@ -83,7 +86,7 @@ export class ReportsService {
     // 1) Per-product unit + revenue sums over the SALE order items (real orders).
     const groups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
-      where: { ...itemScope, order: saleOrders },
+      where: { ...purchaseItemScope, order: saleOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
 
@@ -91,7 +94,7 @@ export class ReportsService {
     //     the gap vs the totals above = orders still awaiting payment.
     const paidGroups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
-      where: { ...itemScope, order: paidOnlyOrders },
+      where: { ...purchaseItemScope, order: paidOnlyOrders },
       _sum: { quantity: true, lineTotalToman: true },
     });
     const paidByProduct = new Map(
@@ -109,7 +112,7 @@ export class ReportsService {
     const deadGroups = await this.prisma.orderItem.groupBy({
       by: ["productId"],
       where: {
-        ...itemScope,
+        ...purchaseItemScope,
         order: {
           parentOrderId: null,
           orderStatus: { in: DEAD_ORDER_STATUSES },
@@ -132,17 +135,17 @@ export class ReportsService {
 
     // 2) Distinct (product, order) pairs → real orders-count per product.
     const pairs = await this.prisma.orderItem.findMany({
-      where: { ...itemScope, order: saleOrders },
+      where: { ...purchaseItemScope, order: saleOrders },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
     const paidPairs = await this.prisma.orderItem.findMany({
-      where: { ...itemScope, order: paidOnlyOrders },
+      where: { ...purchaseItemScope, order: paidOnlyOrders },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
     const addonPairs = await this.prisma.orderItem.findMany({
-      where: { ...itemScope, order: paidOnlyOrders, hasAddons: true },
+      where: { ...purchaseItemScope, order: paidOnlyOrders, hasAddons: true },
       select: { productId: true, orderId: true },
       distinct: ["productId", "orderId"],
     });
@@ -156,6 +159,7 @@ export class ReportsService {
       select: {
         id: true,
         productId: true,
+        lineKind: true,
         quantity: true,
         lineTotalToman: true,
         order: {
@@ -187,9 +191,17 @@ export class ReportsService {
 
     const addonByProduct = new Map<string, { quantity: number; total: bigint }>();
     const addonsBreakdownByProduct = new Map<string, Map<string, { quantity: number; total: bigint }>>();
-    const customerOrdersByProduct = new Map<string, any[]>();
+    const customerOrdersByProduct = new Map<string, Map<string, BuyerOrder>>();
+    const feesByProduct = new Map<string, { total: bigint; paid: bigint }>();
 
     for (const item of saleItemsWithOrders) {
+      const isFee = item.lineKind === "fee";
+      if (isFee) {
+        const fees = feesByProduct.get(item.productId) ?? { total: 0n, paid: 0n };
+        fees.total += item.lineTotalToman;
+        if (PAID_ORDER_STATUSES.includes(item.order.paymentStatus)) fees.paid += item.lineTotalToman;
+        feesByProduct.set(item.productId, fees);
+      }
       // Aggregate total addons
       const entry = addonByProduct.get(item.productId) ?? { quantity: 0, total: 0n };
       const breakdownMap = addonsBreakdownByProduct.get(item.productId) ?? new Map<string, { quantity: number; total: bigint }>();
@@ -207,7 +219,7 @@ export class ReportsService {
       addonsBreakdownByProduct.set(item.productId, breakdownMap);
 
       // Customer order entry
-      const ordersList = customerOrdersByProduct.get(item.productId) ?? [];
+      const ordersList = customerOrdersByProduct.get(item.productId) ?? new Map<string, BuyerOrder>();
       const custName =
         item.order.customer?.user?.displayName ||
         item.order.recipientName ||
@@ -217,7 +229,8 @@ export class ReportsService {
         item.order.recipientPhone ||
         undefined;
 
-      ordersList.push({
+      const previous = ordersList.get(item.order.id);
+      ordersList.set(item.order.id, {
         orderId: item.order.id,
         orderNumber: item.order.orderNumber,
         customerName: custName,
@@ -228,15 +241,15 @@ export class ReportsService {
         fullAddress: item.order.address?.fullAddress || null,
         customerNotes: item.order.customerNotes || null,
         createdAt: item.order.createdAt,
-        quantity: item.quantity,
-        lineTotalToman: Number(item.lineTotalToman),
+        quantity: (previous?.quantity ?? 0) + (isFee ? 0 : item.quantity),
+        lineTotalToman: (previous?.lineTotalToman ?? 0) + Number(item.lineTotalToman),
         orderStatus: item.order.orderStatus,
         paymentStatus: item.order.paymentStatus,
-        addons: item.addonLines.map((l) => ({
+        addons: [...(previous?.addons ?? []), ...item.addonLines.map((l) => ({
           titleFa: l.titleFa,
           quantity: l.quantity,
           priceToman: Number(l.priceToman),
-        })),
+        }))],
       });
       customerOrdersByProduct.set(item.productId, ordersList);
     }
@@ -282,6 +295,7 @@ export class ReportsService {
         const product = productById.get(productId);
         if (!product) return null;
         const g = groups.find((x) => x.productId === productId);
+        const fees = feesByProduct.get(productId);
         const addon = addonByProduct.get(productId);
         const bMap = addonsBreakdownByProduct.get(productId);
         const addonsBreakdown = bMap
@@ -310,9 +324,9 @@ export class ReportsService {
             (paidOrdersCountByProduct.get(productId) ?? 0),
           ordersWithAddons: addonOrdersCountByProduct.get(productId) ?? 0,
           addonsQuantity: addon?.quantity ?? 0,
-          salesToman: Number(g?._sum.lineTotalToman ?? 0n),
+          salesToman: Number((g?._sum.lineTotalToman ?? 0n) + (fees?.total ?? 0n)),
           pendingToman:
-            Number(g?._sum.lineTotalToman ?? 0n) - (paidByProduct.get(productId)?.total ?? 0),
+            Number((g?._sum.lineTotalToman ?? 0n) + (fees?.total ?? 0n) - (fees?.paid ?? 0n)) - (paidByProduct.get(productId)?.total ?? 0),
           addonsSalesToman: Number(addon?.total ?? 0n),
           installments: await this.installmentStatsForProduct(
             productId,
@@ -325,7 +339,7 @@ export class ReportsService {
           addonsBreakdown,
           cancelledQuantity: deadByProduct.get(productId)?.quantity ?? 0,
           cancelledOrdersCount: deadByProduct.get(productId)?.orders ?? 0,
-          customerOrders: customerOrdersByProduct.get(productId) ?? [],
+          customerOrders: [...(customerOrdersByProduct.get(productId)?.values() ?? [])].filter(order => order.quantity > 0),
         };
       })
     );
@@ -908,6 +922,7 @@ export class ReportsService {
     const items = await this.prisma.orderItem.findMany({
       where: {
         productId,
+        lineKind: "product",
         order: { parentOrderId: null, orderStatus: { notIn: DEAD_ORDER_STATUSES } },
       },
       select: {
@@ -952,6 +967,26 @@ export class ReportsService {
       orderBy: { order: { createdAt: "desc" as const } },
     });
 
+    // Charges keep their monetary value, while the buyer ledger contains only
+    // purchased lines. Allocate charges across repeated lines of this product.
+    const feeGroups = await this.prisma.orderItem.groupBy({
+      by: ["orderId"],
+      where: { productId, lineKind: "fee", orderId: { in: [...new Set(items.map(item => item.orderId))] } },
+      _sum: { lineTotalToman: true },
+    });
+    for (const fees of feeGroups) {
+      const purchaseLines = items.filter(item => item.orderId === fees.orderId);
+      const purchaseTotal = purchaseLines.reduce((sum, item) => sum + item.lineTotalToman, 0n);
+      let remaining = fees._sum.lineTotalToman ?? 0n;
+      const totalFees = remaining;
+      purchaseLines.forEach((item, index) => {
+        const share = index === purchaseLines.length - 1 ? remaining
+          : purchaseTotal > 0n ? totalFees * item.lineTotalToman / purchaseTotal : 0n;
+        item.lineTotalToman += share;
+        remaining -= share;
+      });
+    }
+
     // Legacy WP schedules: installments of these orders that are linked to
     // the order only (orderItemId = NULL). They belong to whichever product
     // line of the order is installment-based — usually the only line. When an
@@ -962,7 +997,10 @@ export class ReportsService {
     const orphanInstallments = await this.prisma.paymentInstallment.findMany({
       where: {
         orderId: { in: [...orderIdsWithPlanLines] },
-        orderItemId: null,
+        OR: [
+          { orderItemId: null },
+          { orderItem: { lineKind: "fee", productId } },
+        ],
       },
       select: {
         id: true,

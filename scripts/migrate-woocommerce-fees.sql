@@ -175,6 +175,11 @@ INSERT INTO tmp_missing_fees (wp_order_id, title_fa, amount_toman) VALUES
   ('4037', 'سولو + کواپ', 1500000);
 
 -- 2) Insert missing items into order_items (idempotent, avoids duplicates)
+UPDATE order_items item SET line_kind = 'fee'
+FROM tmp_missing_fees fee, orders purchase
+WHERE purchase.id = item.order_id AND purchase.wp_order_id = fee.wp_order_id
+  AND item.title_fa = fee.title_fa AND item.line_total_toman = fee.amount_toman;
+
 INSERT INTO order_items (
   id,
   order_id,
@@ -186,7 +191,8 @@ INSERT INTO order_items (
   line_total_toman,
   installment_plan_id,
   addons_json,
-  has_addons
+  has_addons,
+  line_kind
 )
 SELECT 
   gen_random_uuid(),
@@ -202,7 +208,8 @@ SELECT
   f.amount_toman,
   (SELECT oi.installment_plan_id FROM order_items oi WHERE oi.order_id = o.id LIMIT 1),
   '[]'::jsonb,
-  false
+  false,
+  'fee'
 FROM tmp_missing_fees f
 JOIN orders o ON (o.wp_order_id = f.wp_order_id OR o.order_number = ('WP-' || f.wp_order_id::text))
 WHERE NOT EXISTS (

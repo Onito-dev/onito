@@ -48,7 +48,7 @@ async function main() {
   const order = { id: 'mixed', parentOrderId: null, orderNumber: '1', orderStatus: 'completed', paymentStatus: 'paid', createdAt: new Date() };
   const items = [products[0], products[1], products[3]].map((product, i) => ({
     id: `item-${i}`, productId: product.id, product, orderId: order.id, order,
-    quantity: i + 1, lineTotalToman: BigInt((i + 1) * 100),
+    lineKind: 'product', quantity: i + 1, lineTotalToman: BigInt((i + 1) * 100),
     hasAddons: true, addonLines: [{ titleFa: 'addon', quantity: i + 1, priceToman: 10n }],
   }));
   order.items = items;
