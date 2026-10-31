@@ -21,7 +21,7 @@ import type {
 } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
-import { formatToman, formatNumberFa } from "@/lib/format";
+import { formatToman, formatNumberFa, PRODUCT_TYPE } from "@/lib/format";
 import {
   Spinner,
   ErrorBox,
@@ -36,11 +36,18 @@ interface Line {
   key: string;
   productId: string;
   titleFa: string;
+  /** Storefront availability — used to flag a manual (unavailable) line. */
+  productType: string;
   unitPriceToman: number;
   quantity: number;
   installmentSupported: boolean;
   allowedPlanIds: string[];
   installmentPlanId: string;
+}
+
+/** True when a product cannot be sold through the normal storefront checkout. */
+function isUnavailable(productType: string): boolean {
+  return productType === "out_of_stock" || productType === "coming_soon";
 }
 
 const EMPTY_ADDRESS = {
@@ -106,6 +113,7 @@ export default function NewOrderPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const hasInstallmentLine = lines.some((l) => Boolean(l.installmentPlanId));
+  const hasUnavailableLine = lines.some((l) => isUnavailable(l.productType));
 
   // Include every publisher and every catalog page, not only the first 100.
   useEffect(() => {
@@ -118,8 +126,10 @@ export default function NewOrderPage() {
         all.push(...(pag.data ?? []));
         if (page >= (pag.totalPages ?? 1)) break;
       }
-      if (!cancelled) setProducts(all.filter(product =>
-        product.productType !== "out_of_stock" && product.productType !== "coming_soon"));
+      // Unavailable products («ناموجود» / «به‌زودی») are kept in the list so an
+      // operator can register a manual order for them; submitting such a line
+      // sets `allowUnavailable` on the order.
+      if (!cancelled) setProducts(all);
     };
     loadProducts()
       .catch((err: unknown) => {
@@ -264,6 +274,7 @@ export default function NewOrderPage() {
           key: `${product.id}-${Date.now()}`,
           productId: product.id,
           titleFa: product.titleFa,
+          productType: product.productType,
           unitPriceToman: Number(product.priceToman) || 0,
           quantity: qty,
           installmentSupported: Boolean(product.installmentSupported),
@@ -327,6 +338,8 @@ export default function NewOrderPage() {
         shippingMethodId: shippingMethodByLine[l.key],
         ...(l.installmentPlanId ? { installmentPlanId: l.installmentPlanId } : {}),
       })),
+      // Manual override: let the backend accept lines the storefront cannot sell.
+      ...(hasUnavailableLine ? { allowUnavailable: true } : {}),
       paymentMethod: "card_to_card",
       ...(payMode === "paid" && !hasInstallmentLine ? { markAsPaid: true } : {}),
       ...(addressChoice !== "new"
@@ -512,6 +525,10 @@ export default function NewOrderPage() {
       {/* ── Items ── */}
       <section className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="mb-3 text-sm font-bold text-slate-900">۲. اقلام سفارش</h2>
+        <p className="mb-3 text-[11px] text-slate-500">
+          می‌توانید بازی‌های «ناموجود» یا «به‌زودی» را هم برای ثبت سفارش دستی انتخاب کنید. برای
+          این اقلام موجودی انبار تغییر نمی‌کند.
+        </p>
 
         {productsLoading ? (
           <div className="flex justify-center py-6">
@@ -535,6 +552,9 @@ export default function NewOrderPage() {
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.titleFa} — {formatToman(Number(p.priceToman))}
+                    {isUnavailable(p.productType)
+                      ? ` (${PRODUCT_TYPE[p.productType]?.label ?? "ناموجود"})`
+                      : ""}
                   </option>
                 ))}
               </select>
@@ -579,7 +599,14 @@ export default function NewOrderPage() {
               <tbody className="divide-y divide-slate-100">
                 {lines.map((line) => (
                   <tr key={line.key}>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">{line.titleFa}</td>
+                    <td className="px-3 py-2.5 font-medium text-slate-800">
+                      {line.titleFa}
+                      {isUnavailable(line.productType) ? (
+                        <span className="ms-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                          {PRODUCT_TYPE[line.productType]?.label ?? "ناموجود"}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-600">
                       {formatToman(line.unitPriceToman)}
                     </td>

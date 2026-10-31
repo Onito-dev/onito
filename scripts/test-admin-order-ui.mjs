@@ -51,6 +51,7 @@ const fixture = `
 const pages = {
   'admin-order': ['apps/admin-panel/src/app/(panel)/orders/new/page.tsx', 'default', '<Page />'],
   'admin-order-new-customer': ['apps/admin-panel/src/app/(panel)/orders/new/page.tsx', 'default', '<Page />'],
+  'admin-order-unavailable': ['apps/admin-panel/src/app/(panel)/orders/new/page.tsx', 'default', '<Page />'],
   'admin-customer': ['apps/admin-panel/src/app/(panel)/customers/new/page.tsx', 'default', '<Page />'],
   'orders-link': ['apps/admin-panel/src/app/(panel)/orders/page.tsx', 'default', '<Page />'],
   'customers-link': ['apps/admin-panel/src/app/(panel)/customers/page.tsx', 'default', '<Page />'],
@@ -116,6 +117,10 @@ try {
       assert.deepEqual(await page.evaluate(() => window.metrics.navigation), ['/customers/customer']);
     } else if (key.startsWith('admin-order')) {
       const newCustomer = key.endsWith('new-customer');
+      // A manual order may include an «ناموجود» (out_of_stock) product; the
+      // picker keeps it and its line sets `allowUnavailable` on the request.
+      const unavailable = key.endsWith('-unavailable');
+      const lineTitle = unavailable ? 'محصول ناموجود' : 'محصول ناشر دوم';
       if (newCustomer) {
         await page.getByRole('button', { name: 'افزودن مشتری جدید', exact: true }).click();
         await page.getByLabel('شماره موبایل *', { exact: true }).fill('09123456789');
@@ -130,23 +135,24 @@ try {
         await page.getByPlaceholder('جستجوی مشتری با نام یا شماره موبایل…').fill('مشتری');
         await page.getByRole('button', { name: /مشتری موجود/ }).click();
       }
-      await page.getByLabel('انتخاب محصول', { exact: true }).selectOption('p2');
-      assert.equal(await page.getByRole('option', { name: /محصول ناموجود/ }).count(), 0);
+      await page.getByLabel('انتخاب محصول', { exact: true }).selectOption(unavailable ? 'hidden' : 'p2');
+      assert.equal(await page.getByRole('option', { name: /محصول ناموجود/ }).count(), 1);
       await page.getByRole('button', { name: 'افزودن', exact: true }).click();
-      if (!newCustomer) await page.getByLabel('طرح اقساطی محصول ناشر دوم').selectOption('plan');
+      if (!newCustomer && !unavailable) await page.getByLabel(`طرح اقساطی ${lineTitle}`).selectOption('plan');
       await page.getByLabel('روش ارسال', { exact: true }).selectOption('shipping');
       await page.getByRole('button', { name: 'ثبت سفارش', exact: true }).click();
       await page.getByText('خطای آزمایشی ثبت سفارش', { exact: true }).waitFor();
-      assert.equal(await page.getByLabel('طرح اقساطی محصول ناشر دوم').inputValue(), newCustomer ? '' : 'plan');
+      assert.equal(await page.getByLabel(`طرح اقساطی ${lineTitle}`).inputValue(), newCustomer || unavailable ? '' : 'plan');
       await page.getByRole('button', { name: 'ثبت سفارش', exact: true }).click();
       await page.waitForFunction(() => window.metrics.navigation.length === 1);
       const metrics = await page.evaluate(() => window.metrics);
       assert.deepEqual(metrics.products, [1,2]);
       assert.equal(metrics.orders[1].customerId, 'customer');
       assert.equal(metrics.orders[1].addressId, newCustomer ? undefined : 'address');
-      assert.equal(metrics.orders[1].items[0].productId, 'p2');
-      assert.equal(metrics.orders[1].items[0].installmentPlanId, newCustomer ? undefined : 'plan');
+      assert.equal(metrics.orders[1].items[0].productId, unavailable ? 'hidden' : 'p2');
+      assert.equal(metrics.orders[1].items[0].installmentPlanId, newCustomer || unavailable ? undefined : 'plan');
       assert.equal(metrics.orders[1].markAsPaid, newCustomer ? true : undefined);
+      assert.equal(metrics.orders[1].allowUnavailable, unavailable ? true : undefined);
       if (newCustomer) {
         assert.equal(metrics.customers[0].fullName, 'مشتری تازه');
         assert.equal(metrics.orders[1].fullAddress, 'نشانی آزمایشی');

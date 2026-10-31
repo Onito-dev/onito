@@ -453,7 +453,7 @@ export class InventoryService {
     // The release_imported_order_reservations migration removes old holds.
     const order = await db.order.findUniqueOrThrow({
       where: { id: orderId },
-      select: { wpOrderId: true },
+      select: { wpOrderId: true, allowUnavailable: true },
     });
     if (order.wpOrderId !== null) return;
 
@@ -483,9 +483,17 @@ export class InventoryService {
       if (applied.target === "held") reservedStock -= applied.quantity;
       else if (applied.target === "sold") currentStock += applied.quantity;
 
-      // 2) Apply the new one.
-      if (target === "held") reservedStock += quantity;
-      else if (target === "sold") currentStock -= quantity;
+      // 2) Apply the new one. A manual order (`allowUnavailable`) may carry a
+      // line the warehouse cannot cover: that line is left untouched — no
+      // reservation, no sale — instead of failing the whole order. Every other
+      // line keeps the strict accounting below.
+      if (target === "held") {
+        if (order.allowUnavailable && currentStock - reservedStock < quantity) continue;
+        reservedStock += quantity;
+      } else if (target === "sold") {
+        if (order.allowUnavailable && currentStock < quantity) continue;
+        currentStock -= quantity;
+      }
 
       if (currentStock < 0 || reservedStock < 0) {
         throw new BadRequestException(

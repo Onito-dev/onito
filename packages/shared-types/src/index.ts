@@ -963,6 +963,13 @@ export const createOrderOnBehalfBodySchema = createOrderBodySchema.extend({
    */
   markAsPaid: z.boolean().optional(),
   /**
+   * Manual override («ثبت دستی»): allow products that are normally not sellable
+   * — out_of_stock and coming_soon («به‌زودی») — to be added to this order. The
+   * order is flagged so stock is only moved for lines the warehouse can cover;
+   * lines without stock are left untouched instead of failing the whole order.
+   */
+  allowUnavailable: z.boolean().optional(),
+  /**
    * Inline delivery details. When no `addressId` is chosen these are saved as a
    * new address on the customer so the order has a real delivery record.
    */

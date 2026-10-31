@@ -650,6 +650,11 @@ model Order {
   wpOrderId         BigInt?  @map("wp_order_id")
   // Retained WooCommerce payment shells are source records, not purchases.
   parentOrderId     String?  @map("parent_order_id") @db.Uuid
+  // A panel operator created this order manually («ثبت دستی») and explicitly
+  // allowed products that are not normally sellable (out_of_stock / coming_soon).
+  // Stock movements for lines the warehouse cannot cover are SKIPPED rather than
+  // failing, so such an order can always be received, edited and settled later.
+  allowUnavailable  Boolean  @default(false) @map("allow_unavailable")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 

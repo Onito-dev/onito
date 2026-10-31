@@ -67,6 +67,8 @@ const EDITABLE_PAYMENT_STATUSES = ["pending", "partially_paid"];
 type PanelOrderBody = CreateOrderBody & {
   customerId?: string;
   markAsPaid?: boolean;
+  /** See CreateOrderOnBehalfBody.allowUnavailable — ignored for a storefront order. */
+  allowUnavailable?: boolean;
   province?: string;
   city?: string;
   fullAddress?: string;
@@ -870,6 +872,11 @@ export class OrdersService {
     ip?: string,
     ctx: CreateOrderContext = {}
   ) {
+    // Manual override: only a panel operator (on-behalf order) may add products
+    // that are normally not sellable (out_of_stock / coming_soon). A storefront
+    // cart carries no such flag, so its contract is unchanged.
+    const allowUnavailable = Boolean(ctx.onBehalf && body.allowUnavailable);
+
     // Resolve the customer the order belongs to. A storefront checkout orders
     // for the signed-in user; a panel operator picks the customer explicitly.
     let customer: { id: string };
@@ -1085,6 +1092,8 @@ export class OrdersService {
        */
       separateShipping: boolean;
       publisherId: string;
+      /** The product's availability type, used to exempt manual-override lines. */
+      productType: string;
       titleFa: string;
       unitPriceToman: bigint;
       addonsTotalToman: bigint;
@@ -1100,7 +1109,11 @@ export class OrdersService {
       if (!product) {
         throw new BadRequestException("محصول نامعتبر است.");
       }
-      if (product.productType === "out_of_stock") {
+      // A manual on-behalf order (`allowUnavailable`) may deliberately carry a
+      // product the storefront cannot sell: an out-of-stock game the operator is
+      // arranging (restock / in-person sale) or a «به‌زودی» title being reserved
+      // early. The flag is only ever honored for the panel flow.
+      if (!allowUnavailable && product.productType === "out_of_stock") {
         throw new BadRequestException(`«${product.titleFa}» ناموجود است و قابل سفارش نیست.`);
       }
       // «به‌زودی» products are listed in the store but not released, so they
@@ -1108,6 +1121,7 @@ export class OrdersService {
       // (which carries `campaignId`/tier) remains the intended path for a game
       // that is still in production.
       if (
+        !allowUnavailable &&
         product.productType === "coming_soon" &&
         !i.campaignId &&
         !i.campaignTierId
@@ -1162,6 +1176,7 @@ export class OrdersService {
         // on the product row, not on the campaign id the cart happened to send.
         productId: product.id,
         publisherId: product.publisherId,
+        productType: product.productType,
         quantity: i.quantity,
         campaignId: i.campaignId,
         campaignTierId: i.campaignTierId,
@@ -1304,14 +1319,23 @@ export class OrdersService {
 
       // Refuse the sale when a TRACKED product lacks the stock. A product with
       // no inventory row is untracked and never blocks (see InventoryService).
+      // On a manual order the lines the flag exempted (out_of_stock / coming_soon)
+      // are NOT validated here: `syncOrderStock` skips a line the warehouse cannot
+      // cover instead of failing the whole order (see Order.allowUnavailable).
+      const stockCheckedLines = allowUnavailable
+        ? resolvedItems.filter(
+            (i) => i.productType !== "out_of_stock" && i.productType !== "coming_soon"
+          )
+        : resolvedItems;
       await this.inventory.assertOrderable(
         tx,
-        resolvedItems.map((i) => ({ productId: i.productId, quantity: i.quantity }))
+        stockCheckedLines.map((i) => ({ productId: i.productId, quantity: i.quantity }))
       );
 
       const o = await tx.order.create({
         data: {
           orderNumber,
+          allowUnavailable,
           customerId: customer.id,
           totalItemsToman,
           shippingFeeToman: shipFee,
@@ -1613,7 +1637,9 @@ export class OrdersService {
         shipmentId: order.shipment?.id ?? null,
         // Per-game shipping can produce several shipments for one order.
         shipmentIds: order.shipments.map((entry) => entry.id),
-        ...(ctx.onBehalf ? { markAsPaid: Boolean(body.markAsPaid) } : {}),
+        ...(ctx.onBehalf
+          ? { markAsPaid: Boolean(body.markAsPaid), allowUnavailable }
+          : {}),
       },
     });
 
@@ -1937,13 +1963,15 @@ export class OrdersService {
     if (!product || product.status !== "active") {
       throw new BadRequestException("محصول نامعتبر یا غیرفعال است.");
     }
-    if (product.productType === "out_of_stock") {
+    // A manual order already carries the operator's override, so it may keep
+    // growing with lines the storefront cannot sell (see Order.allowUnavailable).
+    if (!order.allowUnavailable && product.productType === "out_of_stock") {
       throw new BadRequestException(`«${product.titleFa}» ناموجود است و قابل سفارش نیست.`);
     }
     // A «به‌زودی» product is announced, not released: it must not be added to
     // an order as a regular line. Campaign pre-orders pass `campaignId` and
     // stay allowed.
-    if (product.productType === "coming_soon" && !body.campaignId && !body.campaignTierId) {
+    if (!order.allowUnavailable && product.productType === "coming_soon" && !body.campaignId && !body.campaignTierId) {
       throw new BadRequestException(
         `«${product.titleFa}» به‌زودی عرضه می‌شود و فعلاً قابل سفارش نیست.`
       );
