@@ -1030,6 +1030,37 @@ export const addOrderItemBodySchema = z.object({
 });
 export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
 
+/**
+ * Admin/publisher: add an extra line to ONE existing order line — either one of
+ * that product's catalog addons (`addonId`) or a bespoke line the operator
+ * defines manually (`titleFa` + `priceToman`). It is stored as an
+ * `ordered_item_addons` row, so it never becomes a product line of its own, yet
+ * still counts toward the line, the order and any pending installments.
+ */
+export const addOrderExtraBodySchema = z
+  .object({
+    addonId: uuid().optional(),
+    titleFa: z.string().trim().min(1).max(200).optional(),
+    priceToman: z.number().int().nonnegative().optional(),
+    quantity: z.number().int().positive().max(99).default(1),
+  })
+  .refine(
+    (value) =>
+      Boolean(value.addonId) ||
+      (Boolean(value.titleFa) && value.priceToman !== undefined),
+    {
+      message: "افزونه یا عنوان و مبلغ آیتم دستی الزامی است.",
+      path: ["titleFa"],
+    }
+  );
+export type AddOrderExtraBody = z.infer<typeof addOrderExtraBodySchema>;
+
+/** Admin/publisher: record a note on the order timeline. */
+export const addOrderNoteBodySchema = z.object({
+  note: z.string().trim().min(1, "متن یادداشت الزامی است").max(1000),
+});
+export type AddOrderNoteBody = z.infer<typeof addOrderNoteBodySchema>;
+
 /** Update an existing pending order line: quantity and/or addon selection. */
 export const updateOrderItemBodySchema = z.object({
   quantity: z.number().int().positive().max(99).optional(),

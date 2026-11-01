@@ -2137,6 +2137,344 @@ export class OrdersService {
     return updated;
   }
 
+  // ── Addon / manual extra lines on an order item ─────────────────────
+
+  /**
+   * Load one order line plus the order totals needed to recalculate after an
+   * extra line is added or removed. Publisher isolation is applied by the
+   * callers, each of which knows which entity it is touching.
+   */
+  private async orderLineForExtra(orderId: string, itemId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: {
+          where: { id: itemId },
+          select: {
+            id: true,
+            titleFa: true,
+            unitPriceToman: true,
+            quantity: true,
+            addonsTotalToman: true,
+            lineTotalToman: true,
+            installmentPlanId: true,
+            productId: true,
+            product: { select: { publisherId: true } },
+            addonLines: {
+              select: { id: true, titleFa: true, priceToman: true, quantity: true, addonId: true },
+            },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+    const item = order.items[0];
+    if (!item) throw new NotFoundException("آیتم موردنظر در این سفارش نیست.");
+    return { order, item };
+  }
+
+  /**
+   * Admin/publisher: add an extra line to an existing order line — either a
+   * catalog addon of that product or a line the operator typed manually.
+   * The amount joins the line, the order and (when the line is on a plan) the
+   * pending installments, so totals never disagree with the visible lines.
+   */
+  async addExtra(
+    id: string,
+    itemId: string,
+    body: {
+      addonId?: string;
+      titleFa?: string;
+      priceToman?: number;
+      quantity?: number;
+    },
+    user: AuthUser,
+    ip?: string
+  ) {
+    const { order, item } = await this.orderLineForExtra(id, itemId);
+
+    // A publisher may only extend a line that belongs to their own product.
+    if (isPublisher(user) && item.product.publisherId !== user.publisherId) {
+      throw new ForbiddenException("فقط می‌توانید به خط محصول خودتان آیتم اضافه کنید.");
+    }
+    if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        "افزودن آیتم به سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
+      );
+    }
+
+    let extra: { addonId: string | null; titleFa: string; priceToman: bigint };
+    if (body.addonId) {
+      const addon = await this.prisma.productAddon.findFirst({
+        where: { id: body.addonId, productId: item.productId },
+        select: { id: true, titleFa: true, priceToman: true, isActive: true },
+      });
+      if (!addon) throw new BadRequestException("افزونهٔ نامعتبر برای این محصول.");
+      if (!addon.isActive) throw new BadRequestException("این افزونه غیرفعال است.");
+      extra = {
+        addonId: addon.id,
+        titleFa: addon.titleFa,
+        // An explicit price lets the operator re-price the addon for this order;
+        // otherwise the catalog price is used, never a client-guessed one.
+        priceToman:
+          body.priceToman !== undefined ? BigInt(body.priceToman) : addon.priceToman,
+      };
+    } else {
+      extra = {
+        addonId: null,
+        titleFa: (body.titleFa ?? "").trim(),
+        priceToman: BigInt(body.priceToman ?? 0),
+      };
+      if (!extra.titleFa) {
+        throw new BadRequestException("عنوان آیتم اضافه الزامی است.");
+      }
+    }
+
+    const quantity = Math.max(1, body.quantity ?? 1);
+    const extraTotal = extra.priceToman * BigInt(quantity);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.orderedItemAddon.create({
+        data: {
+          orderItemId: itemId,
+          addonId: extra.addonId,
+          titleFa: extra.titleFa,
+          priceToman: extra.priceToman,
+          quantity,
+        },
+      });
+
+      await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          addonsTotalToman: item.addonsTotalToman + extraTotal,
+          lineTotalToman: item.lineTotalToman + extraTotal,
+          hasAddons: true,
+        },
+      });
+
+      const totalItemsToman = order.totalItemsToman + extraTotal;
+      // A coupon discount stays as granted, capped at the items subtotal.
+      const discount =
+        order.discountToman > totalItemsToman ? totalItemsToman : order.discountToman;
+      const finalPayableToman = totalItemsToman + order.shippingFeeToman - discount;
+
+      const o = await tx.order.update({
+        where: { id },
+        data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      });
+
+      // Same installment rule as addItem: the extra's amount is spread over
+      // the order's pending installments when there are any.
+      await this.installments.mergeIntoPending(
+        id,
+        {
+          installmentPlanId: item.installmentPlanId ?? undefined,
+          lineTotalToman: extraTotal,
+        },
+        tx
+      );
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: user.id,
+          fromStatus: order.orderStatus,
+          toStatus: order.orderStatus,
+          note: `آیتم اضافه «${extra.titleFa}»${
+            quantity > 1 ? ` × ${quantity}` : ""
+          } به «${item.titleFa}» افزوده شد`,
+        },
+      });
+
+      await this.notifications.notifyForOrder(
+        id,
+        {
+          toCustomer: true,
+          type: "order_updated",
+          titleFa: "سفارش شما ویرایش شد",
+          bodyFa: `آیتم اضافه «${extra.titleFa}» به سفارش ${order.orderNumber} افزوده شد؛ مبلغ قابل پرداخت به‌روزرسانی شد.`,
+          entityKind: "Order",
+          entityId: id,
+        },
+        tx
+      );
+
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "ADD_ORDER_EXTRA",
+      entityKind: "Order",
+      entityId: id,
+      newValue: {
+        orderItemId: itemId,
+        addonId: extra.addonId,
+        titleFa: extra.titleFa,
+        quantity,
+        extraTotalToman: Number(extraTotal),
+        finalPayableToman: Number(updated.finalPayableToman),
+      },
+    });
+
+    return updated;
+  }
+
+  /**
+   * Admin/publisher: remove an addon/manual extra line from an order line.
+   * Totals are recalculated and pending installments shrunk by its share.
+   */
+  async removeExtra(
+    id: string,
+    itemId: string,
+    extraId: string,
+    user: AuthUser,
+    ip?: string
+  ) {
+    const { order, item } = await this.orderLineForExtra(id, itemId);
+
+    if (isPublisher(user) && item.product.publisherId !== user.publisherId) {
+      throw new ForbiddenException("فقط می‌توانید از خط محصول خودتان آیتم حذف کنید.");
+    }
+    if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        "حذف آیتم از سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
+      );
+    }
+
+    const extra = item.addonLines.find((line) => line.id === extraId);
+    if (!extra) throw new NotFoundException("این آیتم اضافه در سفارش نیست.");
+
+    const extraTotal = extra.priceToman * BigInt(extra.quantity);
+    const addonsAfterRemoval = item.addonsTotalToman - extraTotal;
+    const lineAfterRemoval = item.lineTotalToman - extraTotal;
+    const remainingAddons = addonsAfterRemoval > 0n ? addonsAfterRemoval : 0n;
+    const remainingLine = lineAfterRemoval > 0n ? lineAfterRemoval : 0n;
+    const remainingCount = item.addonLines.length - 1;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.orderedItemAddon.delete({ where: { id: extraId } });
+
+      await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          addonsTotalToman: remainingAddons,
+          lineTotalToman: remainingLine,
+          hasAddons: remainingCount > 0,
+        },
+      });
+
+      const totalItemsToman =
+        order.totalItemsToman > extraTotal
+          ? order.totalItemsToman - extraTotal
+          : 0n;
+      const discount =
+        order.discountToman > totalItemsToman ? totalItemsToman : order.discountToman;
+      const finalPayableToman = totalItemsToman + order.shippingFeeToman - discount;
+
+      const o = await tx.order.update({
+        where: { id },
+        data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      });
+
+      await this.installments.prorateRemoval(
+        id,
+        { installmentPlanId: item.installmentPlanId, lineTotalToman: extraTotal },
+        tx
+      );
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: id,
+          actorId: user.id,
+          fromStatus: order.orderStatus,
+          toStatus: order.orderStatus,
+          note: `آیتم اضافه «${extra.titleFa}» از «${item.titleFa}» حذف شد`,
+        },
+      });
+
+      await this.notifications.notifyForOrder(
+        id,
+        {
+          toCustomer: true,
+          type: "order_updated",
+          titleFa: "سفارش شما ویرایش شد",
+          bodyFa: `آیتم اضافه «${extra.titleFa}» از سفارش ${order.orderNumber} حذف شد؛ مبلغ قابل پرداخت به‌روزرسانی شد.`,
+          entityKind: "Order",
+          entityId: id,
+        },
+        tx
+      );
+
+      return o;
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "REMOVE_ORDER_EXTRA",
+      entityKind: "Order",
+      entityId: id,
+      newValue: {
+        orderItemId: itemId,
+        extraId,
+        titleFa: extra.titleFa,
+        finalPayableToman: Number(updated.finalPayableToman),
+      },
+    });
+
+    return updated;
+  }
+
+  /**
+   * Admin/publisher: record a note on the order timeline. Unlike a status
+   * change this never moves the order; it documents what the operator did.
+   */
+  async addNote(id: string, body: { note: string }, user: AuthUser, ip?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: { select: { product: { select: { publisherId: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException("سفارش یافت نشد.");
+
+    if (isPublisher(user)) {
+      const hasOwnProduct = order.items.some(
+        (i) => i.product.publisherId === user.publisherId
+      );
+      if (!hasOwnProduct) {
+        throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
+      }
+    }
+
+    const note = body.note.trim();
+    if (!note) throw new BadRequestException("متن یادداشت الزامی است.");
+
+    const event = await this.prisma.orderEvent.create({
+      data: {
+        orderId: id,
+        actorId: user.id,
+        fromStatus: order.orderStatus,
+        toStatus: order.orderStatus,
+        note,
+      },
+    });
+
+    await this.audit.write({
+      actor: user,
+      ip,
+      action: "ADD_ORDER_NOTE",
+      entityKind: "Order",
+      entityId: id,
+      newValue: { note },
+    });
+
+    return { id: event.id };
+  }
+
   /**
    * Remove a line from an order (before payment). Totals are recalculated;
    * pending installments of the removed line are deleted.
