@@ -10,7 +10,9 @@ import type {
   CreateOrderCustomerBody,
   CreateOrderOnBehalfBody,
   OrderCustomerOption,
+  AddOrderExtraBody,
   AddOrderItemBody,
+  AddOrderNoteBody,
   AdjustOrderCostBody,
   UpdateOrderBody,
   UpdateOrderItemBody,
@@ -454,6 +456,23 @@ export function createClient(options: ClientOptions) {
         }),
       removeItem: (id: string, itemId: string) =>
         request<Order>(`/v1/orders/${id}/items/${itemId}`, { method: "DELETE" }),
+      /** Add an addon or manually-defined extra line to one existing order line. */
+      addExtra: (id: string, itemId: string, body: AddOrderExtraBody) =>
+        request<Order>(`/v1/orders/${id}/items/${itemId}/extras`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      /** Remove an extra/addon line from an order line. */
+      removeExtra: (id: string, itemId: string, extraId: string) =>
+        request<Order>(`/v1/orders/${id}/items/${itemId}/extras/${extraId}`, {
+          method: "DELETE",
+        }),
+      /** Record an internal note on the order timeline. */
+      addNote: (id: string, body: AddOrderNoteBody) =>
+        request<{ id: string }>(`/v1/orders/${id}/notes`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
       remove: (id: string) =>
         request<{ id: string }>(`/v1/orders/${id}`, { method: "DELETE" }),
       adjustCost: (id: string, body: AdjustOrderCostBody) =>
