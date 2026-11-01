@@ -1,6 +1,7 @@
 'use client';
 
 import { StoreLink } from './StoreLink';
+import { SearchBox } from './SearchBox';
 import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useState } from 'react';
 import {
@@ -152,26 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </StoreLink>
           </nav>
 
-          {/* Desktop Search Bar */}
-          <div className="hidden md:flex items-center flex-1 max-w-xs relative">
-            <Search className="w-3.5 h-3.5 text-[var(--cs-text-muted)] absolute right-3.5 pointer-events-none" />
-            <input
-              id="header-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery && setSearchQuery(e.target.value)}
-              placeholder="جستجوی بردگیم، ناشر، کمپین..."
-              className="w-full bg-[var(--cs-surface-high)]/70 text-[var(--cs-text)] text-xs rounded-full pr-9 pl-8 py-2 border border-[var(--cs-border-subtle)] focus:outline-none focus:bg-[var(--cs-surface)] focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all placeholder:text-[var(--cs-text-muted)]"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery && setSearchQuery('')}
-                className="absolute left-3 text-[var(--cs-text-muted)] hover:text-[var(--cs-text)] text-xs"
-              >
-                ✕
-              </button>
-            )}
-          </div>
+          <SearchBox />
 
           {/* Action Buttons: Theme Toggle, Search Toggle (Mobile), Cart & User */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -304,21 +286,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Mobile Search Bar Expansion */}
         {mobileSearchOpen && (
-          <div className="md:hidden py-3 border-t border-[var(--cs-border-subtle)] animate-in fade-in slide-in-from-top-1">
-            <div className="relative">
-              <Search className="w-4 h-4 text-[var(--cs-text-muted)] absolute right-3.5 top-3 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery && setSearchQuery(e.target.value)}
-                placeholder="جستجوی بازی، ناشر، کمپین..."
-                autoFocus
-                className="w-full bg-[var(--cs-surface-high)] text-[var(--cs-text)] text-xs rounded-2xl pr-10 pl-4 py-2.5 border border-purple-500/30 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
-              />
-            </div>
-          </div>
+          <div className="md:hidden py-3 border-t border-[var(--cs-border-subtle)]"><SearchBox mobile /></div>
         )}
 
         {/* Mobile Dropdown Menu Drawer */}

@@ -1,4 +1,5 @@
 'use client';
+import { SearchResults } from './components/SearchResults';
 
 import { CatalogImage } from '@/src/components/CatalogImage';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -89,6 +90,7 @@ export interface StorefrontRoute {
   gameSlug?: string;
   vendorSlug?: string;
   category?: string;
+  search?: string;
   /** `/orders/[id]` — the customer's own order detail page. */
   orderId?: string;
 }
@@ -1098,7 +1100,9 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
 
         {/* Nothing on screen yet: show the skeleton instead of empty-result
             grids, which read as "the store has no products". */}
-        {isLoading && !hasCatalog ? (
+        {route.search !== undefined ? (
+          <div className="max-w-7xl mx-auto px-4 py-8"><h1 className="text-xl font-black mb-4">نتایج جستجو {route.search && `برای «${route.search}»`}</h1><SearchResults key={route.search} query={route.search} /></div>
+        ) : isLoading && !hasCatalog ? (
           <StorefrontLoading label="در حال دریافت محصولات…" />
         ) : isCheckingOut ? (
           <CheckoutView

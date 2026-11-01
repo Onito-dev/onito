@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from "@nestjs/common";
+import { Controller, Get, Param, Query } from "@nestjs/common";
 import { CatalogService } from "./catalog.service";
 
 /**
@@ -21,6 +21,11 @@ export class CatalogController {
 
   @Get('pages/:slug')
   async page(@Param('slug') slug: string) { return { success: true, data: await this.catalog.getPage(slug) }; }
+
+  @Get("search")
+  async search(@Query("q") q?: string, @Query("page") page?: string) {
+    return { success: true, data: await this.catalog.search(q, page) };
+  }
 
   @Get("products")
   async products() {

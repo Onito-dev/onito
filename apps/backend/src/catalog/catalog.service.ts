@@ -168,6 +168,26 @@ export class CatalogService {
     };
   }
 
+  async search(rawQuery?: string, rawPage?: string) {
+    const q = (typeof rawQuery === "string" ? rawQuery : "").trim().slice(0, 100);
+    const page = Math.max(1, Math.min(10000, Number.parseInt(rawPage || "1", 10) || 1));
+    const pageSize = 20;
+    if (!q) return { products: [], campaigns: [], publishers: [], totals: { products: 0, campaigns: 0, publishers: 0 }, page, pageSize };
+    const variants = [...new Set([q, q.replace(/[يى]/g, "ی").replace(/ك/g, "ک"), q.replace(/ی/g, "ي").replace(/ک/g, "ك")])];
+    const match = (field: string) => variants.map((value) => ({ [field]: { contains: value, mode: "insensitive" as const } }));
+    const productsWhere = { status: "active", publisher: { status: "active" }, campaigns: { none: { status: "active" } }, OR: [...match("titleFa"), ...match("titleEn")] };
+    const campaignsWhere = { status: { not: "cancelled" }, publisher: { status: "active" }, product: { status: { not: "archived" } }, OR: [...match("titleFa"), ...match("titleEn"), ...variants.flatMap((value) => [{ product: { titleFa: { contains: value, mode: "insensitive" as const } } }, { product: { titleEn: { contains: value, mode: "insensitive" as const } } }])] };
+    const publishersWhere = { status: "active", OR: [...match("nameFa"), ...match("nameEn")] };
+    const skip = (page - 1) * pageSize;
+    const [products, campaigns, publishers, productCount, campaignCount, publisherCount] = await Promise.all([
+      this.prisma.product.findMany({ where: productsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, coverUrl: true }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.campaign.findMany({ where: campaignsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, heroBannerUrl: true }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.publisher.findMany({ where: publishersWhere, select: { id: true, slug: true, nameFa: true, nameEn: true, logoUrl: true }, orderBy: [{ nameFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.product.count({ where: productsWhere }), this.prisma.campaign.count({ where: campaignsWhere }), this.prisma.publisher.count({ where: publishersWhere }),
+    ]);
+    return { products, campaigns, publishers, totals: { products: productCount, campaigns: campaignCount, publishers: publisherCount }, page, pageSize };
+  }
+
   async listProducts() {
     const rows = await this.prisma.product.findMany({
       // Every active product of an ACTIVE publisher is part of the public
