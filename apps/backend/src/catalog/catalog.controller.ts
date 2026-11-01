@@ -23,8 +23,8 @@ export class CatalogController {
   async page(@Param('slug') slug: string) { return { success: true, data: await this.catalog.getPage(slug) }; }
 
   @Get("search")
-  async search(@Query("q") q?: string, @Query("page") page?: string) {
-    return { success: true, data: await this.catalog.search(q, page) };
+  async search(@Query("q") q?: string, @Query("page") page?: string, @Query("limit") limit?: string) {
+    return { success: true, data: await this.catalog.search(q, page, limit) };
   }
 
   @Get("products")

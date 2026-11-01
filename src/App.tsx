@@ -91,6 +91,8 @@ export interface StorefrontRoute {
   vendorSlug?: string;
   category?: string;
   search?: string;
+  searchFilter?: import('./lib/search-client').SearchFilter;
+  searchPage?: number;
   /** `/orders/[id]` — the customer's own order detail page. */
   orderId?: string;
 }
@@ -1101,7 +1103,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
         {/* Nothing on screen yet: show the skeleton instead of empty-result
             grids, which read as "the store has no products". */}
         {route.search !== undefined ? (
-          <div className="max-w-7xl mx-auto px-4 py-8"><h1 className="text-xl font-black mb-4">نتایج جستجو {route.search && `برای «${route.search}»`}</h1><SearchResults key={route.search} query={route.search} /></div>
+          <SearchResults key={route.search} query={route.search} filter={route.searchFilter} page={route.searchPage} />
         ) : isLoading && !hasCatalog ? (
           <StorefrontLoading label="در حال دریافت محصولات…" />
         ) : isCheckingOut ? (

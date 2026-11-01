@@ -1,52 +1,71 @@
 'use client';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Building2, ChevronLeft, ChevronRight, Clock3, Dices, Grid2X2, RotateCcw, Search, SearchX, Sparkles, Users, X } from 'lucide-react';
+import { formatToman } from '../lib/utils';
+import { rememberSearch, searchGroups, searchHref, useRecentSearches, useSearch, type SearchFilter } from '../lib/search-client';
+import { SearchArtwork, SearchHighlight } from './SearchArtwork';
 
-type Item = { id: string; slug: string; titleFa?: string; titleEn?: string | null; nameFa?: string; nameEn?: string | null };
-type Results = { products: Item[]; campaigns: Item[]; publishers: Item[]; totals: { products: number; campaigns: number; publishers: number }; page: number; pageSize: number };
-const groups = [ ['products', 'بازی‌ها', '/shop'], ['campaigns', 'کمپین‌ها', '/kickstarter'], ['publishers', 'ناشران', '/vendors'] ] as const;
+export function SearchResults({ query, filter = 'all', page = 1 }: { query: string; filter?: SearchFilter; page?: number }) {
+  const [draft, setDraft] = useState(query);
+  const router = useRouter();
+  const { data, status, retry } = useSearch(query, page);
+  const { recent, clear } = useRecentSearches();
+  useEffect(() => { if (query.trim()) rememberSearch(query); }, [query]);
+  const total = data ? Object.values(data.totals).reduce((a, b) => a + b, 0) : 0;
+  const visibleGroups = searchGroups.filter(group => filter === 'all' || filter === group.key);
+  const filteredCount = data ? filter === 'all' ? total : data.totals[filter] : 0;
+  const pageCount = data ? Math.ceil((filter === 'all' ? Math.max(...Object.values(data.totals)) : data.totals[filter]) / data.pageSize) : 0;
+  const pages = [...new Set([1, page - 1, page, page + 1, pageCount])].filter(value => value > 0 && value <= pageCount).sort((a, b) => a - b);
+  const muted = 'text-[var(--cs-text-muted)]';
 
-export function useSearch(query: string, page = 1) {
-  const [data, setData] = useState<Results | null>(null);
-  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) { setData(null); setStatus('idle'); return; }
-    const controller = new AbortController();
-    setData(null); setStatus('loading');
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/search?${new URLSearchParams({ q, page: String(page) })}`, { signal: controller.signal });
-        if (!response.ok) throw new Error('search failed');
-        const body = await response.json();
-        if (!body.success) throw new Error('search failed');
-        setData(body.data); setStatus('ready');
-      } catch (error) { if (!controller.signal.aborted) setStatus('error'); }
-    }, 200);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, page]);
-  return { data, status };
-}
+  return <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+    <section className="relative isolate overflow-hidden rounded-3xl border border-purple-500/20 bg-[var(--cs-surface)] p-5 sm:p-9">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-bl from-purple-500/15 via-purple-500/5 to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none absolute -left-8 -top-8 -z-10 hidden h-64 w-64 rotate-12 items-center justify-center rounded-[3rem] border border-purple-500/10 bg-purple-500/5 sm:flex"><Dices className="h-36 w-36 text-purple-500/10" strokeWidth={1} /></div>
+      <div className="flex items-center gap-2 text-xs font-bold text-purple-700 dark:text-purple-300"><Sparkles className="h-4 w-4" /><span>کشف دنیای بازی‌های رومیزی</span></div>
+      <h1 className="mt-4 text-2xl font-black leading-relaxed text-[var(--cs-text)] sm:text-4xl">بازی بعدی‌ات اینجاست.</h1>
+      <p className={`mt-2 max-w-lg text-sm leading-7 ${muted}`}>از بازی‌های رومیزی تا پیش‌خریدهای تازه؛ بازی یا ناشر موردعلاقه‌ات را در اونیتو پیدا کن.</p>
+      <form role="search" action="/search" method="get" onSubmit={event => { event.preventDefault(); rememberSearch(draft); router.push(searchHref(draft)); }} className="mt-6 flex max-w-2xl items-center gap-2 rounded-2xl border border-[var(--cs-border-medium)] bg-[var(--cs-surface)] p-2 shadow-lg shadow-purple-950/5 focus-within:border-purple-500/60 focus-within:ring-4 focus-within:ring-purple-500/10">
+        <Search aria-hidden="true" className="mr-2 hidden h-5 w-5 shrink-0 text-purple-500 sm:block" />
+        <input name="q" type="search" maxLength={100} value={draft} onChange={event => setDraft(event.target.value)} aria-label="نام بازی یا ناشر" placeholder="نام فارسی یا انگلیسی بازی، ناشر…" className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-[var(--cs-text)] outline-none placeholder:text-[var(--cs-text-muted)]" />
+        <button type="submit" className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-l from-violet-600 to-purple-600 px-4 text-xs font-bold text-white shadow-md shadow-purple-500/20 transition-transform hover:brightness-110 active:scale-95 sm:px-6"><span>جستجو</span><ArrowLeft className="h-4 w-4" /></button>
+      </form>
+      <div className={`mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] ${muted}`}><span className="flex items-center gap-1.5"><Dices className="h-3.5 w-3.5" /> بازی‌های رومیزی</span><span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" /> پیش‌خریدها</span><span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5" /> ناشران</span></div>
+    </section>
 
-export function SearchResults({ query, compact = false }: { query: string; compact?: boolean }) {
-  const [page, setPage] = useState(1);
-  const { data, status } = useSearch(query, page);
-  const count = data ? Object.values(data.totals).reduce((a, b) => a + b, 0) : 0;
-  return <div aria-live="polite" className={compact ? 'text-xs' : 'text-sm'}>
-    {status === 'idle' && <p className="p-4 text-[var(--cs-text-muted)]">عبارتی برای جستجو وارد کنید.</p>}
-    {status === 'loading' && <p className="p-4 text-[var(--cs-text-muted)]">در حال جستجو…</p>}
-    {status === 'error' && <p className="p-4 text-rose-500">دریافت نتایج ممکن نشد. دوباره تلاش کنید.</p>}
-    {status === 'ready' && data && <>
-      {!count && <p className="p-4 text-[var(--cs-text-muted)]">نتیجه‌ای پیدا نشد.</p>}
-      {groups.map(([key, label, path]) => data[key].length > 0 && <section key={key} className="p-3">
-        <h2 className="font-bold text-[var(--cs-text-muted)] mb-2">{label} {!compact && `(${data.totals[key].toLocaleString('fa-IR')})`}</h2>
-        {(compact ? data[key].slice(0, 3) : data[key]).map(item => <Link key={item.id} href={`${path}/${encodeURIComponent(item.slug || item.id)}`} className="block rounded-xl px-3 py-2 hover:bg-[var(--cs-surface-high)] text-[var(--cs-text)]">
-          <span className="font-bold">{item.titleFa || item.nameFa}</span>{(item.titleEn || item.nameEn) && <span className="mr-2 text-[var(--cs-text-muted)]" dir="auto">{item.titleEn || item.nameEn}</span>}
-        </Link>)}
-      </section>)}
-      {!compact && Math.max(...Object.values(data.totals)) > data.pageSize && <div className="flex items-center justify-center gap-4 p-4">
-        <button disabled={page === 1} onClick={() => setPage(page - 1)} className="disabled:opacity-40">صفحه قبل</button><span>صفحه {page.toLocaleString('fa-IR')}</span><button disabled={page * data.pageSize >= Math.max(...Object.values(data.totals))} onClick={() => setPage(page + 1)} className="disabled:opacity-40">صفحه بعد</button>
-      </div>}
+    {!query.trim() ? <section className="mt-6 rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-6 sm:p-9">
+      {recent.length > 0 && <><div className="mb-4 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-bold text-[var(--cs-text)]"><Clock3 className="h-4 w-4 text-purple-500" />جستجوهای اخیر</h2><button onClick={clear} className={`text-xs ${muted} hover:text-rose-500`}>پاک کردن سابقه</button></div><div className="mb-8 flex flex-wrap gap-2">{recent.map(q => <Link key={q} href={searchHref(q)} className="flex max-w-full items-center gap-2 rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-high)] px-4 py-2.5 text-xs text-[var(--cs-text)] hover:border-purple-500/40"><span className="truncate">{q}</span><ArrowLeft className="h-3.5 w-3.5 shrink-0" /></Link>)}</div></>}
+      <h2 className="text-lg font-black text-[var(--cs-text)]">هنوز انتخاب نکردی؟ از اینجا شروع کن</h2><p className={`mt-2 text-sm ${muted}`}>فروشگاه، پیش‌خریدها یا ناشران را ببین و بازی تازه‌ای کشف کن.</p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">{searchGroups.map(group => <Link href={group.path} key={group.key} className="group flex items-center gap-3 rounded-2xl border border-[var(--cs-border-subtle)] p-5 transition-all hover:border-purple-500/40 hover:bg-purple-500/5"><span className="rounded-xl bg-purple-500/10 p-3 text-purple-600 dark:text-purple-400"><group.icon className="h-5 w-5" /></span><span className="flex-1 text-sm font-bold text-[var(--cs-text)]">{group.label}</span><ArrowLeft className="h-4 w-4 text-purple-500 transition-transform group-hover:-translate-x-1" /></Link>)}</div>
+    </section> : <>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-lg font-black text-[var(--cs-text)]">نتایج برای «{query}»</h2><p aria-live="polite" role="status" className={`mt-1 text-xs ${muted}`}>{status === 'ready' ? `${total.toLocaleString('fa-IR')} نتیجه در بازی‌ها، پیش‌خریدها و ناشران` : status === 'loading' ? 'در حال پیدا کردن نتیجه‌ها…' : 'نتایج در حال حاضر در دسترس نیست'}</p></div><Link href="/search" className={`flex items-center gap-1.5 rounded-xl border border-[var(--cs-border-subtle)] px-3 py-2 text-xs ${muted} hover:text-[var(--cs-text)]`}><X className="h-3.5 w-3.5" />پاک کردن جستجو</Link></div>
+      <nav aria-label="فیلتر نوع نتیجه" className="mt-5 flex gap-2 overflow-x-auto pb-2">
+        {[{ key: 'all' as const, label: 'همه نتایج', icon: Grid2X2 }, ...searchGroups].map(group => <Link key={group.key} href={searchHref(query, group.key)} aria-current={filter === group.key ? 'page' : undefined} className={`flex shrink-0 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition-colors ${filter === group.key ? 'border-purple-500/40 bg-[var(--cs-surface-high)] text-purple-700 dark:text-purple-300' : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] text-[var(--cs-text-muted)] hover:border-purple-500/30 hover:text-[var(--cs-text)]'}`}><group.icon className="h-4 w-4" />{group.label}{data && <span className={`rounded-md px-1.5 py-0.5 text-[10px] tabular-nums ${filter === group.key ? 'bg-purple-500/15' : 'bg-[var(--cs-surface-high)]'}`}>{(group.key === 'all' ? total : data.totals[group.key]).toLocaleString('fa-IR')}</span>}</Link>)}
+      </nav>
+      <div aria-busy={status === 'loading'} className="mt-4 min-h-60">
+        {status === 'loading' && <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">{Array.from({ length: 8 }, (_, n) => <div key={n} className="animate-pulse overflow-hidden rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)]"><div className="aspect-[4/3] bg-[var(--cs-surface-high)]" /><div className="space-y-3 p-4"><div className="h-4 w-3/4 rounded bg-[var(--cs-surface-high)]" /><div className="h-3 w-1/2 rounded bg-[var(--cs-surface-high)]" /><div className="h-4 w-2/3 rounded bg-[var(--cs-surface-high)]" /></div></div>)}</div>}
+        {status === 'error' && <div role="alert" className="rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] px-6 py-14 text-center"><RotateCcw className="mx-auto h-10 w-10 text-purple-500" /><h3 className="mt-4 text-lg font-black text-[var(--cs-text)]">دریافت نتایج ممکن نشد</h3><p className={`mt-2 text-sm ${muted}`}>اتصال را بررسی کن و دوباره تلاش کن.</p><button onClick={retry} className="mt-6 rounded-xl bg-purple-600 px-6 py-3 text-xs font-bold text-white">تلاش مجدد</button></div>}
+        {status === 'ready' && data && (!filteredCount || page > pageCount) && <div className="rounded-3xl border border-dashed border-[var(--cs-border-medium)] bg-[var(--cs-surface)] px-6 py-14 text-center"><div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-purple-500/10"><SearchX className="h-9 w-9 text-purple-500" /></div><h3 className="mt-5 text-lg font-black text-[var(--cs-text)]">{page > pageCount && filteredCount ? 'این صفحه نتیجه‌ای ندارد' : 'چیزی پیدا نکردیم'}</h3><p className={`mx-auto mt-2 max-w-md text-sm leading-7 ${muted}`}>نام کوتاه‌تر، املای دیگر یا نام انگلیسی بازی را امتحان کن.{filter !== 'all' ? ' می‌توانی نتایج بخش‌های دیگر را هم ببینی.' : ''}</p><Link href={filter !== 'all' || page > 1 ? searchHref(query) : '/shop'} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-xs font-bold text-white">{filter !== 'all' || page > 1 ? 'نمایش همه نتایج' : 'گشت‌وگذار در فروشگاه'}<ArrowLeft className="h-4 w-4" /></Link></div>}
+        {status === 'ready' && data && visibleGroups.map(group => data[group.key].length > 0 && <section key={group.key} className="mb-9">
+          <div className="mb-4 flex items-center gap-2"><span className="rounded-lg bg-purple-500/10 p-2 text-purple-600 dark:text-purple-400"><group.icon className="h-4 w-4" /></span><h3 className="text-base font-black text-[var(--cs-text)]">{group.label}</h3><span className={`text-xs ${muted}`}>{data.totals[group.key].toLocaleString('fa-IR')} نتیجه</span>{filter === 'all' && <Link href={searchHref(query, group.key)} className="mr-auto flex items-center gap-1 text-xs font-bold text-purple-700 dark:text-purple-300">فقط {group.label}<ChevronLeft className="h-4 w-4" /></Link>}</div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">{data[group.key].map(item => <Link key={item.id} href={`${group.path}/${encodeURIComponent(item.slug || item.id)}`} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] transition-all duration-200 hover:-translate-y-1 hover:border-purple-500/40 hover:shadow-xl hover:shadow-purple-950/5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-500">
+            <div className="relative aspect-[4/3] overflow-hidden bg-[var(--cs-surface-high)]"><SearchArtwork item={item} className="transition-transform duration-500 group-hover:scale-105" /><span className="absolute right-2 top-2 rounded-lg border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)]/95 px-2 py-1 text-[10px] font-bold text-[var(--cs-text)] backdrop-blur-sm">{group.singular}</span></div>
+            <div className="flex flex-1 flex-col p-3 sm:p-4"><h4 className="line-clamp-2 text-sm font-black leading-7 text-[var(--cs-text)]"><SearchHighlight text={item.titleFa || item.nameFa || ''} query={query} /></h4>{(item.titleEn || item.nameEn) && <p dir="auto" className={`mt-1 truncate text-xs ${muted}`}>{item.titleEn || item.nameEn}</p>}
+              <div className={`mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] ${muted}`}>{item.publisherName && <span className="flex min-w-0 items-center gap-1"><Building2 className="h-3 w-3 shrink-0" /><span className="truncate">{item.publisherName}</span></span>}{!!item.minPlayers && <span className="flex items-center gap-1"><Users className="h-3 w-3" />{item.minPlayers.toLocaleString('fa-IR')}{item.maxPlayers && item.maxPlayers !== item.minPlayers ? `–${item.maxPlayers.toLocaleString('fa-IR')}` : ''} نفر</span>}</div>
+              <div className="mt-auto pt-4"><div className="flex items-end justify-between gap-2 border-t border-[var(--cs-border-subtle)] pt-3"><div>{item.priceToman !== undefined ? <><p className={`mb-1 text-[10px] ${muted}`}>{group.key === 'campaigns' ? 'قیمت پایه پیش‌خرید' : 'قیمت'}</p><p className="text-xs font-black text-purple-700 dark:text-purple-300 sm:text-sm">{formatToman(item.priceToman)}</p></> : <span className="text-xs font-bold text-purple-700 dark:text-purple-300">مشاهده ناشر</span>}</div><span aria-hidden="true" className="rounded-lg bg-purple-500/10 p-2 text-purple-600 dark:text-purple-400"><ArrowLeft className="h-3.5 w-3.5" /></span></div></div>
+            </div>
+          </Link>)}</div>
+        </section>)}
+      </div>
+      {status === 'ready' && pageCount > 1 && page <= pageCount && <nav aria-label="صفحه‌بندی نتایج جستجو" className="flex flex-wrap items-center justify-center gap-2 border-t border-[var(--cs-border-subtle)] pt-6">
+        {page > 1 ? <Link href={searchHref(query, filter, page - 1)} aria-label="صفحه قبل" className="rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-3 text-[var(--cs-text)] hover:border-purple-500/40"><ChevronRight className="h-4 w-4" /></Link> : <span aria-disabled="true" className="p-3 opacity-30"><ChevronRight className="h-4 w-4" /></span>}
+        {pages.map((n, index) => <span key={n} className="flex items-center gap-2">{index > 0 && n - pages[index - 1] > 1 && <span className={muted}>…</span>}<Link aria-label={`صفحه ${n.toLocaleString('fa-IR')}`} aria-current={page === n ? 'page' : undefined} href={searchHref(query, filter, n)} className={`flex h-10 min-w-10 items-center justify-center rounded-xl border px-2 text-xs font-bold ${page === n ? 'border-purple-600 bg-purple-600 text-white' : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] text-[var(--cs-text)] hover:border-purple-500/40'}`}>{n.toLocaleString('fa-IR')}</Link></span>)}
+        {page < pageCount ? <Link href={searchHref(query, filter, page + 1)} aria-label="صفحه بعد" className="rounded-xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-3 text-[var(--cs-text)] hover:border-purple-500/40"><ChevronLeft className="h-4 w-4" /></Link> : <span aria-disabled="true" className="p-3 opacity-30"><ChevronLeft className="h-4 w-4" /></span>}
+        <p className={`w-full pt-2 text-center text-xs ${muted}`}>صفحه {page.toLocaleString('fa-IR')} از {pageCount.toLocaleString('fa-IR')}</p>
+      </nav>}
     </>}
   </div>;
 }

@@ -168,10 +168,10 @@ export class CatalogService {
     };
   }
 
-  async search(rawQuery?: string, rawPage?: string) {
+  async search(rawQuery?: string, rawPage?: string, rawLimit?: string) {
     const q = (typeof rawQuery === "string" ? rawQuery : "").trim().slice(0, 100);
     const page = Math.max(1, Math.min(10000, Number.parseInt(rawPage || "1", 10) || 1));
-    const pageSize = 20;
+    const pageSize = Math.max(1, Math.min(20, Number.parseInt(rawLimit || "20", 10) || 20));
     if (!q) return { products: [], campaigns: [], publishers: [], totals: { products: 0, campaigns: 0, publishers: 0 }, page, pageSize };
     const variants = [...new Set([q, q.replace(/[يى]/g, "ی").replace(/ك/g, "ک"), q.replace(/ی/g, "ي").replace(/ک/g, "ك")])];
     const match = (field: string) => variants.map((value) => ({ [field]: { contains: value, mode: "insensitive" as const } }));
@@ -180,12 +180,17 @@ export class CatalogService {
     const publishersWhere = { status: "active", OR: [...match("nameFa"), ...match("nameEn")] };
     const skip = (page - 1) * pageSize;
     const [products, campaigns, publishers, productCount, campaignCount, publisherCount] = await Promise.all([
-      this.prisma.product.findMany({ where: productsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, coverUrl: true }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
-      this.prisma.campaign.findMany({ where: campaignsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, heroBannerUrl: true }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.product.findMany({ where: productsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, coverUrl: true, priceToman: true, minPlayers: true, maxPlayers: true, publisher: { select: { nameFa: true } } }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.campaign.findMany({ where: campaignsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, heroBannerUrl: true, product: { select: { coverUrl: true, priceToman: true } }, publisher: { select: { nameFa: true } } }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
       this.prisma.publisher.findMany({ where: publishersWhere, select: { id: true, slug: true, nameFa: true, nameEn: true, logoUrl: true }, orderBy: [{ nameFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
       this.prisma.product.count({ where: productsWhere }), this.prisma.campaign.count({ where: campaignsWhere }), this.prisma.publisher.count({ where: publishersWhere }),
     ]);
-    return { products, campaigns, publishers, totals: { products: productCount, campaigns: campaignCount, publishers: publisherCount }, page, pageSize };
+    return {
+      products: products.map(({ priceToman, publisher, ...item }) => ({ ...item, priceToman: Number(priceToman), publisherName: publisher.nameFa })),
+      campaigns: campaigns.map(({ product, publisher, ...item }) => ({ ...item, coverUrl: item.heroBannerUrl || product.coverUrl, priceToman: Number(product.priceToman), publisherName: publisher.nameFa })),
+      publishers,
+      totals: { products: productCount, campaigns: campaignCount, publishers: publisherCount }, page, pageSize,
+    };
   }
 
   async listProducts() {

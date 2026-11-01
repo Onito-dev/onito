@@ -25,7 +25,9 @@ export default async function StorefrontPage({ route }: { route: StorefrontRoute
   const [catalog, reviews] = await Promise.all([getCatalog(), game ? getPublicReviews(game.id) : undefined]);
   const items = [{ name: 'خانه', path: '/' }];
   const schemas: unknown[] = [];
-  if (game) {
+  if (route.search !== undefined) {
+    items.push({ name: 'جستجو', path: '/search' });
+  } else if (game) {
     items.push({ name: 'فروشگاه', path: '/shop' }, { name: game.titleFa, path: catalogPath('shop', game) });
     schemas.push(generateGameSchemaJsonLd(reviews ? { ...game, rating: reviews.summary.averageRating, reviewsCount: reviews.summary.reviewsCount } : game, game.vendor, siteUrl()));
   } else if (campaign) {
