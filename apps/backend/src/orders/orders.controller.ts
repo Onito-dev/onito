@@ -17,7 +17,9 @@ import type {
   CreateOrderOnBehalfBody,
   UploadReceiptBody,
   VerifyReceiptBody,
+  AddOrderExtraBody,
   AddOrderItemBody,
+  AddOrderNoteBody,
   UpdateOrderBody,
   UpdateOrderItemBody,
   UpdateOrderStatusBody,
@@ -28,7 +30,9 @@ import {
   createOrderOnBehalfBodySchema,
   uploadReceiptBodySchema,
   verifyReceiptBodySchema,
+  addOrderExtraBodySchema,
   addOrderItemBodySchema,
+  addOrderNoteBodySchema,
   updateOrderBodySchema,
   updateOrderItemBodySchema,
   updateOrderStatusBodySchema,
@@ -190,6 +194,47 @@ export class OrdersController {
     @Req() req: FastifyRequest
   ) {
     return { success: true, data: await this.orders.updateItem(id, itemId, body, user, req.ip) };
+  }
+
+  /**
+   * Admin/publisher: add an addon or a manually-defined extra line to an
+   * existing order line (separate from the products themselves).
+   */
+  @Post(":id/items/:itemId/extras")
+  @Permissions("orders.update")
+  async addExtra(
+    @Param("id") id: string,
+    @Param("itemId") itemId: string,
+    @Body(new ZodValidationPipe(addOrderExtraBodySchema)) body: AddOrderExtraBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.addExtra(id, itemId, body, user, req.ip) };
+  }
+
+  /** Admin/publisher: remove an addon/extra line from an order line. */
+  @Delete(":id/items/:itemId/extras/:extraId")
+  @Permissions("orders.update")
+  async removeExtra(
+    @Param("id") id: string,
+    @Param("itemId") itemId: string,
+    @Param("extraId") extraId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.removeExtra(id, itemId, extraId, user, req.ip) };
+  }
+
+  /** Admin/publisher: record a note on the order timeline. */
+  @Post(":id/notes")
+  @Permissions("orders.update")
+  async addNote(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(addOrderNoteBodySchema)) body: AddOrderNoteBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.orders.addNote(id, body, user, req.ip) };
   }
 
   /** Admin/publisher: remove a line from a pending order. */
