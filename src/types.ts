@@ -69,6 +69,10 @@ export interface CampaignUpdate {
   id: string;
   titleFa: string;
   contentFa: string;
+  imageUrls?: string[];
+  videoUrl?: string;
+  productionStage?: 'preorders' | 'design' | 'production' | 'quality' | 'shipping';
+  publishedAt?: string;
   date: string;
   authorName: string;
   isBackersOnly: boolean;
@@ -252,6 +256,8 @@ export interface KickstarterCampaign {
   productionProcessFa?: string;
   /** Copy of the «روند حدنصاب تولید» card; empty = built-in default text. */
   productionTargetFa?: string;
+  termsFa?: string;
+  estimatedDelivery?: string;
   game?: BoardGame;
   vendorId: string;
   vendor?: Vendor;

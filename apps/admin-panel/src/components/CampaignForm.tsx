@@ -1,5 +1,6 @@
 "use client";
 
+import { CampaignContentEditor } from "./CampaignContentEditor";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { ArrowRight, Plus, Trash2 } from "lucide-react";
 import type {
   Campaign,
   CampaignFaqBody,
+  CampaignUpdateBody,
   CampaignStatus,
   CampaignTierBody,
   Publisher,
@@ -65,6 +67,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
   const [tiers, setTiers] = useState<TierRow[]>([
     { titleFa: "", priceToman: "", sortOrder: "1" },
   ]);
+  const [updates, setUpdates] = useState<CampaignUpdateBody[]>([]);
+  const [termsFa, setTermsFa] = useState("");
   const [faqs, setFaqs] = useState<FaqRow[]>([]);
 
   // The linked product owns the campaign's base price — the API pins it on
@@ -99,6 +103,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
         if (!campRes) return;
         const campaign = campRes as unknown as CampaignLite;
         setOriginal(campaign);
+        setUpdates(campaign.updates ?? []);
+        setTermsFa(campaign.termsFa ?? "");
         setForm({
           titleFa: campaign.titleFa ?? "",
           titleEn: campaign.titleEn ?? "",
@@ -184,6 +190,12 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const invalidImages = updates.some(u => {
+      const urls = (u.imageUrls ?? []).map(url => url.trim()).filter(Boolean);
+      return urls.length > 12 || urls.some(url => { try { return !['http:', 'https:'].includes(new URL(url).protocol); } catch { return true; } });
+    });
+    if (invalidImages) { setError("نشانی عکس‌ها باید معتبر و با http یا https شروع شود؛ حداکثر ۱۲ عکس برای هر گزارش مجاز است."); return; }
+    if (updates.some(u => !u.titleFa.trim() || !u.publishedAt)) { setError("عنوان و تاریخ انتشار هر گزارش را تکمیل کنید."); return; }
     setSubmitting(true);
     setError(null);
 
@@ -200,6 +212,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
       installmentSupported: form.installmentSupported,
       tiers: cleanTiers(),
       faqs: cleanFaqs(),
+      termsFa: termsFa.trim(),
+      updates: updates.map(u => ({ ...u, titleFa: u.titleFa.trim(), imageUrls: (u.imageUrls ?? []).map(url => url.trim()).filter(Boolean) })),
     };
     if (form.titleEn.trim()) body.titleEn = form.titleEn.trim();
     if (form.summaryFa.trim()) body.summaryFa = form.summaryFa.trim();
@@ -645,6 +659,8 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
           ) : null}
         </section>
 
+        <CampaignContentEditor updates={updates} onChange={setUpdates} termsFa={termsFa} onTermsChange={setTermsFa} />
+
         {/* FAQs */}
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
@@ -734,6 +750,7 @@ interface FaqRow {
 
 /** Campaign detail as the API returns it, with the nested rows we edit. */
 type CampaignLite = Campaign & {
+  updates?: CampaignUpdateBody[];
   publisher?: { id: string; nameFa: string; slug: string } | null;
   product?: { id: string; titleFa: string; slug: string } | null;
   tiers?: Array<{ id: string; titleFa: string; priceToman: number; sortOrder?: number | null }>;

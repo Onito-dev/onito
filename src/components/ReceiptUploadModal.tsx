@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Receipt, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { formatToman, formatNumberFa } from '../lib/utils';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
+import { ModalPortal } from './ModalPortal';
 
 /** What the dialog is collecting a receipt for. */
 export interface ReceiptUploadTarget {
@@ -72,8 +73,8 @@ export const ReceiptUploadModal: React.FC<ReceiptUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-3xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl">
+    <ModalPortal><div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+      <div className="bg-[var(--cs-surface-raised)] border border-[var(--cs-border-subtle)] rounded-3xl p-5 sm:p-6 max-w-md w-full max-h-full overflow-y-auto space-y-4 shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
           <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
             <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -153,6 +154,6 @@ export const ReceiptUploadModal: React.FC<ReceiptUploadModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 };

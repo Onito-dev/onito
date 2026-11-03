@@ -372,7 +372,11 @@ export class CatalogService {
     policy: CashbackPolicy,
   ): Record<string, unknown> {
     const { payload, product: _product, publisher: _publisher, ...rest } = row;
-    const record: Record<string, unknown> = { ...rest, ...this.publicPayload(payload) };
+    const record: Record<string, unknown> = { ...rest, ...this.publicPayload(payload),
+      termsFa: rest.termsFa,
+      ...(Array.isArray(rest.updates) ? { updates: rest.updates } : { updates: [] }),
+      ...(Array.isArray(rest.faqs) ? { faqs: rest.faqs } : { faqs: [] }),
+    };
     if (!product) return record;
 
     // The cashback rate is the product's (a campaign has no separate rate), and
@@ -513,6 +517,8 @@ export class CatalogService {
       where: { status: { not: "cancelled" }, publisher: { status: "active" }, product: { status: { not: "archived" } } },
       orderBy: { createdAt: "asc" },
       include: {
+        updates: { where: { isBackersOnly: false, publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" as const } },
+        faqs: { orderBy: { sortOrder: "asc" as const } },
         product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
         publisher: true,
       },
@@ -574,6 +580,11 @@ export class CatalogService {
 
   async getCampaign(slugOrId: string) {
     const include = {
+      updates: {
+        where: { isBackersOnly: false, publishedAt: { lte: new Date() } },
+        orderBy: { publishedAt: "desc" as const },
+      },
+      faqs: { orderBy: { sortOrder: "asc" as const } },
       product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
       publisher: true,
     } as const;

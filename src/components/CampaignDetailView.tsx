@@ -1,3 +1,4 @@
+import { CampaignCommunity } from './CampaignCommunity';
 import { CatalogImage } from './CatalogImage';
 import { StoreLink } from './StoreLink';
 import { catalogPath, navPath } from '../lib/storefront-paths';
@@ -234,7 +235,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     'قیمت پایه تولید ثابت است و شما تنها مبلغ پیش‌پرداخت را پرداخت می‌کنید. در صورت تمایل می‌توانید آیتم‌های اضافی مانند صفحه صحافی‌شده دوبل یا سکه‌های فلزی را انتخاب نمایید.';
   const productionProcessFa =
     campaign.productionProcessFa?.trim() ||
-    'با تکمیل حدنصاب، خط تولید بلافاصله آغاز می‌شود؛ مراحل تولید، کنترل کیفیت و ارسال به‌ترتیب زمان‌بندی زیر پیش می‌رود.';
+    'زمان‌بندی و آغاز هر مرحله را تولیدکننده در گزارش‌های تولید اعلام می‌کند.';
   // The production-target card's own copy, editable per campaign. Falls back to
   // the built-in wording so a campaign saved before this field existed — and a
   // campaign older than its first save in the panel — still reads correctly.
@@ -411,8 +412,8 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--cs-text)]">روند حدنصاب تولید (Production Target)</h3>
-                  <span className="text-[11px] text-[var(--cs-text-muted)]">با تکمیل حدنصاب، خط تولید بلافاصله آغاز به کار می‌کند</span>
+                  <h3 className="text-sm font-bold text-[var(--cs-text)]">حد نصاب تولید</h3>
+                  <span className="text-[11px] text-[var(--cs-text-muted)]">پیشرفت بر اساس تعداد نسخه‌های پیش‌سفارش‌شده</span>
                 </div>
               </div>
 
@@ -421,7 +422,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                   : 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/30'
               }`}>
-                {isQuotaReached ? 'حدنصاب تکمیل شد • در حال تولید' : 'در حال پیش‌ثبت‌نام'}
+                {isQuotaReached ? 'حد نصاب تکمیل شد' : 'در حال پیش‌ثبت‌نام'}
               </span>
             </div>
 
@@ -470,8 +471,11 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             </div>
           </div>
 
+          <nav aria-label="بخش‌های پیش‌خرید" className="order-4 lg:order-none grid grid-cols-2 gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-2 sm:grid-cols-4">
+            { [['campaign-story', 'معرفی پروژه'], ['campaign-updates', 'گزارش تولید'], ['campaign-terms', 'شرایط و قوانین'], ['campaign-faq', 'پرسش و پاسخ']].map(([id, label]) => <a key={id} href={`#${id}`} className="flex min-h-11 items-center justify-center rounded-xl px-2 text-xs font-bold text-[var(--cs-text-secondary)] transition-colors hover:bg-violet-500/10 hover:text-violet-600 focus-visible:outline-2 focus-visible:outline-violet-500">{label}</a>) }
+          </nav>
           {/* Story & Production Details Section */}
-          <div data-store-ui="panel" className="order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
+          <div data-store-ui="panel" id="campaign-story" className="scroll-mt-28 order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
             <h3 className="text-base sm:text-lg font-bold text-[var(--cs-text)] flex items-center gap-2 border-b border-[var(--cs-border-subtle)] pb-3">
               <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>داستان و معرفی این پروژه</span>
@@ -521,6 +525,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             )}
           </div>
 
+          <div className="order-4 lg:order-none min-w-0"><CampaignCommunity campaign={campaign} /></div>
         </div>
 
         {/* Left Column (5 Cols on Desktop): Clean, Direct Purchase & Installment Card.
@@ -597,7 +602,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             {/* Step 2: Optional Add-ons Checkboxes — real product_addons rows */}
             {(availableAddons.length > 0 || !addonsLoaded) && (
-              <div className="space-y-3 border-b border-[var(--cs-border-subtle)] pb-5">
+              <div className="flex flex-col gap-4 border-b border-[var(--cs-border-subtle)] pb-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
@@ -612,7 +617,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                   </p>
                 )}
 
-                <div className="space-y-2.5">
+                <div className="grid gap-3">
                   {availableAddons.map((addon) => {
                     const isChecked = selectedAddonIds.includes(addon.id);
                     return (
@@ -645,7 +650,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                           className="pointer-events-none w-4 h-4 mt-0.5 rounded text-violet-600 focus:ring-violet-500 bg-[var(--cs-canvas)] border-[var(--cs-border-medium)] shrink-0 cursor-pointer"
                         />
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-baseline justify-between gap-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                             <span className="text-xs font-bold text-[var(--cs-text)] line-clamp-2">
                               {addon.titleFa}
                             </span>
@@ -665,7 +670,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             )}
 
             {/* Step 3: Installment Plan Selection (Applied Right on this Game) */}
-            <div className="space-y-3 border-b border-[var(--cs-border-subtle)] pb-5">
+            <div className="flex flex-col gap-4 border-b border-[var(--cs-border-subtle)] pb-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[var(--cs-text-secondary)] flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
@@ -673,7 +678,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2">
+              <div className="grid grid-cols-1 gap-3">
                 {installmentPlans.map((plan) => {
                   const isSelected = currentPlan?.id === plan.id;
                   const planBreakdown = calculateInstallmentBreakdown(singleUnitTotalNominal, plan);
@@ -683,6 +688,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                       key={plan.id}
                       type="button"
                       onClick={() => setSelectedPlanId(plan.id)}
+                      aria-pressed={isSelected}
                       // NOTE: deliberately NOT bg-violet-*/bg-purple-* — the
                       // global `button[class*=bg-violet-]` rule paints every
                       // such button (and ALL its children) pure white, which
@@ -693,7 +699,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                           ? { background: 'color-mix(in srgb, var(--cs-surface-high) 55%, transparent)', boxShadow: 'var(--shadow-md)' }
                           : undefined
                       }
-                      className={`p-3 rounded-2xl border text-right transition-all flex items-center justify-between ${
+                      className={`min-h-14 p-4 rounded-2xl border text-right transition-all flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${
                         isSelected
                           ? 'border-violet-500 text-[var(--cs-text)]'
                           : 'bg-[var(--cs-surface-raised)] border-[var(--cs-border-subtle)] text-[var(--cs-text)] hover:border-[var(--cs-border-medium)]'

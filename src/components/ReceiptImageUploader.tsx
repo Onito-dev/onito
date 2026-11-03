@@ -9,6 +9,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ModalPortal } from './ModalPortal';
 
 interface ReceiptImageUploaderProps {
   id?: string;
@@ -261,9 +262,9 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
 
       {/* Fullscreen Preview Modal */}
       {previewOpen && receiptImage && (
-        <div
+        <ModalPortal><div
           onClick={() => setPreviewOpen(false)}
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div className="relative max-w-lg w-full bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--cs-border-subtle)]">
@@ -282,7 +283,7 @@ export const ReceiptImageUploader: React.FC<ReceiptImageUploaderProps> = ({
               <img src={receiptImage} alt="فیش کامل" className="w-full h-auto object-contain rounded-xl" />
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
     </div>
   );

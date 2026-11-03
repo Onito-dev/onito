@@ -547,6 +547,7 @@ model Campaign {
   // Copy of the «روند حدنصاب تولید» card. The live tally and the numbers stay
   // computed; this is the sentence the publisher writes under them.
   productionTargetFa        String?   @map("production_target_fa")
+  termsFa                   String?   @map("terms_fa")
   // Storefront payload — the store's rich campaign (KickstarterCampaign) shape verbatim.
   payload                   Json?
   createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz()
@@ -606,6 +607,9 @@ model CampaignUpdate {
   campaignId     String    @map("campaign_id") @db.Uuid
   titleFa        String    @map("title_fa")
   contentFa      String?   @map("content_fa")
+  imageUrls      Json      @default("[]") @map("image_urls")
+  videoUrl       String?   @map("video_url")
+  productionStage String?  @map("production_stage")
   isBackersOnly  Boolean   @default(false) @map("is_backers_only")
   publishedAt    DateTime? @map("published_at") @db.Timestamptz()
 

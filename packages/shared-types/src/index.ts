@@ -741,6 +741,7 @@ export const campaignSchema = z.object({
   productionProcessFa: z.string().optional(),
   /** Copy of the production-target card («روند حدنصاب تولید»). */
   productionTargetFa: z.string().optional(),
+  termsFa: z.string().max(30000).optional(),
   createdAt: timestamptz(),
   updatedAt: timestamptz(),
 });
@@ -777,6 +778,9 @@ export const campaignUpdateBodySchema = z.object({
   id: uuid().optional(),
   titleFa: z.string().min(1),
   contentFa: z.string().optional(),
+  imageUrls: z.array(z.string().url().regex(/^https?:\/\//i)).max(12).optional(),
+  videoUrl: z.string().url().regex(/^https?:\/\//i).nullable().optional(),
+  productionStage: z.enum(["preorders", "design", "production", "quality", "shipping"]).nullable().optional(),
   isBackersOnly: z.boolean().optional(),
   publishedAt: timestamptz().optional(),
 });

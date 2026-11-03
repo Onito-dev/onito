@@ -29,11 +29,11 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
   onViewCampaign,
   onQuickPledge
 }) => {
-  const progress = calculateProgressPercentage(campaign.raisedToman, campaign.goalToman);
+  const progress = calculateProgressPercentage(campaign.preordersCount ?? 0, campaign.targetQuotaCount ?? 0);
   const daysLeft = getDaysLeft(campaign.endDate);
   const unlockedStretchGoalsCount = campaign.stretchGoals.filter(s => s.isUnlocked).length;
   // Live, backend-computed pre-order tally (units) and the customers behind it.
-  const preordersCount = campaign.preordersCount ?? campaign.backersCount;
+  const preordersCount = campaign.preordersCount ?? 0;
   const quotaTarget = campaign.targetQuotaCount ?? 0;
 
   return (
@@ -119,7 +119,7 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
                   {formatNumberFa(preordersCount)} <span className="text-sm font-bold text-[var(--cs-text-muted)]">نسخه پیش‌ثبت‌نام شده</span>
                 </div>
                 <div className="text-xs text-purple-600 dark:text-purple-400 font-bold mt-0.5">
-                  {formatNumberFa(progress)}٪ تأمین مالی شده
+                  {campaign.targetQuotaCount > 0 ? `${formatNumberFa(progress)}٪ از حد نصاب تولید` : 'حد نصاب هنوز اعلام نشده'}
                   <span className="text-[var(--cs-text-muted)] font-medium mr-2">· شروع از {formatToman(campaign.basePriceToman)}</span>
                 </div>
               </div>

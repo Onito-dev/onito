@@ -30,7 +30,7 @@ const CAMPAIGN_UPDATE_FIELDS = [
   // overwritten from the linked product below, never taken from the body.
   "cashbackPercent",
   // Pre-order page copy (نحوه سفارش / روند تولید / روند حدنصاب تولید)
-  "orderingGuideFa", "productionProcessFa", "productionTargetFa",
+  "orderingGuideFa", "productionProcessFa", "productionTargetFa", "termsFa",
 ] as const;
 
 /**
@@ -40,7 +40,7 @@ const CAMPAIGN_UPDATE_FIELDS = [
 const NESTED_FIELDS = {
   tiers: ["titleFa", "titleEn", "priceToman", "pledgeAmountToman", "originalPriceToman", "descriptionFa", "includesFa", "estimatedDelivery", "limitCount", "isFeatured", "sortOrder"],
   stretchGoals: ["amountToman", "titleFa", "descriptionFa", "sortOrder"],
-  updates: ["titleFa", "contentFa", "isBackersOnly", "publishedAt"],
+  updates: ["titleFa", "contentFa", "imageUrls", "videoUrl", "productionStage", "isBackersOnly", "publishedAt"],
   faqs: ["questionFa", "answerFa", "sortOrder"],
 } as const;
 
@@ -228,7 +228,7 @@ export class CampaignsService {
       data.stretchGoals = { create: body.stretchGoals.map((s) => pick<Prisma.CampaignStretchGoalCreateWithoutCampaignInput>(s as unknown as Record<string, unknown>, ["amountToman", "titleFa", "descriptionFa", "sortOrder"])) };
     }
     if (body.updates?.length) {
-      data.updates = { create: body.updates.map((u) => pick<Prisma.CampaignUpdateCreateWithoutCampaignInput>(u as unknown as Record<string, unknown>, ["titleFa", "contentFa", "isBackersOnly", "publishedAt"])) };
+      data.updates = { create: body.updates.map((u) => pick<Prisma.CampaignUpdateCreateWithoutCampaignInput>(u as unknown as Record<string, unknown>, ["titleFa", "contentFa", "imageUrls", "videoUrl", "productionStage", "isBackersOnly", "publishedAt"])) };
     }
     if (body.faqs?.length) {
       data.faqs = { create: body.faqs.map((f) => pick<Prisma.CampaignFaqCreateWithoutCampaignInput>(f as unknown as Record<string, unknown>, ["questionFa", "answerFa", "sortOrder"])) };

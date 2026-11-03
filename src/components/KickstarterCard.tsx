@@ -23,11 +23,11 @@ interface KickstarterCardProps {
 
 /** Compact responsive campaign card */
 export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSelect }) => {
-  const progress = calculateProgressPercentage(campaign.raisedToman, campaign.goalToman);
+  const progress = calculateProgressPercentage(campaign.preordersCount ?? 0, campaign.targetQuotaCount ?? 0);
   const daysLeft = getDaysLeft(campaign.endDate);
   const unlockedGoals = campaign.stretchGoals.filter(s => s.isUnlocked).length;
   // Live, backend-computed pre-order tally — never a stored demo counter.
-  const preordersCount = campaign.preordersCount ?? campaign.backersCount;
+  const preordersCount = campaign.preordersCount ?? 0;
 
   return (
     <StoreLink href={catalogPath('kickstarter', campaign)}
@@ -82,7 +82,7 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
             />
           </div>
           <div className="flex items-center justify-between text-[11px] font-medium text-[var(--cs-text-muted)] gap-2">
-            <span className="text-purple-600 dark:text-purple-400 font-bold shrink-0">{formatNumberFa(progress)}٪ تأمین‌شده</span>
+            <span className="text-purple-600 dark:text-purple-400 font-bold shrink-0">{campaign.targetQuotaCount > 0 ? `${formatNumberFa(progress)}٪ از حد نصاب` : 'حد نصاب اعلام نشده'}</span>
             <span className="font-bold text-[var(--cs-text)] tabular-nums">{formatNumberFa(preordersCount)} نسخه پیش‌ثبت‌نام</span>
           </div>
         </div>
