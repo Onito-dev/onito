@@ -313,6 +313,13 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         </div>
       </div>
 
+      <nav aria-label="دسترسی سریع به بخش‌های پیش‌فروش" className="flex gap-2 overflow-x-auto rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-2 shadow-sm">
+        <a href="#preorder-options" className="shrink-0 rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white hover:bg-violet-700">قیمت و ثبت پیش‌خرید</a>
+        {([['#campaign-progress', 'پیشرفت پروژه'], ['#campaign-story', 'معرفی'], ['#campaign-updates', 'گزارش تولید'], ['#campaign-terms', 'شرایط'], ['#campaign-faq', 'پرسش‌ها']] as const).map(([href, label]) =>
+          <a key={href} href={href} className="shrink-0 rounded-xl px-4 py-3 text-sm font-semibold text-[var(--cs-text-secondary)] hover:bg-[var(--cs-surface-raised)] hover:text-[var(--cs-text)]">{label}</a>
+        )}
+      </nav>
+
       {/* Main Grid Layout: Clean, Uncluttered 2-Column Structure.
           On a phone the single column used to be «media → quota → story → buy»,
           which put the price, the plan, the quantity and the CTA four screens
@@ -405,7 +412,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           </div>
 
           {/* Quota Progress Card: روند حدنصاب تولید محصول */}
-          <div data-store-ui="panel" className="order-3 lg:order-none bg-gradient-to-br from-amber-500/[0.05] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/15 shadow-xl space-y-4">
+          <div data-store-ui="panel" id="campaign-progress" className="scroll-mt-28 order-3 lg:order-none bg-gradient-to-br from-amber-500/[0.08] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/25 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
@@ -471,9 +478,6 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             </div>
           </div>
 
-          <nav aria-label="بخش‌های پیش‌خرید" className="order-4 lg:order-none grid grid-cols-2 gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-2 sm:grid-cols-4">
-            { [['campaign-story', 'معرفی پروژه'], ['campaign-updates', 'گزارش تولید'], ['campaign-terms', 'شرایط و قوانین'], ['campaign-faq', 'پرسش و پاسخ']].map(([id, label]) => <a key={id} href={`#${id}`} className="flex min-h-11 items-center justify-center rounded-xl px-2 text-xs font-bold text-[var(--cs-text-secondary)] transition-colors hover:bg-violet-500/10 hover:text-violet-600 focus-visible:outline-2 focus-visible:outline-violet-500">{label}</a>) }
-          </nav>
           {/* Story & Production Details Section */}
           <div data-store-ui="panel" id="campaign-story" className="scroll-mt-28 order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
             <h3 className="text-base sm:text-lg font-bold text-[var(--cs-text)] flex items-center gap-2 border-b border-[var(--cs-border-subtle)] pb-3">
@@ -533,7 +537,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             and the story. */}
         <div className="order-2 lg:order-none min-w-0 lg:col-span-5 space-y-6 lg:sticky lg:top-24">
 
-          <div data-store-ui="panel" className="bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-2xl space-y-6">
+          <div data-store-ui="panel" id="preorder-options" className="scroll-mt-28 bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-sm space-y-6">
 
             {/* Step 1: Base Game Price */}
             <div className="border-b border-[var(--cs-border-subtle)] pb-4">

@@ -18,3 +18,55 @@
 
 
 @media(max-width:760px){.story,.timeline,.community section{scroll-margin-top:155px}}
+
+/* Campaign detail: calmer editorial layout with clear buying controls. */
+.campaignPage{max-width:1160px;padding-bottom:70px}
+.campaignPage :global([class$="__product"]){gap:32px}
+.campaignPage :global([class$="__stage"]){aspect-ratio:4/3;display:grid;place-items:center;padding:20px;background:color-mix(in srgb,var(--purple) 5%,var(--surface));border:1px solid var(--line)}
+.campaignPage :global([class$="__stage"]) img{width:100%;height:100%;max-height:none;object-fit:contain}
+.campaignPage :global([class$="__thumbnails"]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.campaignPage :global([class$="__thumbnails"]) img{width:100%;height:90px;object-fit:contain;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:5px}
+.campaignPage :global([class$="__titleRow"]){display:block;margin:8px 0 12px}
+.campaignPage :global([class$="__titleRow"]) h1{font-size:clamp(26px,3vw,38px);line-height:1.45;letter-spacing:0;overflow-wrap:anywhere}
+.campaignPage :global([class$="__titleRow"])>span{display:block;direction:ltr;text-align:right;letter-spacing:0;font-size:12px;line-height:1.6;margin-top:6px;color:var(--muted)}
+.campaignPage :global([class$="__facts"]){background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 8px;gap:4px}
+.campaignPage :global([class$="__facts"]) strong{white-space:normal;line-height:1.7;font-size:12px}
+.campaignPage :global([class$="__purchase"]){padding:24px;border:1px solid color-mix(in srgb,var(--purple) 28%,var(--line));box-shadow:0 12px 35px color-mix(in srgb,var(--purple) 8%,transparent);scroll-margin-top:180px}
+.campaignPage :global([class$="__editionHeading"]){margin:24px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+.campaignPage :global([class$="__editionHeading"]):first-child{margin-top:0;padding-top:0;border:0}
+.campaignPage :global([class$="__editionHeading"]) h2{font-size:16px}
+.campaignPage :global([class$="__edition"]){align-items:flex-start;gap:14px;margin:0 0 10px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);transition:border-color .18s,background .18s,box-shadow .18s}
+.campaignPage :global([class$="__edition"]):has(input:checked){border-color:var(--purple);background:color-mix(in srgb,var(--purple) 9%,var(--surface));box-shadow:inset 0 0 0 1px var(--purple)}
+.campaignPage :global([class$="__edition"]):hover{border-color:var(--purple)}
+.campaignPage :global([class$="__edition"]) input{width:20px;height:20px;margin-top:2px}
+.campaignPage :global([class$="__edition"]) strong{font-size:14px;line-height:1.8}
+.campaignPage :global([class$="__edition"]) small{font-size:12px;line-height:1.9}
+.campaignPage :global([class$="__priceRow"]){padding:18px 0;border-top:1px solid var(--line)}
+.quota{background:linear-gradient(135deg,color-mix(in srgb,var(--purple) 12%,var(--surface)),var(--surface) 68%);border-color:color-mix(in srgb,var(--purple) 24%,var(--line));box-shadow:0 12px 30px color-mix(in srgb,var(--purple) 6%,transparent);scroll-margin-top:180px}
+.quotaNumbers{gap:12px}.quotaNumbers>div{min-width:120px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;text-align:center}.quotaNumbers strong{font-size:30px}.quotaNote{line-height:1.9}
+.goals{display:grid;grid-template-columns:220px 1fr;gap:28px;padding:30px;border:1px solid var(--line);border-radius:24px;background:var(--surface)}
+.goalsHeader h2{font-size:24px;line-height:1.5;margin:0 0 10px}.goalsHeader p{font-size:13px;line-height:1.9;color:var(--secondary)}.goalsList{display:grid;gap:10px}.goal{border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--purple) 3%,var(--surface));overflow:hidden}.goal summary{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px;cursor:pointer;list-style:none}.goal summary::-webkit-details-marker{display:none}.goal summary strong{flex:1;font-size:14px;line-height:1.7}.goal summary svg{color:var(--purple);transition:transform .2s}.goal[open] summary svg{transform:rotate(45deg)}.goalUnlocked,.goalPending{font-size:11px;font-weight:750;padding:5px 9px;border-radius:99px;white-space:nowrap}.goalUnlocked{background:#e4f4eb;color:#176044}.goalPending{background:color-mix(in srgb,var(--purple) 10%,var(--surface));color:var(--purple)}.goalBody{border-top:1px solid var(--line);padding:8px 16px 16px;font-size:13px;line-height:1.9;color:var(--secondary)}
+.sectionNav{position:sticky;top:138px;z-index:20;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:32px 0 24px;box-shadow:0 10px 25px #20132912}.sectionNav a{flex:0 0 auto;min-height:44px;padding:8px 14px}
+@media(max-width:760px){.campaignPage{padding:0 16px 96px}.campaignPage :global([class$="__stage"]){aspect-ratio:4/3;padding:12px}.campaignPage :global([class$="__thumbnails"]) img{height:68px}.campaignPage :global([class$="__titleRow"]) h1{font-size:27px;line-height:1.5}.campaignPage :global([class$="__facts"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.campaignPage :global([class$="__facts"])>div:nth-child(2){border-left:0}.campaignPage :global([class$="__purchase"]){padding:18px}.campaignPage :global([class$="__edition"]){padding:14px}.quota{padding:22px 18px}.quotaNumbers{justify-content:space-between;gap:6px}.quotaNumbers>div{min-width:0;flex:1;padding:10px 5px}.quotaNumbers strong{font-size:26px}.quotaNumbers span{font-size:10px}.goals{display:block;padding:22px 16px}.goalsHeader{margin-bottom:16px}.sectionNav{top:154px;margin:28px -16px 18px;border-radius:0;border-left:0;border-right:0;padding:7px 16px}.sectionNav a{font-size:12px}}
+
+.campaignPage{padding-bottom:130px}
+.campaignPage :global([class$="__product"]){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.campaignPage :global([class$="__gallery"]){position:sticky;top:170px;align-self:start}
+.campaignPage :global([class$="__info"]){min-width:0}
+.campaignPage :global([class$="__edition"]):not(:has(input:checked)) small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.campaignPage :global([class$="__edition"]):has(input:checked){transform:translateY(-1px)}
+.stickyPrice{position:fixed;inset:auto 0 0;z-index:45;padding:12px 24px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 94%,transparent);border-top:1px solid var(--line);box-shadow:0 -12px 35px #24173618;backdrop-filter:blur(18px);transform:translateY(110%);opacity:0;visibility:hidden;pointer-events:none;transition:transform .28s ease,opacity .28s ease,visibility .28s ease}
+.stickyPriceVisible{transform:translateY(0);opacity:1;visibility:visible;pointer-events:auto}
+.stickyPriceInner{max-width:1120px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.stickyPriceAmount{display:flex;align-items:baseline;gap:12px;min-width:0}.stickyPriceAmount>span{font-size:12px;color:var(--secondary)}.stickyPriceAmount strong{font-size:23px;font-weight:900;color:var(--ink);white-space:nowrap}.stickyPriceAmount small{font-size:11px;color:var(--secondary);white-space:nowrap}.stickyPriceAmount strong small{font-size:12px}
+.stickyPrice button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;min-width:220px;padding:10px 18px;border:0;border-radius:12px;background:var(--purple);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer;transition:transform .18s ease,background .18s ease}.stickyPrice button:hover{transform:translateY(-2px);background:#5d2eae}.stickyPrice button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+@media(max-width:760px){.campaignPage{padding-bottom:180px}.campaignPage :global([class$="__product"]){display:flex;flex-direction:column;gap:16px}.campaignPage :global([class$="__gallery"]){position:static}.stickyPrice{bottom:79px;padding:9px 14px;box-shadow:0 -8px 25px #24173614}.stickyPriceInner{gap:10px}.stickyPriceAmount{display:block}.stickyPriceAmount>span,.stickyPriceAmount>small{display:block;font-size:10px}.stickyPriceAmount strong{display:block;font-size:18px;line-height:1.4}.stickyPriceAmount strong small{font-size:10px}.stickyPrice button{min-width:0;min-height:44px;flex:0 0 auto;padding:8px 13px;font-size:12px}.stickyPrice button svg:last-child{display:none}}
+@media(max-width:350px){.stickyPrice button{font-size:11px;padding:8px}.stickyPriceAmount strong{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.stickyPrice,.stickyPrice button,.campaignPage :global([class$="__edition"]){transition:none}}
+
+.campaignPage :global([class$="__gallery"]) :global([class$="__concept"])>span{display:none}
+.goals{margin-bottom:28px}
+.sectionNav{top:172px;margin:0 0 24px}
+@media(max-width:760px){.sectionNav{top:172px;margin:0 -16px 18px}.stickyPrice{bottom:var(--bottom-nav-height,68px);padding:9px 14px;z-index:29}}
+.campaignPage :global(#purchase),.campaignPage :global(#campaign-quota),.campaignPage :global(#campaign-story),.campaignPage :global(#campaign-timeline),.campaignPage :global(#campaign-updates),.campaignPage :global(#campaign-terms),.campaignPage :global(#campaign-faq){scroll-margin-top:242px}
+@media(max-width:760px){.sectionNav{top:var(--campaign-nav-top,88px);z-index:21;background:var(--surface)}.sectionNav[data-campaign-nav-docked='true']{box-shadow:none}.campaignPage :global(#purchase),.campaignPage :global(#campaign-quota),.campaignPage :global(#campaign-story),.campaignPage :global(#campaign-timeline),.campaignPage :global(#campaign-updates),.campaignPage :global(#campaign-terms),.campaignPage :global(#campaign-faq){scroll-margin-top:180px}}

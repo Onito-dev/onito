@@ -67,6 +67,22 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<DetailTab>('story');
+  useEffect(() => {
+    const selectLinkedTab = () => {
+      const linked: Record<string, DetailTab> = {
+        '#about-game': 'story', '#game-features': 'features',
+        '#box-contents': 'contents', '#game-specs': 'specs', '#game-reviews': 'reviews',
+      };
+      const tab = linked[window.location.hash];
+      if (tab) {
+        setActiveTab(tab);
+        requestAnimationFrame(() => document.getElementById('detail-panel-' + tab)?.scrollIntoView({ block: 'start' }));
+      }
+    };
+    selectLinkedTab();
+    window.addEventListener('hashchange', selectLinkedTab);
+    return () => window.removeEventListener('hashchange', selectLinkedTab);
+  }, []);
   // Seeded from the product's aggregate, then kept live by the reviews tab so
   // writing a review updates its own tab label instead of leaving a stale count.
   const [reviewsCount, setReviewsCount] = useState(game.reviewsCount);
@@ -287,6 +303,13 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         </div>
       </div>
 
+      <nav aria-label="دسترسی سریع به بخش‌های محصول" className="flex gap-2 overflow-x-auto rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-2 shadow-sm">
+        <a href="#purchase-options" className="shrink-0 rounded-xl bg-purple-600 px-4 py-3 text-sm font-bold text-white hover:bg-purple-700">قیمت و خرید</a>
+        {([['#about-game', 'معرفی'], ['#game-specs', 'مشخصات'], ['#box-contents', 'داخل جعبه'], ['#game-reviews', 'دیدگاه‌ها']] as const).map(([href, label]) =>
+          <a key={href} href={href} onClick={() => setActiveTab(({ '#about-game': 'story', '#game-specs': 'specs', '#box-contents': 'contents', '#game-reviews': 'reviews' } as Record<string, DetailTab>)[href])} className="shrink-0 rounded-xl px-4 py-3 text-sm font-semibold text-[var(--cs-text-secondary)] hover:bg-[var(--cs-surface-raised)] hover:text-[var(--cs-text)]">{label}</a>
+        )}
+      </nav>
+
       {/* Main Product Layout */}
       <div data-store-ui="product-layout" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
@@ -493,7 +516,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           )}
 
           {/* Pricing & Add to Cart Action */}
-          <div data-store-ui="purchase-panel" className="bg-gradient-to-br from-purple-500/[0.06] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/15 space-y-4 shadow-sm">
+          <div data-store-ui="purchase-panel" id="purchase-options" className="scroll-mt-28 bg-gradient-to-br from-purple-500/[0.08] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/30 space-y-4 shadow-sm">
             {/* Payment terms — the plan travels with the cart line and is priced by
                 the backend (equal split + its own interest/fees). */}
             {planCatalog.length > 1 && (
@@ -723,7 +746,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         gives the headings, lists and emphasis editors actually type a visual
         hierarchy instead of one flat block of text.
       */}
-      <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl shadow-xs overflow-hidden">
+      <div data-store-ui="panel" className="scroll-mt-28 bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl shadow-xs overflow-hidden">
         <div
           role="tablist"
           aria-label="اطلاعات محصول"
@@ -764,11 +787,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
         {DETAIL_TAB_ORDER.map(panel => (
         <div key={panel} hidden={activeTab !== panel}
+          data-section-anchor={panel}
           id={`detail-panel-${panel}`}
+          style={{ scrollMarginTop: '7rem' }}
           role="tabpanel"
           aria-labelledby={`detail-tab-${panel}`}
           className="p-5 sm:p-8"
         >
+          <span id={{ story: 'about-game', features: 'game-features', contents: 'box-contents', specs: 'game-specs', reviews: 'game-reviews' }[panel]} aria-hidden="true" />
           {panel === 'story' &&
             (game.descriptionFa?.trim() ? (
               <RichText text={game.descriptionFa} />

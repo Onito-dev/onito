@@ -48,14 +48,15 @@ export function CampaignCommunity({ campaign }: { campaign: KickstarterCampaign 
         {(showAll ? updates : updates.slice(0, 3)).map((update, i) => {
           const images = (update.imageUrls ?? []).filter(url => mediaUrl(url));
           const video = mediaUrl(update.videoUrl);
-          return <article key={update.id} className="relative rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--cs-text-muted)]"><BadgeCheck aria-hidden className="h-4 w-4 text-violet-500" /><span>{campaign.vendor?.nameFa || update.authorName || 'تولیدکننده'}</span><span>·</span><time>{dateFa(update.publishedAt || update.date)}</time>{i === 0 && <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">تازه‌ترین گزارش</span>}</div>
-            <h3 className="text-base font-bold text-[var(--cs-text)]">{update.titleFa}</h3>
+          return <details key={update.id} className="group rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] open:border-violet-500/40">
+            <summary className="flex min-h-20 cursor-pointer list-none items-center gap-4 p-4 sm:p-5 [&::-webkit-details-marker]:hidden"><span className="flex-1 min-w-0"><span className="mb-1 block text-xs text-[var(--cs-text-muted)]">{dateFa(update.publishedAt || update.date)} · {campaign.vendor?.nameFa || update.authorName || 'تولیدکننده'}{i === 0 ? ' · تازه‌ترین گزارش' : ''}</span><strong className="block text-sm sm:text-base leading-7 text-[var(--cs-text)]">{update.titleFa}</strong></span><ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-violet-500 transition-transform group-open:rotate-180" /></summary>
+            <div className="space-y-4 border-t border-[var(--cs-border-subtle)] p-4 sm:p-5">
             {update.productionStage && stages[update.productionStage] && <span className="inline-flex rounded-lg bg-violet-500/10 px-3 py-1 text-xs font-bold text-violet-600 dark:text-violet-300">مرحله: {stages[update.productionStage]}</span>}
             {update.contentFa && <RichText text={update.contentFa} />}
             {images.length > 0 && <div className="grid grid-cols-2 gap-2">{images.map((url, index) => <button key={`${url}-${index}`} type="button" onClick={() => { setGallery(images); setImageIndex(index); }} aria-label={`بزرگ‌نمایی تصویر ${formatNumberFa(index + 1)} گزارش ${update.titleFa}`} className="overflow-hidden rounded-xl border border-[var(--cs-border-subtle)] focus-visible:outline-2 focus-visible:outline-violet-500"><CatalogImage src={url} alt={`${update.titleFa}؛ تصویر ${formatNumberFa(index + 1)}`} width={600} height={400} loading="lazy" className="aspect-[3/2] w-full object-cover" /></button>)}</div>}
             {video && (/\.(mp4|webm|ogg)(\?|$)/i.test(video) ? <video controls preload="metadata" playsInline src={video} aria-label={`ویدئوی ${update.titleFa}`} className="aspect-video w-full rounded-xl bg-black">مرورگر شما از پخش ویدئو پشتیبانی نمی‌کند. <a href={video}>مشاهده ویدئو</a></video> : <a href={video} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-between rounded-xl border border-violet-500/25 bg-violet-500/10 p-4 text-sm font-bold text-violet-600 dark:text-violet-300">تماشای ویدئوی گزارش<ArrowUpLeft aria-hidden className="h-4 w-4" /></a>)}
-          </article>;
+            </div>
+          </details>;
         })}
         {updates.length > 3 && <button type="button" onClick={() => setShowAll(v => !v)} className="min-h-11 w-full rounded-xl border border-[var(--cs-border-subtle)] text-sm font-bold text-violet-600 dark:text-violet-300">{showAll ? 'نمایش کمتر' : `نمایش همه ${formatNumberFa(updates.length)} گزارش`}</button>}
       </div>}

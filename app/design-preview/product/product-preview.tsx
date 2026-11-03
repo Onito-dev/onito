@@ -41,8 +41,9 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const images = [game.images.cover, ...game.images.gallery].filter(Boolean);
   const art = <LiveImage src={images[view]} alt={game.titleFa} className={s.realImage} />;
   const breakdown = calculateInstallmentBreakdown(price * quantity, plan);
-  return <main className={s.main}>
+  return <main className={`${s.main} ${s.productPage}`}>
     <nav className={s.breadcrumb} aria-label="مسیر صفحه"><Link href="/design-preview">خانه</Link><ChevronLeft size={13} /><Link href="/design-preview/shop">بازی‌های رومیزی</Link><ChevronLeft size={13} /><span aria-current="page">{game.titleFa}</span></nav>
+    <nav className={s.sections} aria-label="اطلاعات محصول"><a href="#purchase">قیمت و خرید</a><a href="#about-game">دربارهٔ بازی</a><a href="#game-specs">مشخصات</a><a href="#box-contents">داخل جعبه</a><a href="#game-reviews">دیدگاه‌ها</a></nav>
     <section className={s.product} aria-labelledby="product-title">
       <div className={s.gallery}>
         <div className={s.stage}><button className={s.imageButton} onClick={() => zoom.current?.showModal()} aria-label="بزرگ‌نمایی تصویر جعبه">{art}<span><ZoomIn size={16} /> نگاه نزدیک‌تر</span></button><span className={s.galleryCaption}>{game.titleEn}</span></div>
@@ -75,7 +76,6 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
         <div className={s.assurances}><span><Truck size={18} /> ارسال به سراسر ایران</span><span><PackageCheck size={18} /> بررسی مشخصات پیش از خرید</span></div>
       </div>
     </section>
-    <nav className={s.sections} aria-label="اطلاعات محصول"><a href="#about-game">دربارهٔ بازی</a><a href="#game-specs">مشخصات</a><a href="#box-contents">داخل جعبه</a><a href="#game-reviews">دیدگاه‌ها</a></nav>
     <section className={s.about} id="about-game"><div><span className={s.eyebrow}>دربارهٔ {game.titleFa}</span><h2>{game.titleFa}</h2><RichText text={game.descriptionFa}/></div><aside className={s.goodFor}><Leaf size={29}/><h3>ویژگی‌های بازی</h3><ul>{game.featuresFa.map(item => <li key={item}>{item}</li>)}</ul><span>مکانیزم‌ها: {game.mechanisms.map(mechanismLabelFa).join('، ')}</span></aside></section>
     <div className={s.detailsGrid}><section id="game-specs" className={s.specCard}><h2>بازی در یک نگاه</h2><dl>{[['تعداد بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], ['زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], ['سن پیشنهادی', `${money(game.minAge)}+`], ['ناشر', game.vendor?.nameFa || ''], ['نوع بازی', game.categories.map(categoryLabelFa).join('، ')]].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><Link href={'/design-preview/vendors/' + encodeURIComponent(game.vendor?.slug || game.vendorId)}>ویترین ناشر</Link></section><section id="box-contents" className={s.specCard}><h2>داخل جعبه چه خبر است؟</h2><ul className={s.contents}>{game.contentsListFa.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></section></div>
     <section id="game-reviews" className={s.reviews}><ProductReviews productId={game.id} productSlug={game.slug} onReviewsCount={setReviewsCount} initial={initialReviews}/></section>
