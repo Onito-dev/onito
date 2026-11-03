@@ -26,6 +26,26 @@ import type { HeroConfig } from '@/src/lib/home-hero';
 import { products as illustrationProducts, type Product } from './catalog-data';
 const money = (value: number) => value.toLocaleString('fa-IR');
 
+function HeroTitle({ title }: { title?: string }) {
+  const text = title?.trim();
+  if (!text) return <>یه بازی خوب،<br /><span>دورهمیِ بهتر.</span></>;
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length === 1) {
+    const comma = text.search(/[،,]/);
+    if (comma >= 0 && text.slice(comma + 1).trim()) lines.splice(0, 1, text.slice(0, comma + 1), text.slice(comma + 1).trim());
+    else {
+      const words = text.split(/\s+/);
+      if (words.length > 1) {
+        const middle = Math.ceil(words.length / 2);
+        lines.splice(0, 1, words.slice(0, middle).join(' '), words.slice(middle).join(' '));
+      }
+    }
+  }
+  const emphasis = lines.pop();
+  return <>{lines.map((line, index) => <span className={s.heroTitleLine} key={index}>{line}<br /></span>)}<span className={s.heroTitleAccent}>{emphasis}</span></>;
+}
+
+
 function Artwork({ index, className = '' }: { index: number; className?: string }) {
   return <div role="img" aria-label={`تصویر مفهومی جعبهٔ ${illustrationProducts[index % illustrationProducts.length].title}`} className={`${s.art} ${className}`} style={{ '--art-x': index % 2 ? '100%' : '0%', '--art-y': index > 1 ? '100%' : '0%' } as CSSProperties} />;
 }
@@ -81,7 +101,7 @@ export default function DesignPreview({ productPage = false, catalogMode, catalo
       <section className={`${s.hero} ${hero?.layout === 'reverse' ? s.heroReverse : hero?.layout === 'centered' ? s.heroCentered : ''}`} aria-labelledby="hero-title">
         <div className={s.heroCopy}>
           <span className={s.eyebrow}><span /> برای لحظه‌هایی که کنار همیم</span>
-          <h1 id="hero-title">{hero?.title || <>یه بازی خوب،<br /><span>دورهمیِ بهتر.</span></>}</h1>
+          <h1 id="hero-title"><HeroTitle title={hero?.title} /></h1>
           <p>{hero?.description || <>گوشی‌ها کنار، بازی‌ها روی میز!<br />بازی بعدی دورهمی‌ات رو از اونیتو پیدا کن.</>}</p>
           <div className={s.heroActions}><Link href={hero?.buttonUrl?.startsWith('/') && !hero.buttonUrl.startsWith('//') ? hero.buttonUrl : "/design-preview/shop"} className={s.primary}>{hero?.buttonText || "بازی‌ات رو پیدا کن"} <ArrowLeft size={18} /></Link><Link href="/design-preview/kickstarter" className={s.textLink}>کشف پیش‌خریدها <ArrowUpLeft size={17} /></Link></div>
           <div className={s.heroFootnote}><span className={s.miniDice}><Dices size={16} /></span> از اولین بازی تا رقابت‌های جدی، کنار هم.</div>
@@ -89,7 +109,7 @@ export default function DesignPreview({ productPage = false, catalogMode, catalo
         <div className={s.heroVisual}>
           <span className={s.orbitOne} /><span className={s.orbitTwo} />
           <span className={s.heroStar}><Sparkles size={30} strokeWidth={1.2} /></span>
-          {(hero?.mode === 'image' || hero?.mode === 'slider') && Array.isArray(hero.images) && hero.images.some(image => image && typeof image.url === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)) ? <div className={s.heroSlides} aria-label="تصاویر معرفی">{hero.images.filter(image => image && typeof image.url === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)).slice(0, 8).map((image, index) => <div key={index} hidden={index !== slide} className={s.heroSlide}>{image.link?.startsWith('/') && !image.link.startsWith('//') ? <a href={image.link}><img src={image.url} alt={image.alt || ''} width="700" height="420" loading={index ? 'lazy' : 'eager'} fetchPriority={index ? 'auto' : 'high'} /></a> : <img src={image.url} alt={image.alt || ''} width="700" height="420" loading={index ? 'lazy' : 'eager'} fetchPriority={index ? 'auto' : 'high'} />}</div>)}{hero.mode === 'slider' && hero.images.length > 1 && <div className={s.heroDots} aria-label="انتخاب تصویر">{hero.images.slice(0, 8).map((_, index) => <button key={index} type="button" aria-label={`تصویر ${index + 1}`} aria-pressed={slide === index} onClick={() => setSlide(index)}>{index + 1}</button>)}</div>}</div> : <><div className={s.backBox}>{hero?.products?.[1]?.coverUrl ? <a href={'/shop/' + encodeURIComponent(hero.products[1].slug)}><img className={s.heroProductImage} src={hero.products[1].coverUrl} alt={hero.products[1].titleFa} width="243" height="243" /></a> : <Artwork index={1} />}</div><div className={s.frontBox}>{hero?.products?.[0]?.coverUrl ? <a href={'/shop/' + encodeURIComponent(hero.products[0].slug)}><img className={s.heroProductImage} src={hero.products[0].coverUrl} alt={hero.products[0].titleFa} width="243" height="243" fetchPriority="high" /></a> : <Artwork index={0} />}</div></>}
+          {(hero?.mode === 'image' || hero?.mode === 'slider') && Array.isArray(hero.images) && hero.images.some(image => image && typeof image.url === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)) ? <div className={s.heroSlides} aria-label="تصاویر معرفی">{hero.images.filter(image => image && typeof image.url === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(image.url)).slice(0, 8).map((image, index) => <div key={index} hidden={index !== slide} className={s.heroSlide}>{image.link?.startsWith('/') && !image.link.startsWith('//') ? <a href={image.link}><img src={image.url} alt={image.alt || ''} width="700" height="420" loading={index ? 'lazy' : 'eager'} fetchPriority={index ? 'auto' : 'high'} /></a> : <img src={image.url} alt={image.alt || ''} width="700" height="420" loading={index ? 'lazy' : 'eager'} fetchPriority={index ? 'auto' : 'high'} />}</div>)}{hero.mode === 'slider' && hero.images.length > 1 && <div className={s.heroDots} aria-label="انتخاب تصویر">{hero.images.slice(0, 8).map((_, index) => <button key={index} type="button" aria-label={`تصویر ${index + 1}`} aria-pressed={slide === index} onClick={() => setSlide(index)}>{index + 1}</button>)}</div>}</div> : <><div className={s.backBox}>{hero?.productImages?.[1]?.url ? <img className={s.heroProductImage} src={hero.productImages[1].url} alt={hero.productImages[1].alt || ''} width="243" height="243" /> : hero?.products?.[1]?.coverUrl ? <a href={'/shop/' + encodeURIComponent(hero.products[1].slug)}><img className={s.heroProductImage} src={hero.products[1].coverUrl} alt={hero.products[1].titleFa} width="243" height="243" /></a> : <Artwork index={1} />}</div><div className={s.frontBox}>{hero?.productImages?.[0]?.url ? <img className={s.heroProductImage} src={hero.productImages[0].url} alt={hero.productImages[0].alt || ''} width="243" height="243" fetchPriority="high" /> : hero?.products?.[0]?.coverUrl ? <a href={'/shop/' + encodeURIComponent(hero.products[0].slug)}><img className={s.heroProductImage} src={hero.products[0].coverUrl} alt={hero.products[0].titleFa} width="243" height="243" fetchPriority="high" /></a> : <Artwork index={0} />}</div></>}
           <div className={s.floatingLabel}><span><Heart size={16} fill="currentColor" /></span><div><strong>خاطره بساز، هر بار یه جور</strong><small>انتخاب‌های کوچک، لحظه‌های ماندگار</small></div></div>
           <span className={s.visualCaption}>GOOD GAMES. GREAT COMPANY.</span>
         </div>

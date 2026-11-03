@@ -16,6 +16,7 @@ type Props = {
   multiple?: boolean;
   label?: string;
   hint?: string;
+  onUploadingChange?: (uploading: boolean) => void;
 };
 
 /**
@@ -26,7 +27,7 @@ type Props = {
  * the backend keeps its files. A URL can still be typed in by hand, which is the
  * only way to reference an image hosted somewhere else.
  */
-export function ImageUploader({ value, onChange, multiple = true, label, hint }: Props) {
+export function ImageUploader({ value, onChange, multiple = true, label, hint, onUploadingChange }: Props) {
   const { api } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
@@ -61,6 +62,7 @@ export function ImageUploader({ value, onChange, multiple = true, label, hint }:
       // AFTER the new upload succeeds — a failed upload must not blank the field.
       const toSend = multiple ? accepted : accepted.slice(0, 1);
       setBusy((n) => n + toSend.length);
+      onUploadingChange?.(true);
 
       const uploaded: string[] = [];
       for (const file of toSend) {
@@ -76,11 +78,12 @@ export function ImageUploader({ value, onChange, multiple = true, label, hint }:
         }
       }
 
+      onUploadingChange?.(false);
       if (uploaded.length) {
         onChange(multiple ? [...value, ...uploaded] : uploaded);
       }
     },
-    [api, multiple, onChange, value]
+    [api, multiple, onChange, onUploadingChange, value]
   );
 
   const removeAt = (index: number) => onChange(value.filter((_, i) => i !== index));

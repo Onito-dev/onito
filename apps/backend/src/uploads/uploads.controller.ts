@@ -42,7 +42,7 @@ export class UploadsController {
   @Post("images")
   @HttpCode(201)
   @UseGuards(AuthGuard, PermissionsGuard)
-  @Permissions("products.update")
+  @Permissions("products.update", "content.update")
   async uploadImage(
     @Req() req: FastifyRequest,
     @Headers("x-file-name") fileName?: string
