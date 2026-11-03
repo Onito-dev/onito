@@ -46,19 +46,22 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             __html: `(function(){try{var s=JSON.parse(localStorage.getItem('onito_theme_v5')||'{}');var r=document.documentElement;r.setAttribute('data-theme','');if(s.mode)r.setAttribute('data-mode',s.mode);if(s.accent)r.setAttribute('data-accent',s.accent);}catch(e){}})();`,
           }}
         />
-        {/* Vazirmatn is self-hosted (see @font-face in globals.css). The two
-            subsets that paint the first screen are preloaded so text never
-            swaps late; the rest stream in as the browser needs them. */}
+        {/* Keep the font source identical in local and deployed storefronts. */}
+        <link rel="preconnect" href="https://lib.arvancloud.ir" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://lib.arvancloud.ir/vazir-font/33.003/Vazirmatn-font-face.css"
+        />
         <link
           rel="preload"
-          href="/fonts/vazirmatn-arabic.woff2"
+          href="https://lib.arvancloud.ir/vazir-font/33.003/fonts/webfonts/Vazirmatn-Regular.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
           rel="preload"
-          href="/fonts/vazirmatn-latin.woff2"
+          href="https://lib.arvancloud.ir/vazir-font/33.003/fonts/webfonts/Vazirmatn-Black.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

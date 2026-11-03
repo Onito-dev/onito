@@ -2,7 +2,7 @@
 
 Generated with the built-in ImageGen tool. The artwork is conceptual packaging for design review, not an actual product photograph.
 
-Asset: `public/design-preview/boardgames.png`.
+Source asset: `src/assets/storefront-boardgames.png`. CSS imports it into the Next.js build so it is served as a hashed `/_next/static/media/` asset in production. The original copy remains at `public/design-preview/boardgames.png` for design references.
 
 Prompt:
 
