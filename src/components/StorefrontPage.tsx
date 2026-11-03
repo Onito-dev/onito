@@ -7,6 +7,8 @@ import { breadcrumbSchema, jsonLd } from '../lib/seo';
 import { generateGameSchemaJsonLd, generateCampaignSchemaJsonLd } from '../lib/utils';
 import { siteUrl } from '../lib/site-config';
 import { routeSlug } from '../lib/route-slug';
+import { backendFetch } from '../lib/backend-proxy';
+import type { HeroConfig } from '../lib/home-hero';
 
 export default async function StorefrontPage({ route }: { route: StorefrontRoute }) {
   route = {
@@ -23,6 +25,10 @@ export default async function StorefrontPage({ route }: { route: StorefrontRoute
   if (game && route.gameSlug !== game.slug) permanentRedirect(catalogPath('shop', game));
   if (campaign && route.campaignSlug !== campaign.slug) permanentRedirect(catalogPath('kickstarter', campaign));
   if (vendor && route.vendorSlug !== vendor.slug) permanentRedirect(catalogPath('vendors', vendor));
+  let hero: HeroConfig | null = null;
+  if (route.view === 'home') {
+    try { hero = (await backendFetch<{ data: HeroConfig | null }>('/api/v1/catalog/home-hero')).data; } catch { /* Preserve the default hero if the backend is unavailable. */ }
+  }
   const reviews = game ? await getPublicReviews(game.id) : undefined;
   const items = [{ name: 'خانه', path: '/' }];
   const schemas: unknown[] = [];
@@ -45,6 +51,6 @@ export default async function StorefrontPage({ route }: { route: StorefrontRoute
   if (items.length > 1) schemas.push(breadcrumbSchema(items));
   return <>
     {schemas.map((schema, index) => <script key={index} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />)}
-    <DesignPreview productPage={!!game} initialGame={game && reviews ? { ...game, rating: reviews.summary.averageRating, reviewsCount: reviews.summary.reviewsCount } : game ?? undefined} initialReviews={reviews} campaignsPage={route.view === 'kickstarter'} vendorsPage={route.view === 'vendors'} vendorSlug={vendor?.slug} catalogMode={route.search !== undefined ? 'search' : route.category ? 'category' : route.view === 'shop' || route.view === 'games' ? 'shop' : undefined} catalogCategory={route.category || ''} initialQuery={route.search || ''} />
+    <DesignPreview hero={hero} productPage={!!game} initialGame={game && reviews ? { ...game, rating: reviews.summary.averageRating, reviewsCount: reviews.summary.reviewsCount } : game ?? undefined} initialReviews={reviews} campaignsPage={route.view === 'kickstarter'} vendorsPage={route.view === 'vendors'} vendorSlug={vendor?.slug} catalogMode={route.search !== undefined ? 'search' : route.category ? 'category' : route.view === 'shop' || route.view === 'games' ? 'shop' : undefined} catalogCategory={route.category || ''} initialQuery={route.search || ''} />
   </>;
 }

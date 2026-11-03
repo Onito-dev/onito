@@ -22,6 +22,9 @@ export class CatalogController {
   @Get('pages/:slug')
   async page(@Param('slug') slug: string) { return { success: true, data: await this.catalog.getPage(slug) }; }
 
+  @Get("home-hero")
+  async homeHero() { return { success: true, data: await this.catalog.homeHero() }; }
+
   @Get("search")
   async search(@Query("q") q?: string, @Query("page") page?: string, @Query("limit") limit?: string) {
     return { success: true, data: await this.catalog.search(q, page, limit) };

@@ -8,12 +8,14 @@ import PostsTab from "@/components/content/PostsTab";
 import PagesTab from "@/components/content/PagesTab";
 import FaqsTab from "@/components/content/FaqsTab";
 import BannersTab from "@/components/content/BannersTab";
+import HeroTab from "@/components/content/HeroTab";
 import SettingsTab from "@/components/content/SettingsTab";
 
 const TABS = [
   { key: "posts", label: "وبلاگ", icon: FileText },
   { key: "pages", label: "صفحات", icon: Layout },
   { key: "faqs", label: "پرسش‌های متداول", icon: HelpCircle },
+  { key: "hero", label: "هیروی صفحه اصلی", icon: ImageIcon },
   { key: "banners", label: "بنرها", icon: ImageIcon },
   { key: "settings", label: "تنظیمات", icon: Settings2 },
 ] as const;
@@ -74,6 +76,7 @@ export default function ContentPage() {
       {tab === "posts" ? <PostsTab /> : null}
       {tab === "pages" ? <PagesTab /> : null}
       {tab === "faqs" ? <FaqsTab /> : null}
+      {tab === "hero" ? <HeroTab /> : null}
       {tab === "banners" ? <BannersTab /> : null}
       {tab === "settings" ? <SettingsTab /> : null}
     </div>

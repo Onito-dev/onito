@@ -64,6 +64,16 @@ function bankNameFromCard(cardNumber: string): string {
  */
 @Injectable()
 export class CatalogService {
+  async homeHero() {
+    const row = await this.prisma.setting.findUnique({ where: { key: "home_hero" } });
+    const value = row?.value;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const config = value as Record<string, unknown>;
+    const ids = Array.isArray(config.productIds) ? config.productIds.slice(0, 2).map(id => typeof id === "string" && UUID.test(id) ? id : "") : [];
+    const products = ids.length ? await this.prisma.product.findMany({ where: { id: { in: ids.filter(Boolean) }, status: "active" }, select: { id: true, slug: true, titleFa: true, coverUrl: true } }) : [];
+    return { ...config, products: ids.map(id => products.find(product => product.id === id) ?? null) };
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly cashback: CashbackService
