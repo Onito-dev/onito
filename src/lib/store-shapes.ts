@@ -257,6 +257,14 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     slug: asString(raw.slug),
     titleFa: asString(raw.titleFa, "کمپین بدون عنوان"),
     titleEn: asString(raw.titleEn) || asString(raw.titleFa, "کمپین بدون عنوان"),
+    summaryFa: asString(raw.summaryFa),
+    storyFa: asString(raw.storyFa),
+    risksFa: asString(raw.risksFa),
+    // Panel-created campaigns need not have a legacy payload. The detail page
+    // always iterates this list, so missing/null timeline data must be empty.
+    productionTimelineFa: Array.isArray(raw.productionTimelineFa)
+      ? raw.productionTimelineFa.filter((step) => step && typeof step === "object")
+      : [],
     goalToman: asNumber(raw.goalToman),
     raisedToman: asNumber(raw.raisedToman),
     backersCount: asNumber(raw.backersCount),
@@ -266,7 +274,12 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
       raw.targetQuotaCount == null ? undefined : asNumber(raw.targetQuotaCount),
     preordersCount:
       raw.preordersCount == null ? undefined : asNumber(raw.preordersCount),
-    tiers: Array.isArray(raw.tiers) ? raw.tiers : [],
+    tiers: Array.isArray(raw.tiers)
+      ? raw.tiers.filter((tier) => tier && typeof tier === "object").map((tier) => ({
+          ...tier,
+          includes: asStringArray(tier.includes),
+        }))
+      : [],
     stretchGoals: Array.isArray(raw.stretchGoals) ? raw.stretchGoals : [],
     updates: Array.isArray(raw.updates) ? raw.updates : [],
     faqs: Array.isArray(raw.faqs) ? raw.faqs : [],

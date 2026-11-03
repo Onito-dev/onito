@@ -6,7 +6,7 @@ const publisher = { id: '11111111-1111-4111-8111-111111111111', slug: 'test-publ
 const game = { id: '22222222-2222-4222-8222-222222222222', slug: 'test-game', titleFa: 'بازی نمونه', titleEn: 'Sample Game', publisherId: publisher.id, priceToman: 1000000, inStock: true, status: 'active', minPlayers: 2, maxPlayers: 4, minPlaytimeMin: 30, maxPlaytimeMin: 60, minAge: 10, rating: 4, reviewsCount: 1, coverUrl: 'https://api.onito.ir/api/v1/uploads/20261020-dd8ea60c93d6.webp', galleryUrls: [], descriptionFa: '# تجربه بازی\nتوضیح قابل مشاهده در HTML اولیه.', shortDescriptionFa: 'معرفی کوتاه و اختصاصی بازی نمونه برای انتخاب و خرید بازی رومیزی.', featuresFa: ['ویژگی بدون نیاز به کلیک'], contentsListFa: ['محتویات بدون نیاز به کلیک'], categoryNames: ['خانوادگی'], mechanismNames: ['مدیریت دست'], seoTitle: 'عنوان اختصاصی بازی نمونه', seoDescription: 'توضیح اختصاصی نتیجه جست‌وجوی بازی نمونه.' };
 const second = { ...game, id: '33333333-3333-4333-8333-333333333333', slug: 'other-game', titleFa: 'محصول دسته دیگر', categoryNames: ['استراتژی'], rating: 0, reviewsCount: 0, productType: 'out_of_stock', inStock: false };
 const persianGame = { ...second, id: '66666666-6666-4666-8666-666666666666', slug: 'بازی-فارسی', titleFa: 'بازی با آدرس فارسی', categoryNames: ['استراتژی'] };
-const campaign = { id: '44444444-4444-4444-8444-444444444444', slug: 'test-campaign', titleFa: 'کمپین نمونه', titleEn: 'Campaign', summaryFa: 'معرفی کمپین نمونه', storyFa: 'داستان کمپین', status: 'active', vendorId: publisher.id, vendor: publisher, game: { ...game, id: '55555555-5555-4555-8555-555555555555', slug: 'preorder-game', priceToman: 500000 }, basePriceToman: 500000, goalToman: 10000000, raisedToman: 1000000, startDate: '2026-01-01', endDate: '2027-12-01', productionTimelineFa: [], tiers: [], updates: [], faqs: [] };
+const campaign = { id: '44444444-4444-4444-8444-444444444444', slug: 'test-campaign', titleFa: 'کمپین نمونه', titleEn: 'Campaign', summaryFa: 'معرفی کمپین نمونه', storyFa: 'داستان کمپین', status: 'active', vendorId: publisher.id, vendor: publisher, game: { ...game, id: '55555555-5555-4555-8555-555555555555', slug: 'preorder-game', priceToman: 500000 }, basePriceToman: 500000, goalToman: 10000000, raisedToman: 1000000, startDate: '2026-01-01', endDate: '2027-12-01', tiers: [], updates: [], faqs: [] };
 const posts = Array.from({ length: 14 }, (_, i) => ({ slug: `article-${i + 1}`, titleFa: `مقاله ${i + 1}`, bodyFa: '# راهنمای خرید\nمتن کامل مقاله منتشرشده.', publishedAt: '2026-10-20T00:00:00Z' }));
 const pages = [{ slug: 'about-us', titleFa: 'درباره اونیتو', bodyFa: '# معرفی\nمتن صفحه منتشرشده.', updatedAt: '2026-10-20T00:00:00Z' }];
 posts[13] = { ...posts[13], slug: 'مقاله-فارسی' };
@@ -20,7 +20,10 @@ function handler(req, res) {
   let data;
   if (path === '/api/v1/catalog/products') data = [game, second, persianGame];
   else if (path === '/api/v1/catalog/publishers') data = [publisher];
-  else if (path === '/api/v1/catalog/campaigns') data = [campaign];
+  else if (path === '/api/v1/catalog/campaigns') data = [campaign,
+    { ...campaign, id: 'campaign-null-fields', slug: 'campaign-null-fields', productionTimelineFa: null, storyFa: null, summaryFa: null, risksFa: null, tiers: [{ id: 'tier-no-includes', titleFa: 'بستهٔ پایه', priceToman: 500000, includes: null }] },
+    { ...campaign, id: 'campaign-with-timeline', slug: 'campaign-with-timeline', productionTimelineFa: [{ month: 'آذر', title: 'آغاز تولید', desc: 'چاپ و آماده‌سازی بازی', done: false }] },
+  ];
   else if (path === '/api/v1/catalog/posts') data = posts;
   else if (path === '/api/v1/catalog/pages') data = pages;
   else if (path.startsWith('/api/v1/catalog/products/')) {
@@ -65,6 +68,16 @@ try {
   assert.equal(soldOut.aggregateRating, undefined);
   assert.equal(soldOut.offers.availability, 'https://schema.org/OutOfStock');
   const preorder = await html('/kickstarter/test-campaign');
+  const preorderBody = body(preorder);
+  for (const text of [campaign.titleFa, campaign.storyFa, 'افزودن پیش‌خرید به سبد']) {
+    assert.ok(preorderBody.includes(text), `missing campaign HTML: ${text}`);
+  }
+  assert.ok(!preorder.includes('NEXT_HTTP_ERROR_FALLBACK'), 'campaign must render without an error boundary');
+  const nullableCampaign = body(await html('/kickstarter/campaign-null-fields'));
+  assert.ok(nullableCampaign.includes('بستهٔ پایه') && nullableCampaign.includes('افزودن پیش‌خرید به سبد'), 'nullable campaign fields must not crash purchase options');
+  const timelineCampaign = body(await html('/kickstarter/campaign-with-timeline'));
+  assert.ok(timelineCampaign.includes('آغاز تولید') && timelineCampaign.includes('چاپ و آماده‌سازی بازی'), 'existing timeline content must remain visible');
+  console.log('PASS: campaign detail with omitted/null timeline, nullable copy, tier without includes and populated production timeline');
   assert.match(preorder, /<title>عنوان اختصاصی بازی نمونه<\/title>/);
   assert.equal(schemas(preorder).find(item => item['@type'] === 'Product').offers.availability, 'https://schema.org/PreOrder');
   assert.equal(schemas(preorder).find(item => item['@type'] === 'Product').aggregateRating, undefined);

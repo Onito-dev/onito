@@ -21,6 +21,7 @@ import { useTheme } from '@/src/context/ThemeContext';
 import { categoryLabelFa } from '@/src/lib/utils';
 import { OnitoLogo } from '@/src/components/OnitoLogo';
 import s from './preview.module.css';
+import { StorefrontFooter } from './storefront-footer';
 import type { HeroConfig } from '@/src/lib/home-hero';
 
 import { products as illustrationProducts, type Product } from './catalog-data';
@@ -134,7 +135,7 @@ export default function DesignPreview({ productPage = false, catalogMode, catalo
       <section className={s.guide}><span className={s.guideIcon}><BookOpen size={26} /></span><div><h2>هنوز نمی‌دونی کدوم بازی رو انتخاب کنی؟</h2><p>توی مجلهٔ اونیتو، بازی مناسب جمع خودت رو پیدا کن.</p></div><Link href="/blog">بریم سراغ راهنمای بازی <ArrowLeft size={17} /></Link></section>
     </main>}
 
-    {!commerceMode && <footer className={s.footer}><div className={s.footerInner}><div className={s.footerBrand}><Link href="/design-preview" aria-label="اونیتو، صفحهٔ اصلی"><OnitoLogo variant="wordmark" size={64} decorative /></Link><span>بهانه‌ای برای کنار هم بودن.</span></div><nav aria-label="پیوندهای پایین صفحه"><Link href="/pages">دربارهٔ اونیتو و راهنمای خرید</Link><Link href="/design-preview/orders">پیگیری سفارش</Link><Link href="/design-preview/vendors">ناشران</Link></nav><p>ساخته‌شده برای دوست‌داران بازی‌های رومیزی <Heart size={13} /></p></div><div className={s.previewEnd}>اونیتو • بازی‌های رومیزی و پیش‌خرید مستقیم از ناشران</div></footer>}
+    {!commerceMode && <StorefrontFooter />}
 
     {!productPage && !commerceMode && <nav className={s.bottomNav} aria-label="ناوبری پایین موبایل"><Link href="/design-preview" aria-current={!catalogMode && !campaignsPage && !accountMode && !ordersPage && !vendorsPage && !commerceMode ? "page" : undefined} className={!catalogMode && !campaignsPage && !accountMode && !ordersPage && !vendorsPage && !commerceMode ? s.bottomActive : undefined}><House size={21} /><span>خانه</span></Link><Link href="/design-preview/kickstarter"><Flame size={21} /><span>پیش‌خرید</span></Link><Link href="/design-preview/shop" className={s.bottomShop}><span className={s.bottomShopIcon}><Store size={22} /></span><span>فروشگاه</span></Link><Link href="/design-preview/vendors" className={vendorsPage ? s.bottomActive : undefined}><Building2 size={21} /><span>ناشران</span></Link><Link href="/design-preview/account" className={accountMode || ordersPage ? s.bottomActive : undefined} aria-current={accountMode === "account" ? "page" : undefined}><UserRound size={21} /><span>پروفایل</span></Link></nav>}
 
