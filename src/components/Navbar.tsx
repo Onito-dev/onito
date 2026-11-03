@@ -2,6 +2,7 @@
 
 import { StoreLink } from './StoreLink';
 import { SearchBox } from './SearchBox';
+import { OnitoLogo } from './OnitoLogo';
 import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useState } from 'react';
 import {
@@ -87,21 +88,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Logo & Brand Identity */}
           <StoreLink href={navPath('home')}
             id="brand-logo-btn"
+            aria-label="اونیتو، صفحهٔ اصلی"
             onSelect={() => handleTabChange('home')}
-            className="block flex items-center gap-2 sm:gap-2.5 cursor-pointer group shrink-0 select-none"
+            className="block flex items-center gap-0 sm:gap-2.5 cursor-pointer group shrink-0 select-none"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-purple-500/25 group-hover:scale-105 group-hover:rotate-3 transition-transform duration-300 shrink-0">
-              <Dices className="w-5 h-5 text-white stroke-[2.5]" />
-            </div>
-            <div className="leading-none">
-              <div className="text-lg sm:text-xl font-black tracking-tight flex items-center gap-1">
-                <span className="bg-gradient-to-r from-violet-600 to-purple-500 bg-clip-text text-transparent">ONITO</span>
-                <span className="text-[var(--cs-text)]">STORE</span>
-              </div>
-              <div className="hidden sm:block text-[10px] text-[var(--cs-text-muted)] font-medium mt-0.5">
-                کیک‌استارتر و فروشگاه تخصصی بردگیم
-              </div>
-            </div>
+            <OnitoLogo size={44} decorative />
+            <span className="text-lg font-extrabold text-[var(--cap-500)] sm:text-xl sm:font-black sm:text-[var(--cs-text)]">اونیتو</span>
           </StoreLink>
 
           {/* Desktop Navigation Links */}

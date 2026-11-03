@@ -283,6 +283,8 @@ export function mapBackendOrder(raw: JsonObject): Order {
       vendorName: publisher.nameFa ? String(publisher.nameFa) : '',
       isKickstarter: Boolean(item.campaignId),
       campaignId: item.campaignId ? String(item.campaignId) : undefined,
+      editionId: item.editionId ? String(item.editionId) : undefined,
+      editionName: item.editionName ? String(item.editionName) : undefined,
       tierId: item.campaignTierId ? String(item.campaignTierId) : undefined,
       quantity: Math.max(1, toNumber(item.quantity) || 1),
       unitPriceToman: toNumber(item.unitPriceToman),

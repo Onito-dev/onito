@@ -1,0 +1,19 @@
+.logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Keep the purple family while lifting the original charcoal horns and tail. */
+:global([data-mode='dark']) .image {
+  filter: invert(1) hue-rotate(180deg) brightness(1.08);
+}

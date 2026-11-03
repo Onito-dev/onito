@@ -60,6 +60,8 @@ import { GameDetailView } from './components/GameDetailView';
 import { VendorDetailView } from './components/VendorDetailView';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutView } from './components/CheckoutView';
+import { ConnectedCheckoutProvider } from '../app/design-preview/live/connected-commerce';
+import { PreviewStoreProvider } from '../app/design-preview/live/store-context';
 import { OrdersTrackerView } from './components/OrdersTrackerView';
 import { OrderDetailView } from './components/OrderDetailView';
 import { VendorAdminDashboard } from './components/VendorAdminDashboard';
@@ -70,7 +72,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
 import { StorefrontLoading, StorefrontNavProgress } from './components/StorefrontLoading';
 import type { StorefrontCatalog } from './lib/catalog-data';
-import { StoreLink } from './components/StoreLink';
+import { StoreLink, StoreLinkPrefix } from './components/StoreLink';
 import { catalogPath, navPath, categorySlug } from './lib/storefront-paths';
 
 export type StorefrontView =
@@ -98,6 +100,9 @@ export interface StorefrontRoute {
 }
 
 interface AppProps {
+  storefrontBasePath?: string;
+  children?: React.ReactNode;
+  designPreview?: boolean;
   route?: StorefrontRoute;
   initialCatalog?: StorefrontCatalog;
   initialGame?: BoardGame;
@@ -135,7 +140,7 @@ let catalogCache: {
   data: { campaigns: KickstarterCampaign[]; games: BoardGame[]; vendors: Vendor[] } | null;
 } = { at: 0, data: null };
 
-export default function App({ route = { view: 'home' }, initialCatalog, initialGame, initialReviews, breadcrumbs }: AppProps) {
+export default function App({ children, designPreview = false, storefrontBasePath = '/design-preview', route = { view: 'home' }, initialCatalog, initialGame, initialReviews, breadcrumbs }: AppProps) {
   const router = useRouter();
 
   // App-wide data (initialized empty - fetched from database)
@@ -156,9 +161,9 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
   const push = useCallback(
     (href: string) => {
       setIsNavigating(true);
-      router.push(href);
+      router.push(designPreview && storefrontBasePath && href.startsWith('/') && !href.startsWith(storefrontBasePath) ? `${storefrontBasePath}${href === '/' ? '' : href}` : href);
     },
-    [router],
+    [router, designPreview, storefrontBasePath],
   );
   useEffect(() => {
     setIsNavigating(false);
@@ -275,7 +280,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
       .then((res) => res.json())
       .then((res) => {
         if (cancelled) return;
-        setDirectGame(res?.success && res.data ? (res.data as BoardGame) : null);
+        setDirectGame(res?.success && res.data && (!designPreview || !res.demo) ? (res.data as BoardGame) : null);
       })
       .catch(() => {
         if (!cancelled) setDirectGame(null);
@@ -356,7 +361,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
     let cancelled = false;
 
     async function loadData() {
-      const cached = initialCatalog ?? catalogCache.data;
+      const cached = initialCatalog ?? (designPreview ? null : catalogCache.data);
       const isFresh = !!initialCatalog || (!!cached && Date.now() - catalogCache.at < CATALOG_CACHE_TTL_MS);
       if (cached) {
         setCampaigns(cached.campaigns);
@@ -382,19 +387,19 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
         let hasDbError = false;
         const next: Partial<NonNullable<typeof catalogCache.data>> = {};
 
-        if (cRes.status === 'fulfilled' && cRes.value?.success) {
+        if (cRes.status === 'fulfilled' && cRes.value?.success && (!designPreview || !cRes.value.demo)) {
           next.campaigns = cRes.value.data || [];
         } else {
           hasDbError = true;
         }
 
-        if (gRes.status === 'fulfilled' && gRes.value?.success) {
+        if (gRes.status === 'fulfilled' && gRes.value?.success && (!designPreview || !gRes.value.demo)) {
           next.games = gRes.value.data || [];
         } else {
           hasDbError = true;
         }
 
-        if (vRes.status === 'fulfilled' && vRes.value?.success) {
+        if (vRes.status === 'fulfilled' && vRes.value?.success && (!designPreview || !vRes.value.demo)) {
           next.vendors = vRes.value.data || [];
         } else {
           hasDbError = true;
@@ -415,7 +420,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
         }
 
         if (next.campaigns || next.games || next.vendors) {
-          const merged = { ...cached, ...next } as NonNullable<typeof catalogCache.data>;
+          const merged = { campaigns: [], games: [], vendors: [], ...cached, ...next } as NonNullable<typeof catalogCache.data>;
           catalogCache = { at: Date.now(), data: merged };
           setCampaigns(merged.campaigns);
           setGames(merged.games);
@@ -475,7 +480,8 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
   const handleAddGameToCart = (
     game: BoardGame,
     selectedEdition?: GameEdition,
-    selectedPlan?: InstallmentPlanConfig
+    selectedPlan?: InstallmentPlanConfig,
+    quantity = 1
   ) => {
     // Sold-out tracked games must never enter the cart (the card/detail buttons
     // are disabled too — this is the last line of defense; the backend order
@@ -491,7 +497,11 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
       showToast(`«${game.titleFa}» به‌زودی عرضه می‌شود و فعلاً قابل سفارش نیست.`, 'error');
       return;
     }
-    const edition = selectedEdition || game.editions[0];
+    const edition = selectedEdition || game.editions.find(e => e.inStock) || game.editions[0];
+    if (edition && !edition.inStock) { showToast('نسخهٔ انتخاب‌شده موجود نیست.', 'error'); return; }
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return;
+    const inCart = cart.filter(i => i.gameId === game.id).reduce((sum, i) => sum + i.quantity, 0);
+    if (game.stockCount !== undefined && inCart + quantity > game.stockCount) { showToast('تعداد انتخاب‌شده بیشتر از موجودی بازی است.', 'error'); return; }
     const unitPrice = game.priceToman + (edition?.priceModifierToman || 0);
     const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;
     const planId = isInstallment ? selectedPlan!.id : '';
@@ -507,7 +517,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
 
     if (existingIndex > -1) {
       const updated = [...cart];
-      updated[existingIndex].quantity += 1;
+      updated[existingIndex].quantity += quantity;
       setCart(updated);
     } else {
       const breakdown = isInstallment
@@ -532,10 +542,10 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
         // price above, so the advertised saving and the charge can never
         // describe two different offers after the admin edits the product.
         originalUnitPriceToman:
-          game.originalPriceToman && game.originalPriceToman > unitPrice
-            ? game.originalPriceToman
+          game.originalPriceToman && game.originalPriceToman > game.priceToman
+            ? game.originalPriceToman + (edition?.priceModifierToman || 0)
             : undefined,
-        quantity: 1,
+        quantity,
         ...(isInstallment && selectedPlan && breakdown
           ? {
               selectedInstallmentPlanId: selectedPlan.id,
@@ -704,7 +714,7 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
     }
 
     showToast(`سفارش شماره ${newOrder.orderNumber} با موفقیت ثبت شد! 🎉`);
-    push('/orders');
+    if (!designPreview) push('/orders');
   };
 
   /**
@@ -1038,6 +1048,12 @@ export default function App({ route = { view: 'home' }, initialCatalog, initialG
     () => filteredGames.slice(0, 4),
     [filteredGames]
   );
+
+  if (designPreview) {
+    const selectedGame = games.find(g => g.id === selectedGameId) ?? directGame;
+    const selectedCampaign = campaigns.find(c => c.id === selectedCampaignId);
+    return <StoreLinkPrefix.Provider value={storefrontBasePath}><PreviewStoreProvider value={{ games, campaigns, vendors, loading: isLoading, catalogError: dbError, user: currentUser, items: cart, setItems: setCart, cartReady: hasRestoredCart, paymentPlans, addGame: handleAddGameToCart, pledge: handlePledgeCampaign, preorder: handlePreorderProduct, selectedCampaign: selectedCampaign ?? null, selectGame: handleSelectGame, selectCampaign: handleSelectCampaign, selectedGame: selectedGame ?? null, orders, ordersLoading: isOrdersLoading, ordersError, refreshOrders: () => { void refreshOrders(); }, submitReceipt, orderSuccess: handleOrderSuccess, cartOpen: isCartOpen, setCartOpen: setIsCartOpen, toast: toastMessage?.text }}><ConnectedCheckoutProvider>{children}</ConnectedCheckoutProvider></PreviewStoreProvider></StoreLinkPrefix.Provider>;
+  }
 
   return (
     <div className="w-full min-w-0 min-h-screen overflow-x-clip bg-[var(--cs-canvas)] text-[var(--cs-text)] font-sans selection:bg-purple-600 selection:text-white flex flex-col">

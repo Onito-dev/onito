@@ -1,3 +1,4 @@
+import { CatalogImage } from './CatalogImage';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -123,21 +124,21 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
 
   if (!order) {
     return (
-      <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-5 animate-in fade-in">
+      <div data-store-page="OrderDetailView" className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-5 animate-in fade-in">
         {goBackHeader}
         {!isAuthenticated ? (
-          <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-10 text-center space-y-2">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-10 text-center space-y-2">
             <ShieldCheck className="w-10 h-10 text-[var(--cs-text-muted)] mx-auto" />
             <h2 className="text-base font-bold text-[var(--cs-text)]">برای دیدن جزئیات سفارش وارد شوید</h2>
             <p className="text-xs text-[var(--cs-text-muted)]">این صفحه فقط سفارش‌های حساب شما را نشان می‌دهد.</p>
           </div>
         ) : isFetching || isLoading ? (
-          <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-10 text-center space-y-3">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-10 text-center space-y-3">
             <Loader2 className="w-8 h-8 text-violet-600 dark:text-violet-400 mx-auto animate-spin" />
             <p className="text-xs text-[var(--cs-text-muted)]">در حال دریافت جزئیات سفارش…</p>
           </div>
         ) : (
-          <div className="bg-[var(--cs-surface-deep)] border border-rose-500/25 rounded-3xl p-10 text-center space-y-3">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-rose-500/25 rounded-3xl p-10 text-center space-y-3">
             <Package className="w-10 h-10 text-rose-600 dark:text-rose-400 mx-auto" />
             <h2 className="text-base font-bold text-[var(--cs-text)]">
               {currentOrder?.orderStatus === 'cancelled'
@@ -192,11 +193,11 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
   })();
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5 animate-in fade-in">
+    <div data-store-page="OrderDetailView" className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5 animate-in fade-in">
       {goBackHeader}
 
       {/* Header */}
-      <div className="bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-3xl p-4 sm:p-6 space-y-4 shadow-xl">
+      <div data-store-ui="page-header" className="bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-3xl p-4 sm:p-6 space-y-4 shadow-xl">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1.5">
             <h1 className="text-lg sm:text-xl font-black text-[var(--cs-text)] font-mono">
@@ -263,7 +264,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
       <OrderShipments shipments={order.shipments} />
 
       {/* Items + add-ons */}
-      <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
+      <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
         <h2 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
           <Package className="w-4 h-4 text-violet-600 dark:text-violet-400" />
           <span>اقلام سفارش و آیتم‌های اضافی</span>
@@ -280,7 +281,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
               >
                 <div className="flex items-start gap-3">
                   {item.coverImage ? (
-                    <img
+                    <CatalogImage
                       src={item.coverImage}
                       alt={itemTitle}
                       className="w-14 h-14 rounded-xl object-cover border border-[var(--cs-border-subtle)] shrink-0"
@@ -297,6 +298,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
                         <h3 className="text-xs sm:text-sm font-bold text-[var(--cs-text)]">
                           {itemTitle}
                         </h3>
+                        {item.editionName && <span className="text-xs text-[var(--cs-text-secondary)] block">نسخه: {item.editionName}</span>}
                         {item.vendorName && (
                           <span className="text-[11px] text-[var(--cs-text-muted)] block">
                             ناشر: {item.vendorName}
@@ -414,7 +416,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
           </div>
           {order.savedToman ? (
             <span className="block text-[10px] text-emerald-600 dark:text-emerald-400 font-bold pt-1">
-              🎯 سود شما از تخفیف این سفارش
+              تخفیف این خرید
               {order.savedPercent ? ` (٪${formatNumberFa(order.savedPercent)})` : ''}: {formatToman(order.savedToman)}
             </span>
           ) : null}
@@ -423,7 +425,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
 
       {/* Installment schedule */}
       {isInstallmentOrder && (
-        <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
+        <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
           <h2 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
             <Calendar className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <span>جدول اقساط</span>
@@ -497,7 +499,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
                         <Clock className="w-3 h-3" /> در حال بررسی رسید
                       </span>
                     ) : canPayOrder(order) ? (
-                      <button
+                      <button data-store-ui="primary"
                         type="button"
                         onClick={() =>
                           setPayTarget({
@@ -525,7 +527,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
 
       {/* Card-to-card receipt for the cash/shipping share */}
       {order.cardToCardDetails && (
-        <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
+        <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
               <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -627,7 +629,7 @@ export const OrderDetailView: React.FC<OrderDetailViewProps> = ({
       )}
 
       {/* Recipient */}
-      <div className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-2 text-xs">
+      <div data-store-ui="panel" className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-5 space-y-2 text-xs">
         <h2 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
           <MapPin className="w-4 h-4 text-violet-600 dark:text-violet-400" />
           <span>تحویل‌گیرنده و آدرس</span>

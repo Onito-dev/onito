@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { StoreLink as Link } from './StoreLink';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Building2, ChevronLeft, ChevronRight, Clock3, Dices, Grid2X2, RotateCcw, Search, SearchX, Sparkles, Users, X } from 'lucide-react';
 import { formatToman } from '../lib/utils';
 import { rememberSearch, searchGroups, searchHref, useRecentSearches, useSearch, type SearchFilter } from '../lib/search-client';
 import { SearchArtwork, SearchHighlight } from './SearchArtwork';
 
-export function SearchResults({ query, filter = 'all', page = 1 }: { query: string; filter?: SearchFilter; page?: number }) {
+export function SearchResults({ query, filter = 'all', page = 1, basePath = '' }: { query: string; filter?: SearchFilter; page?: number; basePath?: string }) {
   const [draft, setDraft] = useState(query);
   const router = useRouter();
+  useEffect(() => setDraft(query), [query]);
   const { data, status, retry } = useSearch(query, page);
   const { recent, clear } = useRecentSearches();
   useEffect(() => { if (query.trim()) rememberSearch(query); }, [query]);
@@ -28,7 +29,7 @@ export function SearchResults({ query, filter = 'all', page = 1 }: { query: stri
       <div className="flex items-center gap-2 text-xs font-bold text-purple-700 dark:text-purple-300"><Sparkles className="h-4 w-4" /><span>کشف دنیای بازی‌های رومیزی</span></div>
       <h1 className="mt-4 text-2xl font-black leading-relaxed text-[var(--cs-text)] sm:text-4xl">بازی بعدی‌ات اینجاست.</h1>
       <p className={`mt-2 max-w-lg text-sm leading-7 ${muted}`}>از بازی‌های رومیزی تا پیش‌خریدهای تازه؛ بازی یا ناشر موردعلاقه‌ات را در اونیتو پیدا کن.</p>
-      <form role="search" action="/search" method="get" onSubmit={event => { event.preventDefault(); rememberSearch(draft); router.push(searchHref(draft)); }} className="mt-6 flex max-w-2xl items-center gap-2 rounded-2xl border border-[var(--cs-border-medium)] bg-[var(--cs-surface)] p-2 shadow-lg shadow-purple-950/5 focus-within:border-purple-500/60 focus-within:ring-4 focus-within:ring-purple-500/10">
+      <form role="search" action={`${basePath}/search`} method="get" onSubmit={event => { event.preventDefault(); rememberSearch(draft); router.push(basePath + searchHref(draft)); }} className="mt-6 flex max-w-2xl items-center gap-2 rounded-2xl border border-[var(--cs-border-medium)] bg-[var(--cs-surface)] p-2 shadow-lg shadow-purple-950/5 focus-within:border-purple-500/60 focus-within:ring-4 focus-within:ring-purple-500/10">
         <Search aria-hidden="true" className="mr-2 hidden h-5 w-5 shrink-0 text-purple-500 sm:block" />
         <input name="q" type="search" maxLength={100} value={draft} onChange={event => setDraft(event.target.value)} aria-label="نام بازی یا ناشر" placeholder="نام فارسی یا انگلیسی بازی، ناشر…" className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-[var(--cs-text)] outline-none placeholder:text-[var(--cs-text-muted)]" />
         <button type="submit" className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-l from-violet-600 to-purple-600 px-4 text-xs font-bold text-white shadow-md shadow-purple-500/20 transition-transform hover:brightness-110 active:scale-95 sm:px-6"><span>جستجو</span><ArrowLeft className="h-4 w-4" /></button>

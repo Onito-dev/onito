@@ -66,7 +66,7 @@ export const VendorDetailView: React.FC<VendorDetailViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
+    <div data-store-page="VendorDetailView" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
 
       {/* Top Breadcrumb */}
       <StoreLink href={"/vendors"}

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Dices } from 'lucide-react';
+import { OnitoLogo } from './OnitoLogo';
 
 /**
  * Shimmering placeholder block. The sweep animation (`onito-sweep`) is defined
@@ -61,9 +61,7 @@ export function StorefrontLoading({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
         {/* Brand + label */}
         <div className="flex flex-col items-center gap-3 py-6">
-          <div className="onito-float relative w-14 h-14 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-purple-500/25">
-            <Dices className="w-7 h-7 text-white stroke-[2.5]" />
-          </div>
+          <OnitoLogo size={56} className="onito-float" />
           <span className="text-xs font-bold text-[var(--cs-text-muted)]">
             {label}
           </span>

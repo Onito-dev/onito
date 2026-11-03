@@ -28,6 +28,7 @@ import { ImageLightboxModal } from './ImageLightboxModal';
 import { RichText } from './RichText';
 import { ProductReviews } from './ProductReviews';
 import { SavingsCard } from './SavingsCard';
+import { PurchaseBenefits } from './PurchaseBenefits';
 
 type DetailTab = 'story' | 'features' | 'contents' | 'specs' | 'reviews';
 
@@ -39,6 +40,7 @@ interface GameDetailViewProps {
   initialReviews?: import('../lib/reviews').InitialReviews;
   /** Real installment plans from the backend; empty until they load. */
   paymentPlans?: PublicPaymentPlan[];
+  appearance?: 'default' | 'preview';
   onBack: () => void;
   onAddToCart: (
     game: BoardGame,
@@ -53,6 +55,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   game,
   initialReviews,
   paymentPlans,
+  appearance = 'default',
   onBack,
   onAddToCart,
   onViewVendor,
@@ -60,7 +63,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 }) => {
   const [selectedImageIndex, setSelectedImageIndex] = useState<number>(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
-  const [selectedEdition, setSelectedEdition] = useState<GameEdition>(game.editions[0]);
+  const [selectedEdition, setSelectedEdition] = useState<GameEdition>(game.editions.find(edition => edition.inStock) || game.editions[0]);
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<DetailTab>('story');
@@ -226,7 +229,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   const isComingSoon = Boolean(game.isComingSoon);
 
   const handleBuy = () => {
-    if (!game.inStock || isPreorder || isComingSoon) return;
+    if (!game.inStock || (selectedEdition && !selectedEdition.inStock) || isPreorder || isComingSoon) return;
     onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
 
@@ -241,7 +244,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         : `موجود در انبار (${formatNumberFa(game.stockCount)} عدد)`;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
+    <div data-store-page="GameDetailView" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
 
       {/* Lightbox Modal for Image Zoom */}
       <ImageLightboxModal
@@ -264,7 +267,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         </StoreLink>
 
         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
-          {game.vendor && (
+          {game.vendor && appearance !== 'preview' && (
             <StoreLink href={catalogPath('vendors', game.vendor || { id: game.vendorId })}
               onSelect={() => onViewVendor(game.vendorId)}
               className="flex items-center gap-2 min-h-11 text-xs font-semibold text-[var(--cs-text-secondary)] hover:text-purple-600 dark:hover:text-purple-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors shadow-xs"
@@ -285,12 +288,15 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
       </div>
 
       {/* Main Product Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div data-store-ui="product-layout" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
 
         {/* Right 5 Columns (Image Gallery & Zoom) */}
         <div className="lg:col-span-5 space-y-4">
           <div
             onClick={() => setIsLightboxOpen(true)}
+            role="button" tabIndex={0} aria-label="بزرگ‌نمایی تصویر محصول"
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setIsLightboxOpen(true);}}}
+            data-store-ui="gallery"
             className="relative aspect-square rounded-3xl overflow-hidden bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] shadow-xl p-4 flex items-center justify-center cursor-zoom-in group"
           >
             <CatalogImage
@@ -400,9 +406,9 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 text-xs font-bold px-2.5 py-1 rounded-lg">
-                سال چاپ: {game.yearPublished}
-              </span>
+              {game.yearPublished > 0 && <span className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 text-xs font-bold px-2.5 py-1 rounded-lg">
+                سال چاپ: {formatNumberFa(game.yearPublished)}
+              </span>}
               {game.bggRank && (
                 <span className="bg-[var(--cs-surface-raised)] text-[var(--cs-text-secondary)] text-xs font-bold px-2.5 py-1 rounded-lg border border-[var(--cs-border-subtle)]">
                   رتبه در BGG: #{game.bggRank}
@@ -419,7 +425,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           </div>
 
           {/* BGG Technical Spec Sheet Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[var(--cs-surface)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] shadow-xs">
+          <div data-store-ui="specs" className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[var(--cs-surface)] p-4 rounded-2xl border border-[var(--cs-border-subtle)] shadow-xs">
             <div className="p-2.5 bg-[var(--cs-surface-raised)] rounded-xl border border-[var(--cs-border-subtle)] text-center">
               <Users className="w-4 h-4 text-purple-600 dark:text-purple-400 mx-auto mb-1" />
               <span className="text-[10px] text-[var(--cs-text-muted)] block font-medium">تعداد بازیکن</span>
@@ -458,6 +464,9 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                   <button
                     key={ed.id}
                     onClick={() => setSelectedEdition(ed)}
+                    aria-pressed={selectedEdition.id === ed.id}
+                    disabled={!ed.inStock}
+                    data-store-ui="choice"
                     className={`p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between ${
                       selectedEdition.id === ed.id
                         ? 'bg-[var(--cs-surface-high)] border-purple-500 text-purple-700 dark:text-purple-300 shadow-md ring-1 ring-purple-500/30'
@@ -484,7 +493,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           )}
 
           {/* Pricing & Add to Cart Action */}
-          <div className="bg-gradient-to-br from-purple-500/[0.06] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/15 space-y-4 shadow-sm">
+          <div data-store-ui="purchase-panel" className="bg-gradient-to-br from-purple-500/[0.06] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/15 space-y-4 shadow-sm">
             {/* Payment terms — the plan travels with the cart line and is priced by
                 the backend (equal split + its own interest/fees). */}
             {planCatalog.length > 1 && (
@@ -499,6 +508,8 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                         key={plan.id}
                         type="button"
                         onClick={() => setSelectedPlanId(plan.id)}
+                        aria-pressed={selected}
+                        data-store-ui="choice"
                         className={`p-2.5 rounded-2xl border text-right transition-all ${
                           selected
                             ? 'bg-[var(--cs-surface-high)] border-purple-500 ring-1 ring-purple-500/30'
@@ -527,7 +538,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
             {/* Advertising block — loud on purpose: the customer sees the
                 discount and the cashback in toman before the price line. */}
-            {hasPromo && (
+            {appearance !== 'preview' && hasPromo && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {discountAmount > 0 && (
                   <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
@@ -582,7 +593,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 )}
 
                 <span className="text-xs text-[var(--cs-text-muted)] block font-medium">
-                  {isInstallment ? 'مبلغ قابل پرداخت امروز:' : 'مبلغ نهایی سفارش:'}
+                  {isInstallment ? 'مبلغ قابل پرداخت امروز:' : appearance === 'preview' ? 'قیمت کالا:' : 'مبلغ نهایی سفارش:'}
                 </span>
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-400 font-mono mt-0.5">
                   {formatToman(isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice)}
@@ -613,14 +624,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
             {/* One gold card under the price and payment terms: the discount
                 and the cashback added up, then the breakdown in parentheses. */}
-            <SavingsCard
+            {appearance === 'preview' ? <PurchaseBenefits discountToman={discountAmount} cashbackToman={cashbackAmount} cashbackPercent={cashbackPercent} /> : (<SavingsCard
               priceToman={currentPrice}
               originalPriceToman={discountAmount > 0 ? originalPriceToman : undefined}
               cashbackToman={cashbackAmount}
               cashbackRatePercent={cashbackPercent}
               installmentCostToman={planBreakdown.interestAmountToman}
               priceLabel={isInstallment ? 'قیمت کالا' : 'قیمت'}
-            />
+            />)}
 
             {isPreorder && (
               <div className="rounded-2xl border border-purple-500/30 bg-purple-500/10 p-3 text-xs text-purple-800 dark:text-purple-200 flex items-start gap-2">
@@ -642,11 +653,11 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <button
+            <div data-store-ui="buy-actions" className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <button data-store-ui="primary"
                 id="add-game-to-cart-btn"
                 onClick={handleBuy}
-                disabled={!game.inStock || isPreorder || isComingSoon}
+                disabled={!game.inStock || (selectedEdition && !selectedEdition.inStock) || isPreorder || isComingSoon}
                 className={
                   game.inStock && !isPreorder && !isComingSoon
                     ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
@@ -687,12 +698,12 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             <div className="flex flex-wrap gap-1.5">
               {game.mechanisms.map((mech, i) => (
                 <span key={i} className="bg-[var(--cs-surface)] text-[var(--cs-text-secondary)] text-xs px-2.5 py-1 rounded-lg border border-[var(--cs-border-subtle)] font-medium">
-                  ⚙️ {mechanismLabelFa(mech)}
+                  {mechanismLabelFa(mech)}
                 </span>
               ))}
               {game.categories.map((cat, i) => (
                 <span key={i} className="bg-purple-500/10 text-purple-700 dark:text-purple-300 text-xs px-2.5 py-1 rounded-lg border border-purple-500/20 font-medium">
-                  🏷️ {categoryLabelFa(cat)}
+                  {categoryLabelFa(cat)}
                 </span>
               ))}
             </div>
@@ -712,7 +723,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         gives the headings, lists and emphasis editors actually type a visual
         hierarchy instead of one flat block of text.
       */}
-      <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl shadow-xs overflow-hidden">
+      <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl shadow-xs overflow-hidden">
         <div
           role="tablist"
           aria-label="اطلاعات محصول"

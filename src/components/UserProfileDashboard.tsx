@@ -42,6 +42,7 @@ import { canPayOrder, isCustomerOrderVisible } from '../lib/customer-orders';
 
 interface UserProfileDashboardProps {
   user: User;
+  appearance?: 'default' | 'preview';
   orders: Order[];
   /** Vendor catalog — used to resolve the publisher's bank card for payments. */
   vendors?: Vendor[];
@@ -59,6 +60,7 @@ interface UserProfileDashboardProps {
 
 export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   user,
+  appearance = 'default',
   orders: allOrders,
   vendors,
   onUpdateUser,
@@ -307,22 +309,22 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
+    <div data-store-page="UserProfileDashboard" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in">
 
       {/* Top Profile Header Card */}
-      <div className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-green-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div data-store-ui="page-header" className="min-w-0 bg-gradient-to-br from-[var(--cs-surface)] via-[var(--cs-surface-raised)] to-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
+        <div data-store-ui="decoration" className="absolute top-0 right-0 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
+        <div data-store-ui="decoration" className="absolute bottom-0 left-0 w-80 h-80 bg-green-500/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6 min-w-0">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-violet-600 to-purple-500 text-white flex items-center justify-center font-black text-2xl sm:text-3xl shadow-xl shadow-violet-600/30">
+          <div data-store-ui="profile-identity" className="flex flex-wrap items-center gap-4 sm:gap-6 min-w-0">
+            <div data-store-ui="avatar" className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-violet-600 to-purple-500 text-white flex items-center justify-center font-black text-2xl sm:text-3xl shadow-xl shadow-violet-600/30">
               {user.displayName.charAt(0)}
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">{user.displayName}</h1>
-                <span className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                <span data-store-ui="legacy-badge" className="bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-violet-600 dark:text-violet-400" />
                   <span>کاربر طلایی Onito</span>
                 </span>
@@ -330,16 +332,15 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--cs-text-muted)] font-mono">
                 <span>{user.phone}</span>
                 <span>•</span>
-                <span>شناسه کاربر: #{user.id?.slice(-6)}</span>
-                <span>•</span>
+                {appearance !== 'preview' && <><span>شناسه کاربر: #{user.id?.slice(-6)}</span><span>•</span></>}
                 {/* Real value only — a fabricated join date is worse than none. */}
-                {user.createdAt ? <span>عضویت: {user.createdAt}</span> : null}
+                {user.createdAt ? <span>عضویت: {Number.isNaN(new Date(user.createdAt).getTime()) ? user.createdAt : new Date(user.createdAt).toLocaleDateString('fa-IR')}</span> : null}
               </div>
             </div>
           </div>
 
           {/* Quick Wallet CTA in Header */}
-          <div className="flex flex-wrap items-center gap-3 max-w-full">
+          {appearance !== 'preview' && <div className="flex flex-wrap items-center gap-3 max-w-full">
             <div className="bg-[var(--cs-surface-deep)] px-4 py-2.5 rounded-2xl border border-[var(--cs-border-subtle)] flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center">
                 <Wallet className="w-5 h-5" />
@@ -359,13 +360,13 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
               <span className="hidden sm:inline">{mode === 'dark' ? 'حالت روشن' : 'حالت تاریک'}</span>
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Dashboard 4 Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-[var(--cs-border-subtle)]">
-          <div
-            onClick={() => setActiveSubTab('wallet')}
+        {appearance !== 'preview' && <div data-store-ui="account-stats" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-[var(--cs-border-subtle)]">
+          <div role="button" tabIndex={0} aria-pressed={activeSubTab === 'wallet'} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setActiveSubTab('wallet');}}}
+            onClick={()=>setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
               activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
@@ -379,8 +380,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
           </div>
 
-          <div
-            onClick={() => setActiveSubTab('installments')}
+          <div role="button" tabIndex={0} aria-pressed={activeSubTab === 'installments'} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setActiveSubTab('installments');}}}
+            onClick={()=>setActiveSubTab('installments')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
               activeSubTab === 'installments' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
@@ -394,8 +395,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
           </div>
 
-          <div
-            onClick={() => setActiveSubTab('orders')}
+          <div role="button" tabIndex={0} aria-pressed={activeSubTab === 'orders'} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setActiveSubTab('orders');}}}
+            onClick={()=>setActiveSubTab('orders')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
               activeSubTab === 'orders' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
@@ -409,8 +410,8 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
             </div>
           </div>
 
-          <div
-            onClick={() => setActiveSubTab('wallet')}
+          <div role="button" tabIndex={0} aria-pressed={activeSubTab === 'wallet'} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setActiveSubTab('wallet');}}}
+            onClick={()=>setActiveSubTab('wallet')}
             className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
               activeSubTab === 'wallet' ? 'bg-violet-500/10 border-purple-500/50' : 'bg-[var(--cs-surface-deep)] border-[var(--cs-border-subtle)] hover:border-[var(--cs-border-subtle)]'
             }`}
@@ -423,13 +424,14 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               {formatToman(wallet.cashbackEarnedToman)}
             </div>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Main Navigation Bar for User Panel */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-[var(--cs-border-subtle)]">
+      <div data-store-ui="tabs" aria-label="بخش‌های حساب کاربری" className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-[var(--cs-border-subtle)]">
         <button
           id="panel-tab-wallet"
+          aria-pressed={activeSubTab === 'wallet'}
           onClick={() => setActiveSubTab('wallet')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'wallet'
@@ -443,6 +445,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
         <button
           id="panel-tab-installments"
+          aria-pressed={activeSubTab === 'installments'}
           onClick={() => setActiveSubTab('installments')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 relative ${
             activeSubTab === 'installments'
@@ -463,6 +466,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
         <button
           id="panel-tab-orders"
+          aria-pressed={activeSubTab === 'orders'}
           onClick={() => setActiveSubTab('orders')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'orders'
@@ -476,6 +480,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
         <button
           id="panel-tab-addresses"
+          aria-pressed={activeSubTab === 'addresses'}
           onClick={() => setActiveSubTab('addresses')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'addresses'
@@ -489,6 +494,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
 
         <button
           id="panel-tab-settings"
+          aria-pressed={activeSubTab === 'settings'}
           onClick={() => setActiveSubTab('settings')}
           className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 shrink-0 ${
             activeSubTab === 'settings'
@@ -511,7 +517,10 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
             {/* Deluxe Digital Wallet Card */}
-            <div className="lg:col-span-2 bg-gradient-to-br from-violet-700 via-purple-700 to-purple-900 rounded-3xl p-6 sm:p-8 text-white shadow-2xl shadow-violet-600/25 relative overflow-hidden flex flex-col justify-between min-h-[220px]">
+            {appearance === 'preview' ? <section data-store-ui="wallet-summary" className="lg:col-span-2">
+              <div><span>موجودی قابل استفاده</span><strong>{formatToman(wallet.balanceToman)}</strong><p>برای تسویهٔ خرید یا پرداخت قسط اول سفارش جدید استفاده کنید.</p></div>
+              <button id="wallet-refresh-btn" type="button" onClick={()=>void refreshWallet()} disabled={walletLoading}><RefreshCw size={16} className={walletLoading ? 'animate-spin' : ''}/>{walletLoading ? 'در حال دریافت…' : 'به‌روزرسانی'}</button>
+            </section> : <div className="lg:col-span-2 bg-gradient-to-br from-violet-700 via-purple-700 to-purple-900 rounded-3xl p-6 sm:p-8 text-white shadow-2xl shadow-violet-600/25 relative overflow-hidden flex flex-col justify-between min-h-[220px]">
               <div className="absolute top-0 left-0 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
               <div className="absolute -bottom-10 -right-10 w-48 h-48 bg-black/10 rounded-full blur-xl pointer-events-none" />
 
@@ -553,10 +562,10 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
+            </div>}
 
             {/* Wallet Quick Stats & Benefits */}
-            <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 flex flex-col justify-between space-y-4">
+            <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
                 <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -599,7 +608,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
           </div>
 
           {/* Wallet Transaction History Table */}
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
                 <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
@@ -717,7 +726,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {activeSubTab === 'installments' && (
         <div className="space-y-8 animate-in fade-in">
 
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
                 <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
@@ -753,7 +762,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                   با پیش‌خرید و انتخاب طرح اقساط، مراحل پرداخت اینجا نمایش داده می‌شود.
                 </p>
                 {onNavigateHome && (
-                  <button
+                  <button data-store-ui="primary"
                     onClick={onNavigateHome}
                     className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-4 py-2 rounded-xl text-xs transition-colors"
                   >
@@ -848,7 +857,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                           ) : (
                             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                               {/* Direct Card to Card Button */}
-                              <button
+                              <button data-store-ui="primary"
                                 onClick={() => setSelectedOrderForInstallments(item.order)}
                                 className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
                               >
@@ -878,7 +887,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'orders' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
                 <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
@@ -1007,7 +1016,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                               When every one of them is already paid or under review the
                               same button becomes a plain "view the schedule" action. */}
                           {orderInstallments.length > 0 && (
-                            <button
+                            <button data-store-ui="primary"
                               id={`pay-installments-btn-${order.id}`}
                               onClick={() => setSelectedOrderForInstallments(order)}
                               className="bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-black px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5 shadow-md shadow-violet-600/25 transition-transform active:scale-95"
@@ -1052,7 +1061,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'addresses' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)] pb-4">
               <div>
                 <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
@@ -1062,7 +1071,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">سفارش‌های شما پس از تولید به این آدرس‌ها ارسال می‌شوند.</p>
               </div>
 
-              <button
+              <button data-store-ui="primary"
                 onClick={() => setIsAddressModalOpen(true)}
                 className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 text-white font-bold px-3.5 py-2 rounded-2xl text-xs flex items-center gap-1.5 transition-colors shadow-md"
               >
@@ -1156,7 +1165,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {activeSubTab === 'settings' && (
         <div className="space-y-6 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-subtle)] rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl">
             <div className="border-b border-[var(--cs-border-subtle)] pb-4">
               <h3 className="text-base font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <UserIcon className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -1235,7 +1244,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
               </div>
 
               <div className="pt-3">
-                <button
+                <button data-store-ui="primary"
                   type="submit"
                   disabled={profileSaving}
                   className="bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 disabled:opacity-60 text-white font-bold px-6 py-2.5 rounded-2xl transition-colors shadow-md text-xs"
@@ -1253,7 +1262,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {previewReceiptUrl && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-5 space-y-4 relative">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-5 space-y-4 relative">
             <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
               <h3 className="text-sm font-bold text-[var(--cs-text)] flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -1319,7 +1328,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
       {/* ============================================================ */}
       {isAddressModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] border border-[var(--cs-border-medium)] rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-6">
             <div className="flex items-center justify-between border-b border-[var(--cs-border-subtle)] pb-3">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
@@ -1414,7 +1423,7 @@ export const UserProfileDashboard: React.FC<UserProfileDashboardProps> = ({
                 </div>
               )}
 
-              <button
+              <button data-store-ui="primary"
                 type="submit"
                 disabled={addressSaving}
                 className="w-full bg-violet-600 hover:bg-gradient-to-r from-violet-600 to-purple-600 disabled:opacity-50 text-white font-bold py-3.5 rounded-2xl transition-colors text-xs flex items-center justify-center gap-2 shadow-lg shadow-violet-600/20"

@@ -1,3 +1,4 @@
+import { resolveProductEdition } from '@onito/shared-types';
 import {
   BadRequestException,
   ForbiddenException,
@@ -758,6 +759,8 @@ export class OrdersService {
               // The discount the line was SOLD with — never re-read from the
               // product, whose original price stays editable.
               originalUnitPriceToman: true,
+              editionId: true,
+              editionName: true,
               campaignId: true,
               campaignTierId: true,
               installmentPlanId: true,
@@ -948,6 +951,7 @@ export class OrdersService {
         id: true,
         titleFa: true,
         priceToman: true,
+        payload: true,
         productType: true,
         // The pre-discount price is snapshotted onto the line too: the product
         // row stays editable, so an order must keep the offer it was sold with.
@@ -982,6 +986,7 @@ export class OrdersService {
               id: true,
               titleFa: true,
               priceToman: true,
+              payload: true,
               productType: true,
               originalPriceToman: true,
               publisherId: true,
@@ -1000,6 +1005,7 @@ export class OrdersService {
           id: c.product.id,
           titleFa: c.product.titleFa,
           priceToman: c.product.priceToman,
+          payload: c.product.payload,
           productType: c.product.productType,
           originalPriceToman: c.product.originalPriceToman,
           publisherId: c.product.publisherId,
@@ -1076,6 +1082,8 @@ export class OrdersService {
       quantity: number;
       campaignId?: string;
       campaignTierId?: string;
+      editionId?: string;
+      editionName?: string;
       installmentPlanId?: string;
       /**
        * Method chosen for this line. Every line has one (an item-level choice,
@@ -1152,6 +1160,16 @@ export class OrdersService {
       let unitPriceToman = product.priceToman;
       // The discount snapshot comes from whichever price the line is sold at.
       let originalPriceToman = product.originalPriceToman;
+      let edition: ReturnType<typeof resolveProductEdition>;
+      try { edition = resolveProductEdition(product.payload, i.editionId); }
+      catch (error) { throw new BadRequestException((error as Error).message); }
+      if (edition) {
+        if (i.campaignId || i.campaignTierId) throw new BadRequestException('نسخه و تیِر پیش‌خرید را نمی‌توان همزمان انتخاب کرد.');
+        unitPriceToman += BigInt(edition.modifier);
+        if (unitPriceToman < 0n) throw new BadRequestException('قیمت نسخه نامعتبر است.');
+        if (originalPriceToman !== null) originalPriceToman += BigInt(edition.modifier);
+      }
+
       if (i.campaignId) {
         const campaign = campaignById.get(i.campaignId);
         if (!campaign || campaign.productId !== product.id) {
@@ -1184,6 +1202,8 @@ export class OrdersService {
         shippingMethodId,
         separateShipping: Boolean(i.shippingMethodId),
         titleFa: product.titleFa,
+        editionId: edition?.id,
+        editionName: edition?.name,
         unitPriceToman,
         addonsTotalToman,
         lineTotalToman:
@@ -1352,6 +1372,8 @@ export class OrdersService {
             create: resolvedItems.map((i) => ({
               productId: i.productId,
               titleFa: i.titleFa,
+              editionId: i.editionId,
+              editionName: i.editionName,
               unitPriceToman: i.unitPriceToman,
               quantity: i.quantity,
               addonsTotalToman: i.addonsTotalToman,

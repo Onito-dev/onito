@@ -1,3 +1,4 @@
+import { resolveProductEdition } from '@onito/shared-types';
 import {
   BadRequestException,
   ForbiddenException,
@@ -643,6 +644,7 @@ export class CouponsService {
         productId: string;
         campaignId?: string;
         campaignTierId?: string;
+      editionId?: string;
         installmentPlanId?: string;
         quantity: number;
         addons?: { addonId: string; quantity: number }[];
@@ -672,6 +674,7 @@ export class CouponsService {
       productId: string;
       campaignId?: string;
       campaignTierId?: string;
+      editionId?: string;
       installmentPlanId?: string;
       quantity: number;
       addons?: { addonId: string; quantity: number }[];
@@ -680,7 +683,7 @@ export class CouponsService {
     const productIds = [...new Set(items.map((i) => i.productId))];
     const products = await this.prisma.product.findMany({
       where: { id: { in: productIds }, status: "active" },
-      select: { id: true, priceToman: true, publisherId: true },
+      select: { id: true, priceToman: true, payload: true, publisherId: true },
     });
     const productById = new Map(products.map((p) => [p.id, p]));
 
@@ -699,13 +702,14 @@ export class CouponsService {
         select: {
           id: true,
           productId: true,
-          product: { select: { id: true, priceToman: true, publisherId: true, status: true } },
+          product: { select: { id: true, priceToman: true, payload: true, publisherId: true, status: true } },
         },
       });
       for (const c of campaigns) {
         if (c.product?.status === "active") productById.set(c.id, {
           id: c.product.id,
           priceToman: c.product.priceToman,
+          payload: c.product.payload,
           publisherId: c.product.publisherId,
         });
       }
@@ -767,8 +771,15 @@ export class CouponsService {
       }
       const productId = product.id;
 
-      const unitPrice =
-        tierById.get(i.campaignTierId ?? "") ?? product.priceToman;
+      let unitPrice = tierById.get(i.campaignTierId ?? "") ?? product.priceToman;
+      try {
+        const edition = resolveProductEdition(product.payload, i.editionId);
+        if (edition) {
+          if (i.campaignId || i.campaignTierId) throw new Error('نسخه و تیِر همزمان معتبر نیستند.');
+          unitPrice += BigInt(edition.modifier);
+          if (unitPrice < 0n) throw new Error('قیمت نسخه نامعتبر است.');
+        }
+      } catch (error) { throw new BadRequestException((error as Error).message); }
 
       let addonsToman = 0n;
       if (i.addons?.length) {

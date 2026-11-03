@@ -1,0 +1,88 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { StorefrontLink as Link, useStorefrontRouter, useStorefrontBase } from '../live/storefront-navigation';
+import { ArrowLeft, Award, BadgePercent, Check, ChevronLeft, Clock3, Heart, Leaf, Minus, PackageCheck, Plus, ShoppingBag, SlidersHorizontal, Star, Truck, Users, Wallet, X, ZoomIn } from 'lucide-react';
+import s from './product.module.css';
+import { usePreviewStore } from '../live/store-context';
+import { LiveImage } from '../live/live-image';
+import type { BoardGame } from '@/src/types';
+import { buildPlanCatalog, cashPlan } from '@/src/lib/payment-plans';
+import { calculateInstallmentBreakdown, categoryLabelFa, mechanismLabelFa } from '@/src/lib/utils';
+import { RichText } from '@/src/components/RichText';
+import { ProductReviews } from '@/src/components/ProductReviews';
+
+const money = (amount: number) => amount.toLocaleString('fa-IR');
+export default function ProductPreview({initialGame, initialReviews}: {initialGame?: BoardGame; initialReviews?: import('@/src/lib/reviews').InitialReviews}) {
+  const store = usePreviewStore();
+  const game = initialGame || store.selectedGame;
+  if (store.loading && !game) return <main className={s.main}><p role="status">دریافت بازی…</p></main>;
+  if (!game) return <main className={s.main}><h1>بازی در دسترس نیست.</h1><Link href="/design-preview/shop">مشاهدهٔ بازی‌ها</Link></main>;
+  return <ProductDetail key={game.id} game={game} initialReviews={initialReviews} />;
+}
+function ProductDetail({ game, initialReviews }: { game: BoardGame; initialReviews?: import('@/src/lib/reviews').InitialReviews }) {
+  const store = usePreviewStore();
+  const [editionId, setEditionId] = useState(game.editions.find(e => e.inStock)?.id || '');
+  const edition = game.editions.find(e => e.id === editionId);
+  const plans = game.installmentSupported && !game.isComingSoon ? buildPlanCatalog(store.paymentPlans.filter(p => !game.paymentPlanIds || game.paymentPlanIds.includes(p.id))) : [cashPlan()];
+  const [planId, setPlanId] = useState('');
+  const plan = plans.find(p => p.id === planId) || plans[0];
+  const price = game.priceToman + (edition?.priceModifierToman || 0);
+  const originalPrice = game.originalPriceToman && game.originalPriceToman > game.priceToman ? game.originalPriceToman + (edition?.priceModifierToman || 0) : price;
+  const cashbackPercent = game.cashbackPercent || 0;
+  const available = game.inStock && !game.isComingSoon && (!game.editions.length || !!edition?.inStock);
+  function add() { if (available) store.addGame(game, edition, plan.installmentCount > 1 ? plan : undefined, quantity); }
+  const [quantity, setQuantity] = useState(1);
+  const [view, setView] = useState(0);
+  const [reviewsCount, setReviewsCount] = useState(game.reviewsCount || 0);
+  const discount = (originalPrice - price) * quantity;
+  const cashback = Math.round(price * cashbackPercent / 100) * quantity;
+  const zoom = useRef<HTMLDialogElement>(null);
+  const images = [game.images.cover, ...game.images.gallery].filter(Boolean);
+  const art = <LiveImage src={images[view]} alt={game.titleFa} className={s.realImage} />;
+  const breakdown = calculateInstallmentBreakdown(price * quantity, plan);
+  return <main className={s.main}>
+    <nav className={s.breadcrumb} aria-label="مسیر صفحه"><Link href="/design-preview">خانه</Link><ChevronLeft size={13} /><Link href="/design-preview/shop">بازی‌های رومیزی</Link><ChevronLeft size={13} /><span aria-current="page">{game.titleFa}</span></nav>
+    <section className={s.product} aria-labelledby="product-title">
+      <div className={s.gallery}>
+        <div className={s.stage}><button className={s.imageButton} onClick={() => zoom.current?.showModal()} aria-label="بزرگ‌نمایی تصویر جعبه">{art}<span><ZoomIn size={16} /> نگاه نزدیک‌تر</span></button><span className={s.galleryCaption}>{game.titleEn}</span></div>
+        <div className={s.galleryBottom}><div className={s.thumbnails}>{images.map((image, index) => <button key={index} onClick={() => setView(index)} aria-pressed={view === index} className={view === index ? s.chosen : ''}><LiveImage src={image} alt={`${game.titleFa} · ${money(index + 1)}`} className={s.realImage} /></button>)}</div><p>تصاویر محصول</p></div>
+      </div>
+      <div className={s.info}>
+        <div className={s.category}><Leaf size={15} /> {game.categories.map(categoryLabelFa).join("، ")} <span> / </span> {game.mechanisms.map(mechanismLabelFa).join("، ")}</div>
+        <div className={s.titleRow}><h1 id="product-title">{game.titleFa}</h1><span lang="en">{game.titleEn}</span></div>
+        <p className={s.subtitle}>{game.shortDescriptionFa}</p>
+        <div className={s.rating}><Star size={15} fill="currentColor" /><strong>{money(game.rating || 0)}</strong><span>{money(reviewsCount)} دیدگاه</span></div>
+        <p className={s.intro}>{game.shortDescriptionFa}</p>
+        <div className={s.facts}>{[[Users, 'بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], [Clock3, 'زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], [SlidersHorizontal, 'پیچیدگی', money(game.complexityWeight)], [Leaf, 'سن پیشنهادی', `${money(game.minAge)} سال به بالا`]].map(([Icon, label, value]) => { const FactIcon = Icon as typeof Users; return <div key={String(label)}><FactIcon size={20}/><small>{String(label)}</small><strong>{String(value)}</strong></div>; })}</div>
+        <div className={s.purchase} id="purchase">
+          <div className={s.editionHeading}><h2>نسخهٔ بازی</h2><span>{money(game.editions.length)} گزینه</span></div>
+          {game.editions.map(e => <label className={s.edition} key={e.id}><input type="radio" name="edition" checked={editionId === e.id} disabled={!e.inStock} onChange={() => setEditionId(e.id)}/><span><strong>{e.name}</strong><small>{[e.publisher, e.language, e.notes, !e.inStock && 'ناموجود'].filter(Boolean).join(' · ')}</small></span>{editionId === e.id && <Check size={18}/>}</label>)}
+          {plans.length > 1 && <><div className={s.editionHeading}><h2>روش پرداخت</h2></div>{plans.map(p => <label className={s.edition} key={p.id}><input type="radio" name="plan" checked={plan.id === p.id} onChange={() => setPlanId(p.id)}/><span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span></label>)}<p className={s.purchaseNote}>پرداخت امروز: {money(breakdown.advancePayableTodayToman)} تومان · مجموع: {money(breakdown.totalPayableToman)} تومان</p></>}
+          {(discount > 0 || cashback > 0) && <section className={s.offers} aria-label="تخفیف و کش‌بک">
+            <div className={s.offerHeading}><strong>این خرید، بیشتر می‌ارزه.</strong><span>{quantity > 1 ? `برای ${money(quantity)} نسخه` : 'برای یک نسخه'}</span></div>
+            <div className={s.offerCards} aria-live="polite" aria-atomic="true">
+              {discount > 0 && <div className={`${s.offerCard} ${s.discountCard}`}><div className={s.offerTop}><BadgePercent size={22} /><span>{money(Math.round((1 - price / originalPrice) * 100))}٪ تخفیف</span></div><strong>{money(discount)} <small>تومان</small></strong><h3>همین حالا کمتر پرداخت کن</h3><p>مستقیم از قیمت بازی کم شده</p></div>}
+              {cashback > 0 && <div className={`${s.offerCard} ${s.cashbackCard}`}><div className={s.offerTop}><Wallet size={22} /><span>{money(cashbackPercent)}٪ کش‌بک</span></div><strong>{money(cashback)} <small>تومان</small></strong><h3>اعتبار خرید بعدی تو</h3><p>اعتبار کیف پول پس از تأیید پرداخت</p></div>}
+            </div>
+            <div className={s.offerTotal}><span>مجموع تخفیف و اعتبار برگشتی</span><strong>{money(discount + cashback)} <small>تومان</small></strong></div>
+            <p className={s.offerNote}>کش‌بک از مبلغ پرداختی این سفارش کم نمی‌شود.</p>
+          </section>}
+          <div className={s.priceRow}><span className={s.stock}><span /> {game.isComingSoon ? "به‌زودی" : available ? "موجود" : "ناموجود"}</span><div><span className={s.oldPrice}><del>{originalPrice > price ? money(originalPrice) : ""}</del>{originalPrice > price && <b>{money(Math.round((1 - price / originalPrice) * 100))}٪</b>}</span><strong className={s.price}>{money(price)} <small>تومان</small></strong></div></div>
+          <div className={s.buyRow}><div className={s.quantity}><button disabled={quantity <= 1} onClick={() => setQuantity(q => q - 1)} aria-label="کاهش تعداد"><Minus size={17} /></button><output aria-label="تعداد انتخاب‌شده" aria-live="polite">{money(quantity)}</output><button disabled={quantity >= (game.stockCount ?? 99)} onClick={() => setQuantity(q => q + 1)} aria-label="افزایش تعداد"><Plus size={17} /></button></div><button className={s.buy} disabled={!available} onClick={add}><ShoppingBag size={19} /> افزودن به سبد <ArrowLeft size={17} /></button></div>
+          <p className={s.purchaseNote}>قیمت برای یک نسخه است. هزینهٔ ارسال در مرحلهٔ تحویل مشخص می‌شود.</p>
+        </div>
+        <div className={s.assurances}><span><Truck size={18} /> ارسال به سراسر ایران</span><span><PackageCheck size={18} /> بررسی مشخصات پیش از خرید</span></div>
+      </div>
+    </section>
+    <nav className={s.sections} aria-label="اطلاعات محصول"><a href="#about-game">دربارهٔ بازی</a><a href="#game-specs">مشخصات</a><a href="#box-contents">داخل جعبه</a><a href="#game-reviews">دیدگاه‌ها</a></nav>
+    <section className={s.about} id="about-game"><div><span className={s.eyebrow}>دربارهٔ {game.titleFa}</span><h2>{game.titleFa}</h2><RichText text={game.descriptionFa}/></div><aside className={s.goodFor}><Leaf size={29}/><h3>ویژگی‌های بازی</h3><ul>{game.featuresFa.map(item => <li key={item}>{item}</li>)}</ul><span>مکانیزم‌ها: {game.mechanisms.map(mechanismLabelFa).join('، ')}</span></aside></section>
+    <div className={s.detailsGrid}><section id="game-specs" className={s.specCard}><h2>بازی در یک نگاه</h2><dl>{[['تعداد بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], ['زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], ['سن پیشنهادی', `${money(game.minAge)}+`], ['ناشر', game.vendor?.nameFa || ''], ['نوع بازی', game.categories.map(categoryLabelFa).join('، ')]].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><Link href={'/design-preview/vendors/' + encodeURIComponent(game.vendor?.slug || game.vendorId)}>ویترین ناشر</Link></section><section id="box-contents" className={s.specCard}><h2>داخل جعبه چه خبر است؟</h2><ul className={s.contents}>{game.contentsListFa.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></section></div>
+    <section id="game-reviews" className={s.reviews}><ProductReviews productId={game.id} productSlug={game.slug} onReviewsCount={setReviewsCount} initial={initialReviews}/></section>
+    <div className={s.mobileBuy} aria-label="خرید و مزایای سفارش">
+      <div className={s.mobileBuyRow}><div aria-live="polite" aria-atomic="true"><del className={s.compactOriginal} aria-label="قیمت قبل تخفیف">{money(originalPrice * quantity)}</del><strong aria-label="مبلغ پرداختی">{money(price * quantity)} <span>تومان</span></strong></div><button className={s.buy} disabled={!available} onClick={add}>افزودن به سبد{quantity > 1 && <span>({money(quantity)})</span>}</button></div>
+      {cashback > 0 && <div className={s.mobileReturn} aria-live="polite" aria-atomic="true">{money(cashback)} تومان کش‌بک برای خرید بعدی</div>}
+    </div>
+    <dialog ref={zoom} className={s.zoom} aria-label={`تصویر بزرگ ${game.titleFa}`}><button className={s.zoomClose} aria-label="بستن تصویر" onClick={() => zoom.current?.close()}><X size={22} /></button>{art}<p>{game.titleFa}</p></dialog>
+  </main>;
+}

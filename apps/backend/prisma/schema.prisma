@@ -685,6 +685,8 @@ model OrderItem {
   wpOrderItemId      BigInt? @map("wp_order_item_id")
   orderId            String  @map("order_id") @db.Uuid
   productId          String  @map("product_id") @db.Uuid
+  editionId          String? @map("edition_id")
+  editionName        String? @map("edition_name")
   productVariantId   String? @map("product_variant_id") @db.Uuid
   campaignId         String? @map("campaign_id") @db.Uuid
   campaignTierId     String? @map("campaign_tier_id") @db.Uuid

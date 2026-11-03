@@ -1,6 +1,7 @@
 'use client';
 
 import { StoreLink } from './StoreLink';
+import { OnitoLogo } from './OnitoLogo';
 import { catalogPath, navPath } from '../lib/storefront-paths';
 import React, { useMemo } from 'react';
 import {
@@ -211,15 +212,9 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Brand */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[var(--cap-700)] via-[var(--cap-600)] to-[var(--cap-400)] flex items-center justify-center shadow-md shadow-[var(--cap-500)]/25">
-                <Dices className="w-5 h-5 text-white stroke-[2.5]" />
-              </div>
-              <div className="text-lg font-black tracking-tight flex items-baseline gap-1">
-                <span className="text-[var(--cap-600)] dark:text-[var(--cap-300)]">ONITO</span>
-                <span className="text-[var(--cs-text)]">STORE</span>
-              </div>
-            </div>
+            <StoreLink href="/" aria-label="اونیتو، صفحهٔ اصلی" onSelect={() => onNavigate('home')} className="inline-flex min-h-11 items-center">
+              <OnitoLogo variant="wordmark" size={60} decorative />
+            </StoreLink>
             <p className="leading-relaxed">
               فروشگاه و پلتفرم پیش‌خرید جمعی بازی‌های رومیزی در ایران؛ با پرداخت
               کارت‌به‌کارت، اقساط مرحله‌ای و همکاری مستقیم با ناشران داخلی.

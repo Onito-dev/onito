@@ -1,3 +1,4 @@
+import { CatalogImage } from './CatalogImage';
 import React, { useState } from 'react';
 import { OrderShipments } from './OrderShipments';
 import {
@@ -37,6 +38,7 @@ import { ReceiptUploadModal, ReceiptUploadTarget } from './ReceiptUploadModal';
 interface OrdersTrackerViewProps {
   orders: Order[];
   currentUser?: User;
+  appearance?: 'default' | 'preview';
   /** Vendor catalog — resolves the publisher's destination card for receipts. */
   vendors?: Vendor[];
   /** True while the order list is being read (first paint / navigation). */
@@ -61,6 +63,7 @@ interface OrdersTrackerViewProps {
 export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   orders: allOrders,
   currentUser,
+  appearance = 'default',
   vendors,
   isLoadingOrders = false,
   hasOrdersError = false,
@@ -71,7 +74,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   onNavigateToKickstarter
 }) => {
   const orders = allOrders.filter(isCustomerOrderVisible);
-  const [activeSubTab, setActiveSubTab] = useState<'installments' | 'all_orders' | 'profile'>('installments');
+  const [activeSubTab, setActiveSubTab] = useState<'installments' | 'all_orders' | 'profile'>(appearance === 'preview' ? 'all_orders' : 'installments');
   const [orderFilter, setOrderFilter] = useState<'all' | 'kickstarter' | 'cash' | 'pending_receipt'>('all');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(orders[0]?.id || null);
 
@@ -272,18 +275,18 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
   });
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-6 animate-in fade-in">
+    <div data-store-page="OrdersTrackerView" className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-6 animate-in fade-in">
 
       {/* Page Title & User Header */}
-      <div className="min-w-0 bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
+      <div data-store-ui="page-header" className="min-w-0 bg-gradient-to-br from-emerald-500/[0.04] to-[var(--cs-surface-deep)] border border-emerald-500/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xl relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-2.5 py-1 rounded-lg border border-violet-500/20 mb-2">
+            <div data-store-ui="legacy-badge" className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/10 px-2.5 py-1 rounded-lg border border-violet-500/20 mb-2">
               <ClipboardList className="w-3.5 h-3.5" />
-              <span>پنل اختصاصی کاربر و پیگیری اقساط</span>
+              <span data-store-ui="legacy-badge">پنل اختصاصی کاربر و پیگیری اقساط</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[var(--cs-text)]">
-              {currentUser?.displayName ? `سلام، ${currentUser.displayName}` : 'پنل سفارشات و اقساط شما'}
+              {appearance === 'preview' ? 'سفارش‌ها و اقساط' : currentUser?.displayName ? `سلام، ${currentUser.displayName}` : 'پنل سفارشات و اقساط شما'}
             </h1>
             <p className="text-xs text-[var(--cs-text-muted)] mt-1">
               مدیریت و پرداخت اقساط ماهانه، پیگیری خط تولید پیش‌خریدها و فیش‌های بانکی
@@ -292,7 +295,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           <div className="flex items-center gap-2">
             {onNavigateToKickstarter && (
-              <button
+              <button data-store-ui="primary"
                 onClick={onNavigateToKickstarter}
                 className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
               >
@@ -304,9 +307,10 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         </div>
 
         {/* Tab Selection */}
-        <div className="flex items-center gap-2 mt-6 pt-4 border-t border-[var(--cs-border-subtle)] overflow-x-auto pb-1">
+        <div data-store-ui="tabs" aria-label="بخش‌های سفارش" className="flex items-center gap-2 mt-6 pt-4 border-t border-[var(--cs-border-subtle)] overflow-x-auto pb-1">
           <button
             id="tab-user-installments"
+            aria-pressed={activeSubTab === 'installments'}
             onClick={() => setActiveSubTab('installments')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'installments'
@@ -325,6 +329,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           <button
             id="tab-user-all-orders"
+            aria-pressed={activeSubTab === 'all_orders'}
             onClick={() => setActiveSubTab('all_orders')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'all_orders'
@@ -341,6 +346,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
 
           <button
             id="tab-user-profile"
+            aria-pressed={activeSubTab === 'profile'}
             onClick={() => setActiveSubTab('profile')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
               activeSubTab === 'profile'
@@ -431,7 +437,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                 </div>
               </div>
 
-              <button
+              <button data-store-ui="primary"
                 id="btn-pay-next-due"
                 onClick={() => handleOpenReceiptModal(
                   nextDueInstallment!.order.id,
@@ -465,7 +471,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                   {/* Order Header */}
                   <div className="p-4 bg-[var(--cs-surface-raised)] border-b border-[var(--cs-border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <img
+                      <CatalogImage
                         src={order.items[0]?.coverImage}
                         alt={order.items[0]?.gameTitleFa}
                         className="w-10 h-10 rounded-xl object-cover border border-[var(--cs-border-subtle)]"
@@ -525,7 +531,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                                  visible so it never looks lost after a refresh. */
                               underReviewReceiptButton(inst.receiptImageUrl)
                             ) : (
-                              <button
+                              <button data-store-ui="primary"
                                 onClick={() => handleOpenReceiptModal(order.id, inst.installmentNumber, inst.amountToman, order.items[0]?.vendorName, inst.cartItemId, inst.receiptImageUrl)}
                                 className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-bold text-[11px] transition-colors flex items-center gap-1 shadow-sm"
                               >
@@ -550,28 +556,28 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
         <div className="space-y-4 animate-in fade-in">
 
           {/* Order Filter Bar */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+          <div data-store-ui="filters" aria-label="فیلتر سفارش‌ها" className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
             <span className="text-[var(--cs-text-muted)] text-[11px] flex items-center gap-1 shrink-0"><Filter className="w-3 h-3" /> فیلتر:</span>
             <button
-              onClick={() => setOrderFilter('all')}
+              onClick={() => setOrderFilter('all')} aria-pressed={orderFilter === 'all'}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'all' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               همه ({formatNumberFa(orders.length)})
             </button>
             <button
-              onClick={() => setOrderFilter('kickstarter')}
+              onClick={() => setOrderFilter('kickstarter')} aria-pressed={orderFilter === 'kickstarter'}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'kickstarter' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               پیش‌خریدهای کیک‌استارتر
             </button>
             <button
-              onClick={() => setOrderFilter('cash')}
+              onClick={() => setOrderFilter('cash')} aria-pressed={orderFilter === 'cash'}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'cash' ? 'bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-sm' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               خریدهای نقدی
             </button>
             <button
-              onClick={() => setOrderFilter('pending_receipt')}
+              onClick={() => setOrderFilter('pending_receipt')} aria-pressed={orderFilter === 'pending_receipt'}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all shrink-0 ${orderFilter === 'pending_receipt' ? 'bg-green-500 text-black' : 'bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] hover:text-[var(--cs-text)]'}`}
             >
               در انتظار فیش
@@ -592,10 +598,13 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                   <div
                     key={order.id}
                     id={`order-accordion-${order.id}`}
+                    data-store-ui="order-card"
                     className="bg-[var(--cs-surface-deep)] border border-[var(--cs-border-subtle)] rounded-2xl overflow-hidden shadow-lg transition-all"
                   >
                     {/* Header bar */}
-                    <div
+                    <button type="button" data-store-ui="order-toggle"
+                      aria-expanded={isExpanded} aria-controls={`order-content-${order.id}`}
+                      aria-label={`سفارش ${order.orderNumber}، ${isExpanded ? 'بستن' : 'نمایش'} جزئیات`}
                       onClick={() => toggleExpand(order.id)}
                       className="p-4 sm:p-5 bg-[var(--cs-surface-raised)] hover:bg-[var(--cs-surface-raised)] cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--cs-border-subtle)]"
                     >
@@ -625,7 +634,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                         {order.savedToman ? (
                           <div className="text-right sm:text-left">
                             <span className="text-[10px] text-[var(--cs-text-muted)] block">
-                              🎯 سود شما از تخفیف{order.savedPercent ? ` (٪${formatNumberFa(order.savedPercent)})` : ''}:
+                              تخفیف این خرید{order.savedPercent ? ` (٪${formatNumberFa(order.savedPercent)})` : ''}:
                             </span>
                             <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
                               +{formatToman(order.savedToman)}
@@ -634,7 +643,7 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                         ) : null}
                         {order.cashbackEarnedToman ? (
                           <div className="text-right sm:text-left">
-                            <span className="text-[10px] text-[var(--cs-text-muted)] block">🎁 کشبک این سفارش:</span>
+                            <span className="text-[10px] text-[var(--cs-text-muted)] block">کش‌بک این سفارش:</span>
                             <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono">
                               +{formatToman(order.cashbackEarnedToman)}
                             </span>
@@ -647,15 +656,15 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           </span>
                         </div>
 
-                        <button className="p-1.5 rounded-lg bg-violet-500/10 text-[var(--cs-text-secondary)]">
+                        <span aria-hidden="true" className="p-1.5 rounded-lg bg-violet-500/10 text-[var(--cs-text-secondary)]">
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </button>
+                        </span>
                       </div>
-                    </div>
+                    </button>
 
                     {/* Accordion Body */}
                     {isExpanded && (
-                      <div className="p-4 sm:p-6 space-y-5 animate-in fade-in">
+                      <div id={`order-content-${order.id}`} className="p-4 sm:p-6 space-y-5 animate-in fade-in">
 
                         {/* Order Items */}
                         <div className="space-y-2">
@@ -663,9 +672,10 @@ export const OrdersTrackerView: React.FC<OrdersTrackerViewProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {order.items.map(item => (
                               <div key={item.id} className="bg-[var(--cs-surface-raised)] p-3 rounded-xl border border-[var(--cs-border-subtle)] flex items-center gap-3">
-                                <img src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-[var(--cs-border-subtle)] shrink-0" />
+                                <CatalogImage src={item.coverImage} alt={item.gameTitleFa} className="w-12 h-12 rounded-lg object-cover border border-[var(--cs-border-subtle)] shrink-0" />
                                 <div className="overflow-hidden text-xs">
                                   <h5 className="font-bold text-[var(--cs-text)] truncate">{item.gameTitleFa}</h5>
+                                  {item.editionName && <span className="text-xs text-[var(--cs-text-secondary)] block">نسخه: {item.editionName}</span>}
                                   {item.tierTitle && <span className="text-[10px] text-violet-600 dark:text-violet-400 block">⭐ {item.tierTitle}</span>}
                                   <span className="text-[10px] text-[var(--cs-text-muted)] block">ناشر: {item.vendorName}</span>
                                   {item.shippingMethodName && (

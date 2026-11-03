@@ -1,0 +1,4 @@
+.concept{position:relative;min-height:80px;background-size:200% 200%;background-position:var(--art-x) var(--art-y)}
+.concept>span{position:absolute;bottom:8px;right:8px;background:var(--surface,#fff);color:var(--muted,#777180);border:1px solid var(--line,#eae6ef);border-radius:5px;padding:2px 6px;font-size:9px;line-height:1.6}
+.missing{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;min-height:80px;padding:12px;color:var(--muted,#777180);background:var(--tint-bg,#f2edf7);text-align:center}
+.missing>span{font-size:10px;line-height:1.8}

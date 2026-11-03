@@ -1,5 +1,6 @@
-import App, { type StorefrontRoute } from '../App';
-import { getCatalog, getGame, getCampaign, getVendor, getPublicReviews } from '../lib/catalog-data';
+import type { StorefrontRoute } from '../App';
+import DesignPreview from '@/app/design-preview/preview';
+import { getGame, getCampaign, getVendor, getPublicReviews } from '../lib/catalog-data';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { catalogPath, categorySlug } from '../lib/storefront-paths';
 import { breadcrumbSchema, jsonLd } from '../lib/seo';
@@ -22,7 +23,7 @@ export default async function StorefrontPage({ route }: { route: StorefrontRoute
   if (game && route.gameSlug !== game.slug) permanentRedirect(catalogPath('shop', game));
   if (campaign && route.campaignSlug !== campaign.slug) permanentRedirect(catalogPath('kickstarter', campaign));
   if (vendor && route.vendorSlug !== vendor.slug) permanentRedirect(catalogPath('vendors', vendor));
-  const [catalog, reviews] = await Promise.all([getCatalog(), game ? getPublicReviews(game.id) : undefined]);
+  const reviews = game ? await getPublicReviews(game.id) : undefined;
   const items = [{ name: 'خانه', path: '/' }];
   const schemas: unknown[] = [];
   if (route.search !== undefined) {
@@ -38,12 +39,12 @@ export default async function StorefrontPage({ route }: { route: StorefrontRoute
   } else if (route.category) {
     items.push({ name: 'دسته‌بندی‌ها', path: '/categories' }, { name: route.category, path: `/categories/${encodeURIComponent(categorySlug(route.category))}` });
   } else if (route.view === 'home') {
-    schemas.push({ '@context': 'https://schema.org', '@type': 'Organization', name: 'اونیتو', url: siteUrl(), logo: siteUrl('/icon.svg') });
+    schemas.push({ '@context': 'https://schema.org', '@type': 'Organization', name: 'اونیتو', url: siteUrl(), logo: siteUrl('/brand/onito-mark.png') });
     schemas.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'اونیتو', url: siteUrl(), inLanguage: 'fa-IR' });
   }
   if (items.length > 1) schemas.push(breadcrumbSchema(items));
   return <>
     {schemas.map((schema, index) => <script key={index} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />)}
-    <App route={route} initialCatalog={catalog} initialGame={game && reviews ? { ...game, rating: reviews.summary.averageRating, reviewsCount: reviews.summary.reviewsCount } : game ?? undefined} initialReviews={reviews} breadcrumbs={items.length > 1 ? items : undefined} />
+    <DesignPreview productPage={!!game} initialGame={game && reviews ? { ...game, rating: reviews.summary.averageRating, reviewsCount: reviews.summary.reviewsCount } : game ?? undefined} initialReviews={reviews} campaignsPage={route.view === 'kickstarter'} vendorsPage={route.view === 'vendors'} vendorSlug={vendor?.slug} catalogMode={route.search !== undefined ? 'search' : route.category ? 'category' : route.view === 'shop' || route.view === 'games' ? 'shop' : undefined} catalogCategory={route.category || ''} initialQuery={route.search || ''} />
   </>;
 }

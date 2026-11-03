@@ -35,12 +35,14 @@ import { formatToman, calculateProgressPercentage, getDaysLeft, formatNumberFa, 
 import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { SavingsCard } from './SavingsCard';
+import { PurchaseBenefits } from './PurchaseBenefits';
 import { RichText } from './RichText';
 
 interface CampaignDetailViewProps {
   campaign: KickstarterCampaign;
   /** Real installment plans from the backend; empty until they load. */
   paymentPlans?: PublicPaymentPlan[];
+  appearance?: 'default' | 'preview';
   onBack: () => void;
   onPreorder?: (
     campaign: KickstarterCampaign,
@@ -58,6 +60,7 @@ interface CampaignDetailViewProps {
 export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   campaign,
   paymentPlans,
+  appearance = 'default',
   onBack,
   onPreorder,
   onPledgeTier,
@@ -266,7 +269,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
+    <div data-store-page="CampaignDetailView" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in">
 
       {/* Lightbox Modal for Image Zoom */}
       <ImageLightboxModal
@@ -289,7 +292,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
         </StoreLink>
 
         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0">
-          {campaign.vendor && (
+          {campaign.vendor && appearance !== 'preview' && (
             <StoreLink href={catalogPath('vendors', campaign.vendor || { id: campaign.vendorId })}
               onSelect={() => onViewVendor && onViewVendor(campaign.vendorId)}
               className="flex items-center gap-2 min-h-11 text-xs text-[var(--cs-text-secondary)] hover:text-violet-600 dark:hover:text-violet-400 bg-[var(--cs-surface)] px-3 py-1.5 rounded-xl border border-[var(--cs-border-subtle)] transition-colors"
@@ -401,7 +404,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           </div>
 
           {/* Quota Progress Card: روند حدنصاب تولید محصول */}
-          <div className="order-3 lg:order-none bg-gradient-to-br from-amber-500/[0.05] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/15 shadow-xl space-y-4">
+          <div data-store-ui="panel" className="order-3 lg:order-none bg-gradient-to-br from-amber-500/[0.05] to-[var(--cs-surface)] p-5 sm:p-6 rounded-3xl border border-amber-500/15 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
@@ -468,7 +471,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
           </div>
 
           {/* Story & Production Details Section */}
-          <div className="order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
+          <div data-store-ui="panel" className="order-4 lg:order-none bg-[var(--cs-surface)] p-6 sm:p-8 rounded-3xl border border-[var(--cs-border-subtle)] space-y-6">
             <h3 className="text-base sm:text-lg font-bold text-[var(--cs-text)] flex items-center gap-2 border-b border-[var(--cs-border-subtle)] pb-3">
               <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
               <span>داستان و معرفی این پروژه</span>
@@ -525,7 +528,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
             and the story. */}
         <div className="order-2 lg:order-none min-w-0 lg:col-span-5 space-y-6 lg:sticky lg:top-24">
 
-          <div className="bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-2xl space-y-6">
+          <div data-store-ui="panel" className="bg-[var(--cs-surface)] p-6 sm:p-7 rounded-3xl border border-violet-500/30 shadow-2xl space-y-6">
 
             {/* Step 1: Base Game Price */}
             <div className="border-b border-[var(--cs-border-subtle)] pb-4">
@@ -556,7 +559,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
             {/* Advertising block — loud on purpose: the discount and the
                 cashback are the first numbers under the base price. */}
-            {hasPromo && (
+            {appearance !== 'preview' && hasPromo && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {discountAmount > 0 && (
                   <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
@@ -806,17 +809,17 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
               {/* One gold card under the payment breakdown: discount +
                   cashback in a single number, breakdown in parentheses. */}
-              <SavingsCard
+              {appearance === 'preview' ? <PurchaseBenefits discountToman={Math.max(0, originalTotalToman - singleUnitTotalNominal * quantity)} cashbackToman={cashbackAmount} cashbackPercent={cashbackPercent} /> : (<SavingsCard
                 priceToman={singleUnitTotalNominal * quantity}
                 originalPriceToman={originalTotalToman}
                 cashbackToman={cashbackAmount}
                 cashbackRatePercent={cashbackPercent}
                 installmentCostToman={breakdown.interestAmountToman * quantity}
                 priceLabel="قیمت بازی و افزودنی‌ها"
-              />
+              />)}
 
               {/* Main Pre-order CTA */}
-              <button
+              <button data-store-ui="primary"
                 id="submit-preorder-btn"
                 type="button"
                 onClick={handlePreorderClick}
@@ -832,7 +835,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
 
               <div className="flex items-center justify-center gap-2 text-[11px] text-[var(--cs-text-muted)] pt-1">
                 <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>امکان واریز مستقیم کارت‌به‌کارت به حساب ناشر یا درگاه آنلاین</span>
+                <span>{appearance === 'preview' ? 'پرداخت مستقیم به ناشر یا استفاده از موجودی کیف پول' : 'امکان واریز مستقیم کارت‌به‌کارت به حساب ناشر یا درگاه آنلاین'}</span>
               </div>
 
             </div>

@@ -71,6 +71,7 @@ export async function POST(request: Request) {
       items: (body.items || []).map((item: Record<string, unknown>) => ({
         productId: (item.gameId || item.productId) as string,
         quantity: item.quantity as number,
+        editionId: item.editionId as string | undefined,
         campaignId: item.campaignId as string | undefined,
         campaignTierId: (item.tierId || item.campaignTierId) as string | undefined,
         installmentPlanId: (item.installmentPlanId ||

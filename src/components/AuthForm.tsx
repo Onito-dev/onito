@@ -115,10 +115,10 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in">
+    <div data-store-page="AuthForm" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-in fade-in">
       <div className="max-w-md mx-auto">
         {/* Header Card */}
-        <div className="min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+        <div data-store-ui="panel" className="min-w-0 bg-[var(--cs-surface)] border border-[var(--cn-200)]/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-72 h-72 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="relative z-10 space-y-6">
             {/* Logo + Title */}
@@ -168,7 +168,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                   </p>
                 </div>
 
-                <button
+                <button data-store-ui="primary"
                   type="submit"
                   disabled={loading}
                   className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"
@@ -243,7 +243,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                   </div>
                 </div>
 
-                <button
+                <button data-store-ui="primary"
                   type="submit"
                   disabled={loading || otp.length !== OTP_LENGTH}
                   className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 disabled:opacity-50 text-white font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-violet-600/25 transition-transform active:scale-[0.98]"

@@ -1,3 +1,4 @@
+export { resolveProductEdition } from './editions';
 import { z } from "zod";
 import { normalizeTrackingNumber, safeTrackingUrl } from "./shipping";
 
@@ -864,6 +865,8 @@ export type OrderedItemAddon = z.infer<typeof orderedItemAddonSchema>;
 export const orderItemSchema = z.object({
   id: uuid(),
   productId: uuid(),
+  editionId: z.string().nullable().optional(),
+  editionName: z.string().nullable().optional(),
   titleFa: z.string().min(1),
   unitPriceToman: tomans(),
   quantity: z.number().int().positive(),
@@ -927,6 +930,7 @@ export const createOrderBodySchema = z.object({
         productId: uuid(),
         campaignId: uuid().optional(),
         campaignTierId: uuid().optional(),
+        editionId: z.string().min(1).max(100).optional(),
         quantity: z.number().int().positive(),
         installmentPlanId: uuid().optional(),
         /**
@@ -1516,6 +1520,7 @@ export const validateCouponBodySchema = z.object({
         // price, add-ons are charged once per line), otherwise the shown
         // discount would not be the discount the order applies.
         campaignTierId: uuid().optional(),
+        editionId: z.string().min(1).max(100).optional(),
         // The plan does not change the price, but it makes the line an
         // INSTALLMENT line — which decides whether a coupon scoped to
         // installments (or to ready products only) applies to it.

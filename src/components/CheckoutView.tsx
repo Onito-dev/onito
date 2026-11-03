@@ -120,13 +120,7 @@ function CheckoutSection({ icon, title, description, action, children, className
   );
 }
 
-export const CheckoutView: React.FC<CheckoutViewProps> = ({
-  items,
-  user,
-  onBack,
-  paymentPlans = [],
-  onOrderSuccess
-}) => {
+export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuccess }: CheckoutViewProps) {
   // Default address first (the backend orders the list that way too).
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
     () => (user.addresses.find(address => address.isDefault) ?? user.addresses[0])?.id || ''
@@ -178,6 +172,19 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const walletBalance = wallet.balanceToman;
   const [payWithWallet, setPayWithWallet] = useState(false);
   const { tokens, isAuthenticated, addAddress } = useAuth();
+
+  const cartIdentity = JSON.stringify(items);
+  const couponContext = `${user.id}:${cartIdentity}`;
+  const couponContextRef = useRef(couponContext);
+  couponContextRef.current = couponContext;
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponMessage(null);
+    setReceiptImage('');
+    setPayWithWallet(false);
+    setSubmitError(null);
+  }, [cartIdentity, user.id]);
 
   // Addresses arrive asynchronously (login / refresh) and can be removed from
   // another page, so always keep the radio selection pointing at a real row.
@@ -384,6 +391,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       return;
     }
 
+    const validationContext = couponContextRef.current;
     setCouponLoading(true);
     setCouponMessage(null);
     try {
@@ -402,6 +410,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           // discount could disagree.
           items: lines.map((line) => ({
             productId: line.item.gameId,
+            editionId: line.item.editionId,
             campaignId: line.item.campaignId,
             campaignTierId: line.item.tierId,
             installmentPlanId:
@@ -415,6 +424,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         }),
       });
       const result = await res.json().catch(() => null);
+      if (validationContext !== couponContextRef.current) return;
       if (res.ok && result?.success && result.data?.valid) {
         const amount = Number(result.data.discountToman) || 0;
         const appliedCode = result.data.code || code;
@@ -516,6 +526,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       return;
     }
     let cancelled = false;
+    setVendor(null);
+    setVendorLookupDone(false);
     fetch('/api/vendors')
       .then((r) => r.json())
       .then((res) => {
@@ -550,6 +562,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const handleSubmitOrder = async (event: React.FormEvent) => {
     event.preventDefault();
 
+    if (isSubmitting) return;
+    if (new Set(items.map(item => item.vendorId)).size > 1) {
+      setSubmitError('کالاهای ناشران مختلف را در سفارش‌های جداگانه ثبت کنید.');
+      return;
+    }
     // Real orders live in the backend — a guest cannot place one.
     if (!isAuthenticated) {
       setAuthRequired(true);
@@ -613,6 +630,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
           // only the buyer's choices travel: product, tier, plan and add-ons.
           items: itemLines.map(line => ({
             productId: line.item.gameId,
+            editionId: line.item.editionId,
             quantity: line.item.quantity,
             campaignId: line.item.campaignId,
             campaignTierId: line.item.tierId,
@@ -715,30 +733,9 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       // A wallet-settled order just debited the balance server-side.
       if (walletApplied > 0) void refreshWallet();
 
-      const patchedOrder: Order = {
-        ...created,
-        paymentStatus: receiptImage ? 'receipt_uploaded' : created.paymentStatus,
-        cardToCardDetails: receiptImage
-          ? {
-              vendorId: created.cardToCardDetails?.vendorId || '',
-              vendorName: created.cardToCardDetails?.vendorName || '',
-              bankName: created.cardToCardDetails?.bankName || '',
-              cardNumber: created.cardToCardDetails?.cardNumber || '',
-              shebaNumber: created.cardToCardDetails?.shebaNumber || '',
-              accountHolder: created.cardToCardDetails?.accountHolder || '',
-              receiptImageUrl: receiptImage,
-              depositTime,
-              depositDate: now.toLocaleDateString('fa-IR'),
-            }
-          : created.cardToCardDetails,
-        installmentSchedule: created.installmentSchedule?.map((inst) =>
-          inst.installmentNumber === 1 && receiptImage && !walletPaysAdvance
-            ? { ...inst, status: 'under_review', receiptImageUrl: receiptImage }
-            : inst,
-        ),
-      };
-
-      onOrderSuccess(patchedOrder);
+      // The server response is authoritative. Follow-up receipt requests must
+      // never manufacture paid/under-review states in the browser.
+      onOrderSuccess(created);
     } catch (error) {
       console.warn('Order API unavailable.', error);
       setSubmitError('ارتباط با سرور برقرار نشد. لطفاً چند لحظه بعد دوباره تلاش کنید.');
@@ -747,6 +744,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  return { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByItem, setShippingMethodByItem, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByLine, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder };
+}
+
+export type CheckoutModel = ReturnType<typeof useCheckout>;
+
+export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
+  const { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByItem, setShippingMethodByItem, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByLine, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder } = useCheckout(props);
 
   // Direct /checkout visits (or a cart cleared in another tab) should not show
   // a full payment form for nothing. Keep this after every hook, before the
