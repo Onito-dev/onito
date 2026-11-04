@@ -49,3 +49,57 @@ existing customer accounts, and avoid duplicate imports and inventory changes.
 
 The discovery output contains personal data. Keep source data and generated
 artifacts out of version control.
+
+## Build the final SQL
+
+Keep `phones.json`, `decisions.json`, and the returned online discovery result as
+`target-discovery.json` inside the private output directory. The
+`requiredExistingCustomers` decision maps source customer IDs to corrected
+phones that **must** resolve to existing active accounts. Snapshot account IDs
+are checked again during execution; registrations made after discovery are
+reused as well. Multiple matching identities abort the entire statement.
+
+```powershell
+node scripts/build-ra-import.mjs
+```
+
+This writes `.freebuff/ra-migration/import-ra-final.sql`. The reusable template
+is `scripts/lib/ra-import.sql`; personal data is embedded only in the private
+generated file. Run the **whole generated file** in the online database query
+tool. Its final `ra_import_result` cell contains the saved import summary.
+
+The write is a single atomic `DO` statement. Short table locks prevent a
+registration race while phone identities are resolved. Stable IDs and a batch
+fingerprint make retries safe; a changed source batch or conflicting preexisting
+order aborts instead of overwriting data. Existing customer profile fields,
+roles and catalog addon prices remain intact. Only new accounts receive the
+customer role. No inventory, wallet, notification or shipping operations run.
+
+Historical dates are interpreted in `Asia/Tehran`. Paid installments with known
+payment dates have linked historical payments. Owner-confirmed payments and
+advances without actual payment timestamps remain paid installments with null
+`paid_at`/`payment_id`, which Onito's reports support as manual legacy payments;
+they are not reported as newly received money on the migration day. Each source
+schedule is retained exactly. Prepayments add separate paid stages. Historical
+overpayments remain their actual receipt amount and do not reduce another
+installment without an allocation instruction. Settled amount discrepancies
+remain in the audit; the effective order payable follows the recorded schedule.
+
+Source addresses are preserved in the audit and notes without inventing missing
+province/city fields. Source orders marked completed are imported as processing
+with their confirmed payment state; no delivery is inferred.
+
+## Integration validation
+
+The test creates and drops a randomly named disposable local database. It refuses
+non-local database URLs. With local PostgreSQL on port 55432 running:
+
+```powershell
+node node_modules/prisma/build/index.js migrate diff --from-empty --to-schema-datamodel apps/backend/prisma/schema.prisma --script --output .freebuff/ra-migration/test-schema.sql
+node scripts/test-ra-import.mjs
+```
+
+Checks include rollback after early and late failures, corrected existing
+accounts, multi-format phone matching, duplicate source identities, all amounts
+and dates, confirmed settlements, exact overpayments, unchanged catalog data,
+absence of side effects, batch retry idempotency and changed-batch rejection.
