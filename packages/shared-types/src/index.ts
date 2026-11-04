@@ -1793,6 +1793,8 @@ export const productSalesRowSchema = z.object({
         orderNumber: z.string(),
         customerName: z.string(),
         customerPhone: z.string().optional(),
+        recipientName: z.string().nullable().optional(),
+        recipientPhone: z.string().nullable().optional(),
         province: z.string().nullable().optional(),
         city: z.string().nullable().optional(),
         postalCode: z.string().nullable().optional(),

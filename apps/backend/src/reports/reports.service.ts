@@ -178,7 +178,7 @@ export class ReportsService {
               },
             },
             address: {
-              select: { province: true, city: true, postalCode: true, fullAddress: true },
+              select: { province: true, city: true, postalCode: true, fullAddress: true, recipientName: true, phone: true },
             },
           },
         },
@@ -235,6 +235,8 @@ export class ReportsService {
         orderNumber: item.order.orderNumber,
         customerName: custName,
         customerPhone: custPhone,
+        recipientName: item.order.recipientName || item.order.address?.recipientName || null,
+        recipientPhone: item.order.recipientPhone || item.order.address?.phone || null,
         province: item.order.address?.province || null,
         city: item.order.address?.city || null,
         postalCode: item.order.address?.postalCode || null,

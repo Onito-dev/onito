@@ -26,6 +26,7 @@ import type { ProductSalesRow, ProductSalesReport } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatNumberFa, formatDateFa } from "@/lib/format";
 import { Spinner, ErrorBox } from "@/components/ui";
+import PostalLabels from "@/components/PostalLabels";
 
 interface ExportColumnOptions {
   customerName: boolean;
@@ -79,6 +80,7 @@ export default function GameSalesExportModal({
 }: GameSalesExportModalProps) {
   const { api } = useAuth();
 
+  const [postalOpen, setPostalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [salesRow, setSalesRow] = useState<ProductSalesRow | null>(null);
@@ -743,6 +745,8 @@ export default function GameSalesExportModal({
             <div className="p-8 text-center text-xs text-slate-500">اطلاعاتی یافت نشد.</div>
           ) : (
             <>
+              <PostalLabels orders={allOrders} productTitle={product.titleFa} open={postalOpen} onToggle={() => setPostalOpen(!postalOpen)} />
+
               {/* ── Official Notice Banner (بالای صفحه در دید) ── */}
               <div className="rounded-2xl border border-purple-200 bg-purple-50/90 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
                 <div className="space-y-1">
