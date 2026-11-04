@@ -29,6 +29,10 @@ import type {
   Payment,
   PaymentInstallment,
   Product,
+  ProductAiImage,
+  ProductAiResearch,
+  ProductAiResearchBody,
+  ProductAiResult,
   ProductAddon,
   ProductInstallmentScheduleBody,
   ShiftProductInstallmentsBody,
@@ -354,6 +358,14 @@ export function createClient(options: ClientOptions) {
     },
 
     products: {
+      ai: {
+        research: (body: ProductAiResearchBody) =>
+          request<ProductAiResearch>("/v1/products/ai/research", { method: "POST", body: JSON.stringify(body) }),
+        parse: (response: string) =>
+          request<ProductAiResult>("/v1/products/ai/parse", { method: "POST", body: JSON.stringify({ response }) }),
+        image: (url: string) =>
+          request<ProductAiImage>("/v1/products/ai/images", { method: "POST", body: JSON.stringify({ url }) }),
+      },
       list: (params: PaginationParams = {}) =>
         request<Paginated<Product>>("/v1/products", {}, params),
       get: (id: string) => request<Product>(`/v1/products/${id}`),

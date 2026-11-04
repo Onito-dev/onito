@@ -93,7 +93,7 @@ const STATUS_OPTIONS = [
   { value: "archived", label: "بایگانی" },
 ];
 
-function toForm(p: ProductDetail | null): FormState {
+function toForm(p: Partial<ProductDetail> | null): FormState {
   return {
     titleFa: p?.titleFa ?? "",
     titleEn: p?.titleEn ?? "",
@@ -157,18 +157,18 @@ function autoSlug(titleFa: string, titleEn: string): string {
   return slug || "";
 }
 
-export default function ProductForm({ productId }: { productId?: string }) {
+export default function ProductForm({ productId, initialProduct }: { productId?: string; initialProduct?: Partial<Product> }) {
   const router = useRouter();
   const { api } = useAuth();
   const isEdit = Boolean(productId);
 
-  const [form, setForm] = useState<FormState>(() => toForm(null));
+  const [form, setForm] = useState<FormState>(() => toForm(initialProduct ?? null));
   const [publishers, setPublishers] = useState<PublisherOption[]>([]);
   const [loading, setLoading] = useState(isEdit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [slugTouched, setSlugTouched] = useState(isEdit);
+  const [slugTouched, setSlugTouched] = useState(isEdit || Boolean(initialProduct?.slug));
 
   const set = useCallback(
     (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch })),
@@ -345,7 +345,7 @@ export default function ProductForm({ productId }: { productId?: string }) {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <header className="mb-6 flex items-center gap-3">
+      {!initialProduct && <header className="mb-6 flex items-center gap-3">
         <button
           type="button"
           onClick={() => router.push("/products")}
@@ -362,7 +362,7 @@ export default function ProductForm({ productId }: { productId?: string }) {
             همهٔ اطلاعاتی که فروشگاه برای نمایش محصول نیاز دارد
           </p>
         </div>
-      </header>
+      </header>}
 
       <form onSubmit={submit} className="space-y-5">
         {/* ── Section: identity ─────────────────────────────────────── */}
@@ -692,6 +692,14 @@ export default function ProductForm({ productId }: { productId?: string }) {
                 className={inputCls}
                 value={form.designer}
                 onChange={(e) => set({ designer: e.target.value })}
+              />
+            </Field>
+            <Field label="زبان بازی">
+              <input
+                className={inputCls}
+                value={form.language}
+                onChange={(e) => set({ language: e.target.value })}
+                placeholder="مثلاً فارسی یا انگلیسی"
               />
             </Field>
             <Field label="سال انتشار">

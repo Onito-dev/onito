@@ -26,6 +26,7 @@
     "test:inventory:imports:migration": "node scripts/test-imported-stock-migration.mjs",
     "test:orders:cancellation": "node scripts/test-order-cancellation.cjs",
     "test:products:archive": "node scripts/test-product-archive.cjs",
+    "test:products:ai": "node scripts/test-product-ai.cjs",
     "test:orders:legacy-installments": "node scripts/test-legacy-installment-orders.mjs",
     "test:reports:woocommerce-fees": "node scripts/test-woocommerce-fee-report.cjs",
     "test:orders:ui": "node scripts/test-admin-order-ui.mjs",

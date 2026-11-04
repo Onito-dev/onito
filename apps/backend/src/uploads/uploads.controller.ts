@@ -99,7 +99,7 @@ export class UploadsController {
  * host in production. `x-forwarded-*` is honored because the app runs behind
  * Coolify's Traefik.
  */
-function requestOrigin(req: FastifyRequest): string {
+export function requestOrigin(req: FastifyRequest): string {
   const headers = req.headers;
   const proto =
     (headers["x-forwarded-proto"] as string | undefined)?.split(",")[0]?.trim() ||

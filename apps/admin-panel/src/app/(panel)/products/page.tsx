@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Search, Plus, Pencil, Puzzle, FileText, Trash2, AlertTriangle, CheckCircle2, Sparkles } from "lucide-react";
 import type { Product } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
@@ -36,7 +36,7 @@ const TYPE_OPTIONS = [
 const PAGE_SIZE = 10;
 
 export default function ProductsPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
   const router = useRouter();
 
   const [searchInput, setSearchInput] = useState("");
@@ -153,13 +153,21 @@ export default function ProductsPage() {
             مدیریت کاتالوگ محصولات فروشگاه
           </p>
         </div>
-        <Link
-          href="/products/new"
-          className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700"
-        >
-          <Plus className="me-1 h-4 w-4" />
-          محصول جدید
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {me?.roles.some(role => role === "admin" || role === "super_admin") && (
+            <Link href="/products/ai" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 transition hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-violet-600">
+              <Sparkles aria-hidden="true" className="h-4 w-4" />
+              ساخت با هوش مصنوعی
+            </Link>
+          )}
+          <Link
+            href="/products/new"
+            className="inline-flex items-center justify-center rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700"
+          >
+            <Plus className="me-1 h-4 w-4" />
+            محصول جدید
+          </Link>
+        </div>
       </header>
 
       {/* Toolbar */}

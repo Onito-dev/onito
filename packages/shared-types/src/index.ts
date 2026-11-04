@@ -1,4 +1,5 @@
 export { resolveProductEdition } from './editions';
+export * from './product-ai';
 import { z } from "zod";
 import { normalizeTrackingNumber, safeTrackingUrl } from "./shipping";
 
