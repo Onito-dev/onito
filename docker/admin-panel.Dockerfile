@@ -38,7 +38,8 @@ RUN --mount=type=cache,target=/app/apps/admin-panel/.next/cache npm run build
 # server.js stays at apps/admin-panel/server.js, node_modules at /app).
 RUN mkdir -p /out/apps/admin-panel/.next \
  && cp -a .next/standalone/. /out/ \
- && cp -a .next/static /out/apps/admin-panel/.next/static
+ && cp -a .next/static /out/apps/admin-panel/.next/static \
+ && cp -a public /out/apps/admin-panel/public
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
