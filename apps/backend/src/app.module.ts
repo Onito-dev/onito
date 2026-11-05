@@ -1,4 +1,5 @@
 import { CommunityModule } from './community/community.module';
+import { TorobModule } from './torob/torob.module';
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { configuration } from "./config/configuration";
@@ -42,6 +43,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     HealthModule,
     CommunityModule,
+    TorobModule,
     // Global infrastructure
     PrismaModule,
     AuditModule,

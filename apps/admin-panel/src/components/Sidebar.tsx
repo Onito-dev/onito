@@ -59,6 +59,7 @@ const NAV_ITEMS = [
   { href: "/reports/cashback", label: "گزارش کش‌بک", icon: Coins },
   { href: "/audit-logs", label: "گزارش رویدادها", icon: History },
   { href: "/notifications", label: "اعلان‌ها", icon: Bell },
+  { href: "/torob", label: "ترب", icon: Store },
   { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 

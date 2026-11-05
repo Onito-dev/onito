@@ -1,5 +1,6 @@
 "use client";
 
+import { RichTextEditor } from '@onito/rich-text/editor';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Plus, Pencil, Trash2, AlertTriangle } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
@@ -16,7 +17,7 @@ import {
   ghostBtn,
 } from "@/components/ui";
 
-export type ContentFieldType = "text" | "textarea" | "number" | "select" | "boolean";
+export type ContentFieldType = "text" | "textarea" | "richtext" | "number" | "select" | "boolean";
 
 export interface ContentFieldDef {
   key: string;
@@ -346,7 +347,9 @@ export default function ContentTab<Row extends { id: string }, Body>({
                 setForm((prev) => ({ ...prev, [field.key]: v }));
 
               const control =
-                field.type === "textarea" ? (
+                field.type === "richtext" ? (
+                  <RichTextEditor label={field.label} value={value} onChange={setValue} disabled={formBusy} />
+                ) : field.type === "textarea" ? (
                   <textarea
                     className={inputCls}
                     rows={field.rows ?? 4}
@@ -389,9 +392,12 @@ export default function ContentTab<Row extends { id: string }, Body>({
 
               return (
                 <div key={field.key} className={field.wide ? "sm:col-span-2" : ""}>
-                  <Field label={`${field.label}${field.required ? " *" : ""}`}>
+                  {field.type === 'richtext' ? <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-600">{field.label}{field.required ? ' *' : ''}</p>
                     {control}
-                  </Field>
+                  </div> : <Field label={`${field.label}${field.required ? " *" : ""}`}>
+                    {control}
+                  </Field>}
                   {field.hint ? (
                     <p className="mt-1 text-[11px] text-slate-400">{field.hint}</p>
                   ) : null}

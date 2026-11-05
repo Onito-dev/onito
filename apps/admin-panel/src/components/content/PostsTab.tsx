@@ -22,7 +22,7 @@ const FIELDS: ContentFieldDef[] = [
     })),
   },
   { key: "coverUrl", label: "آدرس تصویر شاخص", type: "text", ltr: true },
-  { key: "bodyFa", label: "متن پست", type: "textarea", rows: 8, wide: true },
+  { key: "bodyFa", label: "متن پست", type: "richtext", rows: 8, wide: true },
   { key: "seoTitle", label: "عنوان سئو", type: "text" },
   { key: "seoDescription", label: "توضیح سئو", type: "text" },
 ];

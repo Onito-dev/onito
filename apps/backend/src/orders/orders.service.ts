@@ -1,4 +1,5 @@
 import { resolveProductEdition } from '@onito/shared-types';
+import { readAttribution } from '../torob/torob-security';
 import {
   BadRequestException,
   ForbiddenException,
@@ -1361,6 +1362,7 @@ export class OrdersService {
 
       const o = await tx.order.create({
         data: {
+          torobClid: ctx.onBehalf ? null : readAttribution(body.torobAttribution),
           orderNumber,
           allowUnavailable,
           customerId: customer.id,

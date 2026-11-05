@@ -1,6 +1,7 @@
 "use client";
 
 import { CampaignContentEditor } from "./CampaignContentEditor";
+import { RichTextEditor } from '@onito/rich-text/editor';
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -400,53 +401,25 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>داستان کمپین</label>
-              <textarea
-                rows={4}
-                value={form.storyFa}
-                onChange={(e) => setField("storyFa", e.target.value)}
-                className={inputCls}
-              />
+              <RichTextEditor label="داستان کمپین" value={form.storyFa} onChange={value => setField("storyFa", value)} />
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>ریسک‌ها</label>
-              <textarea
-                rows={2}
-                value={form.risksFa}
-                onChange={(e) => setField("risksFa", e.target.value)}
-                className={inputCls}
-              />
+              <RichTextEditor label="ریسک‌های کمپین" value={form.risksFa} onChange={value => setField("risksFa", value)} />
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>متن «نحوه سفارش» (صفحه پیش‌ثبت‌نام)</label>
-              <textarea
-                rows={3}
-                value={form.orderingGuideFa}
-                onChange={(e) => setField("orderingGuideFa", e.target.value)}
-                className={inputCls}
-                placeholder="خالی = متن پیش‌فرض فروشگاه"
-              />
+              <RichTextEditor label="راهنمای سفارش" value={form.orderingGuideFa} onChange={value => setField("orderingGuideFa", value)} />
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>متن «روند تولید» (صفحه پیش‌ثبت‌نام)</label>
-              <textarea
-                rows={3}
-                value={form.productionProcessFa}
-                onChange={(e) => setField("productionProcessFa", e.target.value)}
-                className={inputCls}
-                placeholder="خالی = متن پیش‌فرض فروشگاه"
-              />
+              <RichTextEditor label="روند تولید" value={form.productionProcessFa} onChange={value => setField("productionProcessFa", value)} />
             </div>
             <div className="sm:col-span-2">
               <label className={labelCls}>
                 متن «روند حدنصاب تولید» (کارت Production Target)
               </label>
-              <textarea
-                rows={3}
-                value={form.productionTargetFa}
-                onChange={(e) => setField("productionTargetFa", e.target.value)}
-                className={inputCls}
-                placeholder="خالی = متن پیش‌فرض فروشگاه؛ آمار و درصدها همیشه زنده محاسبه می‌شوند."
-              />
+              <RichTextEditor label="روند حدنصاب تولید" value={form.productionTargetFa} onChange={value => setField("productionTargetFa", value)} />
             </div>
           </div>
         </section>

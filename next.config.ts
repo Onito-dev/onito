@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
   // @onito/logger ships raw TypeScript (see packages/logger/package.json), so
   // it must be compiled with the app instead of being treated as an external
   // prebuilt module.
-  transpilePackages: ['@onito/logger'],
+  transpilePackages: ['@onito/logger', '@onito/rich-text'],
   // Arena previews are served through a sandbox subdomain during development.
   allowedDevOrigins: ['*.e2b.app'],
   // Docker builds set NEXT_OUTPUT=standalone to emit .next/standalone

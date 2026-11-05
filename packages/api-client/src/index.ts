@@ -94,6 +94,8 @@ import type {
  *   const orders = await api.orders.list({ page: 1, pageSize: 20 });
  */
 
+import type { TorobSettingsInput, TorobStatus, TorobShop, TorobRemotePage, TorobRemoteProduct, TorobReport, TorobClick, TorobConnection } from '@onito/shared-types';
+
 export interface ApiError {
   code: string;
   message: string;
@@ -337,6 +339,25 @@ export function createClient(options: ClientOptions) {
 
   return {
     request,
+    torob: {
+      status: () => request<TorobStatus>('/v1/torob/status'),
+      save: (body: TorobSettingsInput) => request('/v1/torob/settings', { method: 'PUT', body: JSON.stringify(body) }),
+      preview: () => request<{ products: { page_unique: string; title: string; current_price: number; availability: boolean; page_url: string; image_links: string[] }[] }>('/v1/torob/preview'),
+      sync: () => request<{ queued: number }>('/v1/torob/sync', { method: 'POST' }),
+      retry: () => request('/v1/torob/retry', { method: 'POST' }),
+      shop: () => request<TorobShop>('/v1/torob/shop'),
+      products: (body: Record<string, unknown>) => request<TorobRemotePage<TorobRemoteProduct>>('/v1/torob/products', { method: 'POST', body: JSON.stringify(body) }),
+      setActive: (product_ids: string[], active: boolean) => request(`/v1/torob/products/${active ? 'activate' : 'deactivate'}`, { method: 'POST', body: JSON.stringify({ product_ids }) }),
+      clicks: (query: Record<string, unknown>) => request<TorobRemotePage<TorobClick>>('/v1/torob/clicks', {}, query),
+      reports: (query: Record<string, unknown>) => request<TorobRemotePage<TorobReport>>('/v1/torob/price-reports', {}, query),
+      answer: (report_ids: number[], status: 'claimed_to_be_corrected' | 'claimed_to_be_invalid', description: string) => request<{ answered_report_ids: number[] }>('/v1/torob/price-reports/answer', { method: 'POST', body: JSON.stringify({ report_ids, status, description }) }),
+      transferPreview: (destination: string) => request<{ destination: { domain: string; name: string }; transferable_cash: number }>('/v1/torob/charge-transfer', {}, { destination }),
+      transfer: (body: { destination: string; amount: number; request_id: string }) => request<{ amount: number; balance: number }>('/v1/torob/charge-transfer', { method: 'POST', body: JSON.stringify(body) }),
+      connect: () => request<TorobConnection & { state: string }>('/v1/torob/connection', { method: 'POST' }),
+      connection: () => request<TorobConnection>('/v1/torob/connection'),
+      confirm: (body: { connection_id: string; code: string; state: string }) => request<TorobConnection>('/v1/torob/connection/confirm', { method: 'POST', body: JSON.stringify(body) }),
+      disconnect: () => request('/v1/torob/connection', { method: 'DELETE' }),
+    },
     download: (path: string, signal?: AbortSignal) => request<Blob>(path, { signal }, undefined, false, "blob"),
 
     /** Image uploads — `uploads.image(file)` returns the stored public URL. */

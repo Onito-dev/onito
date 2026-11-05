@@ -4,6 +4,7 @@ import { AuthProvider } from '@/src/context/AuthContext';
 import { ThemeSwitcher } from '@/src/components/ThemeSwitcher';
 import { siteIsIndexable, siteUrl } from '@/src/lib/site-config';
 import './globals.css';
+import { TorobAttribution } from '@/src/components/TorobAttribution';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
       </head>
       <body className="bg-[var(--cs-canvas)] text-[var(--cs-text)] font-['Vazirmatn','Yekan_Bakh','IRANSans','Sahel','Samim','Vazir',system-ui,-apple-system,sans-serif] antialiased">
+        <TorobAttribution />
         <ThemeProvider>
           <AuthProvider>
             {children}

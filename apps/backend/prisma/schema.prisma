@@ -635,6 +635,7 @@ model CampaignFaq {
 // ═════════════════════════════════════════════════════════════════════════
 
 model Order {
+  torobClid         String?  @map("torob_clid") @db.VarChar(200)
   id                String   @id @default(uuid()) @db.Uuid
   orderNumber       String   @unique @map("order_number")
   customerId        String   @map("customer_id") @db.Uuid
@@ -676,6 +677,7 @@ model Order {
 
   @@index([customerId])
   @@index([parentOrderId])
+  @@index([torobClid, createdAt])
   @@index([orderStatus])
   @@index([paymentStatus])
   @@index([createdAt(sort: Desc)])
@@ -1202,6 +1204,33 @@ model Banner {
 // ═════════════════════════════════════════════════════════════════════════
 // 17. SETTINGS
 // ═════════════════════════════════════════════════════════════════════════
+
+model TorobIntegration {
+  id             String    @id @default("default")
+  settings       Json
+  shopToken      String    @default("") @map("shop_token")
+  webhookToken   String    @default("") @map("webhook_token")
+  lastScanAt     DateTime? @map("last_scan_at") @db.Timestamptz()
+  lastWebhookAt  DateTime? @map("last_webhook_at") @db.Timestamptz()
+  connectionId   String?   @map("connection_id")
+  connectionUser String?   @map("connection_user")
+  connectionState String?  @map("connection_state")
+  connectionExpiresAt DateTime? @map("connection_expires_at") @db.Timestamptz()
+  @@map("torob_integrations")
+}
+
+model TorobSyncJob {
+  id            String   @id @default(uuid()) @db.Uuid
+  items         Json
+  itemCount     Int      @map("item_count")
+  status        String   @default("pending")
+  attempts      Int      @default(0)
+  error         String?
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz()
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  @@index([status, nextAttemptAt])
+  @@map("torob_sync_jobs")
+}
 
 model Setting {
   key       String   @id

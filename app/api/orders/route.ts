@@ -67,7 +67,10 @@ export async function POST(request: Request) {
     // settles the order in full). Checkout sends `installmentPlanId`;
     // `selectedInstallmentPlanId` is the cart-item field name and is accepted
     // too so a persisted cart never silently loses its plan.
+    const cookieHeader = request.headers.get('cookie') || '';
+    const attributionCookie = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith('onito_torob='))?.slice('onito_torob='.length);
     const backendBody = {
+      torobAttribution: attributionCookie,
       items: (body.items || []).map((item: Record<string, unknown>) => ({
         productId: (item.gameId || item.productId) as string,
         quantity: item.quantity as number,

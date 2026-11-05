@@ -40,6 +40,8 @@ interface AuthContextType {
   user: User | null;
   tokens: AuthTokens | null;
   loading: boolean;
+  isDemo: boolean;
+  loginDemo: () => void;
   login: (phone: string, password: string) => Promise<void>;
   register: (phone: string, password: string, displayName?: string) => Promise<void>;
   requestOtp: (phone: string) => Promise<OtpRequestResult>;
@@ -71,6 +73,12 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const STORAGE_KEY = 'onito_auth_tokens';
+const DEMO_STORAGE_KEY = 'onito_demo_session';
+const DEMO_USER: User = {
+  id: 'demo-customer', phone: '09000000000', displayName: 'کاربر آزمایشی',
+  username: 'demo_customer', role: 'user', roles: [], permissions: [],
+  addresses: [], createdAt: '2026-01-01T00:00:00.000Z',
+};
 
 function loadTokens(): AuthTokens | null {
   if (typeof window === 'undefined') return null;
@@ -204,6 +212,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [tokens, setTokens] = useState<AuthTokens | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isDemo, setIsDemo] = useState(false);
+
+  const loginDemo = useCallback(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    sessionStorage.setItem(DEMO_STORAGE_KEY, 'true');
+    setTokens(null);
+    saveTokens(null);
+    setUser({ ...DEMO_USER, addresses: [] });
+    setIsDemo(true);
+    setLoading(false);
+  }, []);
 
   // Restore tokens from localStorage on mount.
   //
@@ -211,6 +230,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // expired access token means "rotate", NOT "log the customer out" — the
   // previous version threw away the refresh token on the first 401.
   useEffect(() => {
+    if (process.env.NODE_ENV === 'development' && sessionStorage.getItem(DEMO_STORAGE_KEY) === 'true') {
+      setUser({ ...DEMO_USER, addresses: [] });
+      setIsDemo(true);
+      setLoading(false);
+      return;
+    }
     const saved = loadTokens();
     if (!saved) {
       setLoading(false);
@@ -547,6 +572,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    sessionStorage.removeItem(DEMO_STORAGE_KEY);
+    setIsDemo(false);
     // Fire-and-forget: revoke the refresh token server-side (no proxy route
     // needed — the backend still rotates it on the next refresh attempt).
     const latest = loadTokens();
@@ -568,6 +595,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         tokens,
         loading,
+        isDemo,
+        loginDemo,
         login,
         register,
         requestOtp,
@@ -580,7 +609,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshAddresses,
         refreshSession,
         logout,
-        isAuthenticated: !!user && !!tokens,
+        isAuthenticated: !!user && (!!tokens || (process.env.NODE_ENV === 'development' && isDemo)),
       }}
     >
       {children}

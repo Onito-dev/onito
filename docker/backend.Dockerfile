@@ -11,6 +11,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/logger/package.json packages/logger/
+COPY packages/rich-text/package.json packages/rich-text/
 COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/
@@ -50,6 +51,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared-types/package.json packages/shared-types/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/logger/package.json packages/logger/
+COPY packages/rich-text/package.json packages/rich-text/
 COPY apps/backend/package.json apps/backend/
 COPY apps/admin-panel/package.json apps/admin-panel/
 COPY apps/publisher-panel/package.json apps/publisher-panel/

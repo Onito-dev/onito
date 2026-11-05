@@ -1,5 +1,6 @@
 export { resolveProductEdition } from './editions';
 export * from './product-ai';
+export * from './torob';
 import { z } from "zod";
 import { normalizeTrackingNumber, safeTrackingUrl } from "./shipping";
 
@@ -921,6 +922,7 @@ export type Order = z.infer<typeof orderSchema>;
 // the coupon code. Items only identify WHAT is bought (product + optional
 // campaign tier / installment plan) and how many.
 export const createOrderBodySchema = z.object({
+  torobAttribution: z.string().max(1500).optional(),
   paymentMethod: z.enum(["card_to_card", "wallet"]).default("card_to_card"),
   /**
    * Settle the FIRST installment («پیش‌پرداخت») of every plan line from the

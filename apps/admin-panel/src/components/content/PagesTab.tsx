@@ -21,7 +21,7 @@ const FIELDS: ContentFieldDef[] = [
       label: statusMeta(CONTENT_STATUS, s).label,
     })),
   },
-  { key: "bodyFa", label: "متن صفحه", type: "textarea", rows: 10, wide: true },
+  { key: "bodyFa", label: "متن صفحه", type: "richtext", rows: 10, wide: true },
   { key: "seoTitle", label: "عنوان سئو", type: "text" },
   { key: "seoDescription", label: "توضیح سئو", type: "text" },
 ];
