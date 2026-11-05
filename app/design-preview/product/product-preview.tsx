@@ -43,6 +43,9 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const images = [game.images.cover, ...game.images.gallery].filter(Boolean);
   const art = <LiveImage src={images[view]} alt={game.titleFa} className={s.realImage} />;
   const breakdown = calculateInstallmentBreakdown(price * quantity, plan);
+  const displayPrice = breakdown.totalPayableToman;
+  const displayOriginalPrice = originalPrice * quantity;
+  const displayDiscountPercent = displayOriginalPrice > displayPrice ? Math.round((1 - displayPrice / displayOriginalPrice) * 100) : 0;
   return <main className={`${s.main} ${s.productPage}`}>
     <nav className={s.breadcrumb} aria-label="مسیر صفحه"><Link href="/design-preview">خانه</Link><ChevronLeft size={13} /><Link href="/design-preview/shop">بازی‌های رومیزی</Link><ChevronLeft size={13} /><span aria-current="page">{game.titleFa}</span></nav>
 
@@ -70,9 +73,9 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
             <div className={s.offerTotal}><span>مجموع تخفیف و اعتبار برگشتی</span><strong>{money(discount + cashback)} <small>تومان</small></strong></div>
             <p className={s.offerNote}>کش‌بک از مبلغ پرداختی این سفارش کم نمی‌شود.</p>
           </section>}
-          <div className={s.priceRow}><span className={s.stock}><span /> {game.isComingSoon ? "به‌زودی" : available ? "موجود" : "ناموجود"}</span><div><span className={s.oldPrice}><del>{originalPrice > price ? money(originalPrice) : ""}</del>{originalPrice > price && <b>{money(Math.round((1 - price / originalPrice) * 100))}٪</b>}</span><strong className={s.price}>{money(price)} <small>تومان</small></strong></div></div>
+          <div className={s.priceRow}><span className={s.stock}><span /> {game.isComingSoon ? "به‌زودی" : available ? "موجود" : "ناموجود"}</span><div aria-live="polite" aria-atomic="true"><span className={s.oldPrice}><del>{displayOriginalPrice > displayPrice ? money(displayOriginalPrice) : ""}</del>{displayOriginalPrice > displayPrice && <b>{money(displayDiscountPercent)}٪</b>}</span><strong className={s.price}>{money(displayPrice)} <small>تومان</small></strong></div></div>
           <div className={s.buyRow}><div className={s.quantity}><button disabled={quantity <= 1} onClick={() => setQuantity(q => q - 1)} aria-label="کاهش تعداد"><Minus size={17} /></button><output aria-label="تعداد انتخاب‌شده" aria-live="polite">{money(quantity)}</output><button disabled={quantity >= (game.stockCount ?? 99)} onClick={() => setQuantity(q => q + 1)} aria-label="افزایش تعداد"><Plus size={17} /></button></div><button className={s.buy} disabled={!available} onClick={add}><ShoppingBag size={19} /> افزودن به سبد <ArrowLeft size={17} /></button></div>
-          <p className={s.purchaseNote}>قیمت برای یک نسخه است. هزینهٔ ارسال در مرحلهٔ تحویل مشخص می‌شود.</p>
+          <p className={s.purchaseNote}>قیمت برای {quantity === 1 ? 'یک' : money(quantity)} نسخه{breakdown.interestAmountToman > 0 ? ' با احتساب هزینهٔ طرح پرداخت' : ''} است. هزینهٔ ارسال در مرحلهٔ تحویل مشخص می‌شود.</p>
         </div>
         <div className={s.assurances}><span><Truck size={18} /> ارسال به سراسر ایران</span><span><PackageCheck size={18} /> بررسی مشخصات پیش از خرید</span></div>
       </div>
