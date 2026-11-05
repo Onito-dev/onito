@@ -31,7 +31,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const plan = plans.find(p => p.id === planId) || plans[0];
   const price = game.priceToman + (edition?.priceModifierToman || 0);
   const originalPrice = game.originalPriceToman && game.originalPriceToman > game.priceToman ? game.originalPriceToman + (edition?.priceModifierToman || 0) : price;
-  const cashbackPercent = game.cashbackPercent || 0;
+  const cashbackPercent = plan.cashbackEnabled === false ? 0 : (game.cashbackPercent || 0);
   const available = game.inStock && !game.isComingSoon && (!game.editions.length || !!edition?.inStock);
   function add() { if (available) store.addGame(game, edition, plan.installmentCount > 1 ? plan : undefined, quantity); }
   const [quantity, setQuantity] = useState(1);
@@ -56,7 +56,6 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
         <div className={s.titleRow}><h1 id="product-title">{game.titleFa}</h1><span lang="en">{game.titleEn}</span></div>
         <p className={s.subtitle}>{game.shortDescriptionFa}</p>
         <div className={s.rating}><Star size={15} fill="currentColor" /><strong>{money(game.rating || 0)}</strong><span>{money(reviewsCount)} دیدگاه</span></div>
-        <p className={s.intro}>{game.shortDescriptionFa}</p>
         <div ref={heroRef} className={s.facts}>{[[Users, 'بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], [Clock3, 'زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], [SlidersHorizontal, 'پیچیدگی', money(game.complexityWeight)], [Leaf, 'سن پیشنهادی', `${money(game.minAge)} سال به بالا`]].map(([Icon, label, value]) => { const FactIcon = Icon as typeof Users; return <div key={String(label)}><FactIcon size={20}/><small>{String(label)}</small><strong>{String(value)}</strong></div>; })}</div>
         <div className={s.purchase} id="purchase">
           <div className={s.editionHeading}><h2>نسخهٔ بازی</h2><span>{money(game.editions.length)} گزینه</span></div>
@@ -82,7 +81,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
     <section className={s.about} id="about-game"><aside className={s.goodFor}><Leaf size={29}/><h3>ویژگی‌های بازی</h3><ul>{game.featuresFa.map(item => <li key={item}>{item}</li>)}</ul><span>مکانیزم‌ها: {game.mechanisms.map(mechanismLabelFa).join('، ')}</span></aside><div><span className={s.eyebrow}>دربارهٔ {game.titleFa}</span><h2>{game.titleFa}</h2><RichText text={game.descriptionFa} className={s.aboutCopy}/></div></section>
     <div className={s.detailsGrid}><section id="game-specs" className={s.specCard}><h2>بازی در یک نگاه</h2><dl>{[['تعداد بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], ['زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], ['سن پیشنهادی', `${money(game.minAge)}+`], ['ناشر', game.vendor?.nameFa || ''], ['نوع بازی', game.categories.map(categoryLabelFa).join('، ')]].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><Link href={'/design-preview/vendors/' + encodeURIComponent(game.vendor?.slug || game.vendorId)}>ویترین ناشر</Link></section><section id="box-contents" className={s.specCard}><h2>داخل جعبه چه خبر است؟</h2><ul className={s.contents}>{game.contentsListFa.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></section></div>
     <section id="game-reviews" className={s.reviews}><ProductReviews productId={game.id} productSlug={game.slug} onReviewsCount={setReviewsCount} initial={initialReviews}/></section>
-    <DetailPriceBar trigger={heroRef} amount={breakdown.advancePayableTodayToman} total={breakdown.totalPayableToman} disabled={!available} onBuy={add} label="افزودن به سبد" />
+    <DetailPriceBar trigger={heroRef} amount={breakdown.advancePayableTodayToman} total={breakdown.totalPayableToman} originalAmount={discount > 0 ? originalPrice * quantity : undefined} cashbackAmount={cashback} disabled={!available} onBuy={add} label="افزودن به سبد" />
     <dialog ref={zoom} className={s.zoom} aria-label={`تصویر بزرگ ${game.titleFa}`}><button className={s.zoomClose} aria-label="بستن تصویر" onClick={() => zoom.current?.close()}><X size={22} /></button>{art}<p>{game.titleFa}</p></dialog>
   </main>;
 }

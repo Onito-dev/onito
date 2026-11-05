@@ -45,8 +45,8 @@ export function DetailSections({ items, label }: { items: [string, string][]; la
   </nav></div>;
 }
 
-export function DetailPriceBar({ trigger, amount, total, disabled, onBuy, label }: {
-  trigger: RefObject<HTMLDivElement | null>; amount: number; total: number; disabled: boolean; onBuy: () => void; label: string;
+export function DetailPriceBar({ trigger, amount, total, originalAmount, cashbackAmount, disabled, onBuy, label }: {
+  trigger: RefObject<HTMLDivElement | null>; amount: number; total: number; originalAmount?: number; cashbackAmount?: number; disabled: boolean; onBuy: () => void; label: string;
 }) {
   const [visible, setVisible] = useState(false);
   const [bottom, setBottom] = useState(0);
@@ -65,6 +65,6 @@ export function DetailPriceBar({ trigger, amount, total, disabled, onBuy, label 
     return () => observer.disconnect();
   }, []);
   return <div className={`${s.priceBar} ${visible ? s.visible : ''}`} style={{ bottom }} data-bottom-nav={bottom > 0} aria-hidden={!visible}>
-    <div className={s.priceInner}><div className={s.amount}><span>پرداخت امروز</span><strong>{amount.toLocaleString('fa-IR')} <small>تومان</small></strong>{total !== amount && <small>مجموع {total.toLocaleString('fa-IR')} تومان</small>}</div><button type="button" disabled={disabled} onClick={onBuy}><ShoppingBag size={18} />{label}<ArrowLeft size={17} /></button></div>
+    <div className={s.priceInner}><div className={s.amount}><span>پرداخت امروز</span><strong>{amount.toLocaleString('fa-IR')} <small>تومان</small></strong>{total !== amount && <small>مجموع {total.toLocaleString('fa-IR')} تومان</small>}{originalAmount != null && <small>قیمت اصلی <del>{originalAmount.toLocaleString('fa-IR')} تومان</del></small>}{!!cashbackAmount && <small className={s.gift}>هدیه اونیتو: {cashbackAmount.toLocaleString('fa-IR')} تومان</small>}</div><button type="button" disabled={disabled} onClick={onBuy}><ShoppingBag size={18} />{label}<ArrowLeft size={17} /></button></div>
   </div>;
 }
