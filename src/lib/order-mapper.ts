@@ -171,7 +171,7 @@ function orderCashbackToman(
   let total = 0;
   itemsRaw.forEach((raw, index) => {
     const lineTotal = toNumber(raw.lineTotalToman);
-    const rate = toNumber(raw.cashbackPercent);
+    const rate = raw.cashbackEnabled === false ? 0 : toNumber(raw.cashbackPercent);
     // Same proportional coupon split the API performs: last line takes the rest.
     const isLast = index === itemsRaw.length - 1;
     const couponShare =
@@ -306,7 +306,7 @@ export function mapBackendOrder(raw: JsonObject): Order {
         : undefined,
       // The rate this line was SOLD with (snapshotted at checkout) — the cart
       // and the order views show the toman it earns.
-      cashbackPercent: toNumber(item.cashbackPercent),
+      cashbackPercent: item.cashbackEnabled === false ? 0 : toNumber(item.cashbackPercent),
       // The discount this line was SOLD with (also snapshotted at checkout), or
       // undefined when it carried none — never the product's current price.
       originalUnitPriceToman:

@@ -64,6 +64,7 @@ export class PaymentPlansController {
       this.prisma.paymentPlan.create({
         data: {
           slug,
+          cashbackEnabled: body.cashbackEnabled ?? true,
           nameFa: body.nameFa,
           installmentCount: body.installmentCount,
           interestRatePercent: body.interestRatePercent,
@@ -79,7 +80,7 @@ export class PaymentPlansController {
       action: "CREATE_PAYMENT_PLAN",
       entityKind: "PaymentPlan",
       entityId: plan.id,
-      newValue: { slug, nameFa: plan.nameFa, installmentCount: plan.installmentCount },
+      newValue: { slug, nameFa: plan.nameFa, installmentCount: plan.installmentCount, cashbackEnabled: plan.cashbackEnabled },
     });
     return { success: true, data: plan };
   }
@@ -103,6 +104,7 @@ export class PaymentPlansController {
     const plan = await this.prisma.paymentPlan.update({
       where: { id },
       data: {
+        cashbackEnabled: body.cashbackEnabled,
         nameFa: body.nameFa,
         installmentCount: body.installmentCount,
         interestRatePercent: body.interestRatePercent,
@@ -117,8 +119,8 @@ export class PaymentPlansController {
       action: "UPDATE_PAYMENT_PLAN",
       entityKind: "PaymentPlan",
       entityId: id,
-      previousValue: { nameFa: existing.nameFa, isActive: existing.isActive },
-      newValue: { nameFa: plan.nameFa, isActive: plan.isActive },
+      previousValue: { nameFa: existing.nameFa, isActive: existing.isActive, cashbackEnabled: existing.cashbackEnabled },
+      newValue: { nameFa: plan.nameFa, isActive: plan.isActive, cashbackEnabled: plan.cashbackEnabled },
     });
     return { success: true, data: plan };
   }

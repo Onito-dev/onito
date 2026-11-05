@@ -756,6 +756,7 @@ export class OrdersService {
               // The rate the line was SOLD with; the storefront's order views price
               // their «کشبک این سفارش» promise from it.
               cashbackPercent: true,
+              cashbackEnabled: true,
               // The discount the line was SOLD with — never re-read from the
               // product, whose original price stays editable.
               originalUnitPriceToman: true,
@@ -1065,11 +1066,15 @@ export class OrdersService {
     const planIds = body.items
       .map((i) => i.installmentPlanId)
       .filter((id): id is string => Boolean(id));
+    const cashbackDisabledPlanIds = new Set<string>();
     if (planIds.length) {
       const plans = await this.prisma.paymentPlan.findMany({
         where: { id: { in: planIds }, isActive: true },
-        select: { id: true },
+        select: { id: true, cashbackEnabled: true },
       });
+      for (const plan of plans) {
+        if (plan.cashbackEnabled === false) cashbackDisabledPlanIds.add(plan.id);
+      }
       if (plans.length !== new Set(planIds).size) {
         throw new BadRequestException("طرح پرداخت اقساطی نامعتبر است.");
       }
@@ -1110,6 +1115,7 @@ export class OrdersService {
       originalUnitPriceToman: bigint | null;
       /** Effective cashback rate (%) this line is sold with. */
       cashbackPercent: number;
+      cashbackEnabled: boolean;
       addonLines: ResolvedAddonLine[];
     }> = [];
     for (const i of body.items) {
@@ -1209,6 +1215,7 @@ export class OrdersService {
         lineTotalToman:
           unitPriceToman * BigInt(i.quantity) + addonsTotalToman,
         originalUnitPriceToman: discountBaseToman(originalPriceToman, unitPriceToman),
+        cashbackEnabled: !i.installmentPlanId || !cashbackDisabledPlanIds.has(i.installmentPlanId),
         cashbackPercent: effectiveCashbackPercent(
           product.cashbackPercent,
           cashbackPolicy
@@ -1380,6 +1387,7 @@ export class OrdersService {
               lineTotalToman: i.lineTotalToman,
               originalUnitPriceToman: i.originalUnitPriceToman,
               cashbackPercent: i.cashbackPercent,
+              cashbackEnabled: i.cashbackEnabled,
               hasAddons: i.addonLines.length > 0,
               campaignId: i.campaignId,
               campaignTierId: i.campaignTierId,
@@ -2034,14 +2042,16 @@ export class OrdersService {
       });
       if (!campaign) throw new BadRequestException("کمپین به این محصول تعلق ندارد.");
     }
+    let planCashbackEnabled = true;
     if (body.installmentPlanId) {
       const plan = await this.prisma.paymentPlan.findUnique({
         where: { id: body.installmentPlanId },
-        select: { id: true, isActive: true },
+        select: { id: true, isActive: true, cashbackEnabled: true },
       });
       if (!plan || !plan.isActive) {
         throw new BadRequestException("طرح پرداخت اقساطی نامعتبر است.");
       }
+      planCashbackEnabled = plan.cashbackEnabled !== false;
     }
 
     const { lines: addonLines, total: addonsTotalToman } =
@@ -2060,6 +2070,7 @@ export class OrdersService {
           addonsTotalToman,
           lineTotalToman,
           originalUnitPriceToman: discountBaseToman(originalPriceToman, unitPriceToman),
+          cashbackEnabled: planCashbackEnabled,
           cashbackPercent: effectiveCashbackPercent(
             product.cashbackPercent,
             cashbackPolicy
@@ -2663,14 +2674,16 @@ export class OrdersService {
     }
 
     // Validate the new installment plan when provided.
+    let planCashbackEnabled = true;
     if (body.installmentPlanId) {
       const plan = await this.prisma.paymentPlan.findUnique({
         where: { id: body.installmentPlanId },
-        select: { id: true, isActive: true },
+        select: { id: true, isActive: true, cashbackEnabled: true },
       });
       if (!plan || !plan.isActive) {
         throw new BadRequestException("طرح پرداخت اقساطی نامعتبر است.");
       }
+      planCashbackEnabled = plan.cashbackEnabled !== false;
     }
 
     // Server-side addon pricing — same as create/addItem.
@@ -2743,6 +2756,7 @@ export class OrdersService {
           addonsTotalToman: addonsTotalToman,
           lineTotalToman: newLineTotal,
           hasAddons: addonLines.length > 0,
+          ...(planChanged ? { cashbackEnabled: planCashbackEnabled } : {}),
           installmentPlanId:
             body.installmentPlanId !== undefined
               ? body.installmentPlanId

@@ -235,10 +235,10 @@ export class CashbackService {
     // a 3% one from the same invoice.
     const items = await tx.orderItem.findMany({
       where: { orderId: input.orderId },
-      select: { lineTotalToman: true, cashbackPercent: true },
+      select: { lineTotalToman: true, cashbackPercent: true, cashbackEnabled: true },
     });
     const rates = items.map((item) =>
-      effectiveCashbackPercent(item.cashbackPercent, policy)
+      item.cashbackEnabled === false ? 0 : effectiveCashbackPercent(item.cashbackPercent, policy)
     );
     const uniformRate =
       rates.length === 0 || rates.every((r) => r === rates[0]);

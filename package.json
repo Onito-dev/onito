@@ -24,6 +24,7 @@
     "test:backend:runtime": "node scripts/test-backend-runtime.cjs",
     "test:inventory:imports": "node scripts/test-imported-order-stock.cjs",
     "test:inventory:imports:migration": "node scripts/test-imported-stock-migration.mjs",
+    "test:payment-plans:cashback": "node scripts/test-payment-plan-cashback.cjs",
     "test:orders:cancellation": "node scripts/test-order-cancellation.cjs",
     "test:products:archive": "node scripts/test-product-archive.cjs",
     "test:products:ai": "node scripts/test-product-ai.cjs",

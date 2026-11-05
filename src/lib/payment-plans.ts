@@ -19,6 +19,7 @@ import { AUTH_CHANGED_EVENT, readStoredAccessToken } from '../context/AuthContex
  * that travels in the cart is the real backend id.
  */
 export interface PublicPaymentPlan {
+  cashbackEnabled?: boolean;
   id: string;
   slug?: string;
   nameFa: string;
@@ -52,6 +53,7 @@ function normalizePlan(raw: unknown): PublicPaymentPlan | null {
           ? `پرداخت ${count} قسطی`
           : 'پرداخت نقدی',
     installmentCount: count,
+    cashbackEnabled: r.cashbackEnabled !== false,
     interestRatePercent: toNumber(r.interestRatePercent),
     fixedFeeToman: r.fixedFeeToman == null ? undefined : toNumber(r.fixedFeeToman),
     descriptionFa:
@@ -176,6 +178,7 @@ export function planToConfig(plan: PublicPaymentPlan): InstallmentPlanConfig {
   return {
     id: plan.id,
     title: plan.nameFa,
+    cashbackEnabled: plan.cashbackEnabled !== false,
     installmentCount: count,
     interestRatePercent: plan.interestRatePercent,
     fixedFeeToman: plan.fixedFeeToman,
@@ -206,7 +209,7 @@ export function buildPlanCatalog(plans: PublicPaymentPlan[]): InstallmentPlanCon
 /**
  * Map a plan chosen on a product/campaign page onto a REAL backend plan.
  *
- * Resolution order: exact id → slug → same installment count. The count
+ * Resolution order: exact id → slug → unique installment count. The count
  * fallback keeps carts persisted in localStorage (or plans embedded in a
  * product payload) working: their ids are display-only, but their count is
  * meaningful. Returns null for cash (no plan needed) or when the backend has
@@ -219,10 +222,11 @@ export function resolveBackendPlan(
   if (!plan) return null;
   const count = Math.max(1, Math.round(plan.installmentCount || 1));
   if (count <= 1 || plan.id === CASH_PLAN_ID) return null;
+  const sameCount = plans.filter((p) => p.installmentCount === count);
   return (
     plans.find((p) => p.id === plan.id) ??
     (plan.id ? plans.find((p) => p.slug === plan.id) : undefined) ??
-    plans.find((p) => p.installmentCount === count) ??
+    (sameCount.length === 1 ? sameCount[0] : undefined) ??
     null
   );
 }

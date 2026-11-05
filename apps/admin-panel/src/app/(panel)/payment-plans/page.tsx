@@ -14,6 +14,7 @@ const emptyForm = {
   fixedFeeToman: "",
   descriptionFa: "",
   isActive: true,
+  cashbackEnabled: true,
 };
 
 /** مدیریت طرح‌های اقساطی — admin-managed installment plans catalog. */
@@ -69,6 +70,7 @@ export default function PaymentPlansPage() {
       fixedFeeToman: plan.fixedFeeToman ? String(plan.fixedFeeToman) : "",
       descriptionFa: plan.descriptionFa ?? "",
       isActive: plan.isActive,
+      cashbackEnabled: plan.cashbackEnabled !== false,
     });
     setFormError(null);
     setFormOpen(true);
@@ -85,6 +87,7 @@ export default function PaymentPlansPage() {
       ...(form.fixedFeeToman ? { fixedFeeToman: Number(form.fixedFeeToman) } : {}),
       ...(form.descriptionFa.trim() ? { descriptionFa: form.descriptionFa.trim() } : {}),
       isActive: form.isActive,
+      cashbackEnabled: form.cashbackEnabled,
     };
     try {
       if (editing) {
@@ -147,6 +150,7 @@ export default function PaymentPlansPage() {
                 <th className="px-4 py-3 text-start">تعداد اقساط</th>
                 <th className="px-4 py-3 text-start">سود ماهانه</th>
                 <th className="px-4 py-3 text-start">کارمزد هر قسط</th>
+                <th className="px-4 py-3 text-start">کش‌بک</th>
                 <th className="px-4 py-3 text-start">وضعیت</th>
                 <th className="px-4 py-3 text-start"></th>
               </tr>
@@ -174,6 +178,11 @@ export default function PaymentPlansPage() {
                       <Wallet className="h-3.5 w-3.5 text-slate-400" />
                       {plan.fixedFeeToman ? formatToman(plan.fixedFeeToman) : "—"}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge tone={plan.cashbackEnabled !== false ? "green" : "slate"}>
+                      {plan.cashbackEnabled !== false ? "مشمول کش‌بک" : "بدون کش‌بک"}
+                    </Badge>
                   </td>
                   <td className="px-4 py-3">
                     <Badge tone={plan.isActive ? "green" : "slate"}>
@@ -266,12 +275,21 @@ export default function PaymentPlansPage() {
               </select>
             </Field>
           </div>
+          <div className="rounded-lg border border-slate-200 p-3">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800">
+              <input type="checkbox" checked={form.cashbackEnabled} onChange={(e) => setForm({ ...form, cashbackEnabled: e.target.checked })} aria-describedby="plan-cashback-help" />
+              کش‌بک این طرح فعال باشد
+            </label>
+            <p id="plan-cashback-help" className="mt-1 text-xs leading-6 text-slate-500">
+              با غیرفعال کردن، خریدهای جدید با این طرح حتی با کش‌بک اختصاصی محصول، کش‌بک نمی‌گیرند. سفارش‌های قبلی شرایط زمان ثبت خود را حفظ می‌کنند. فعال بودن این گزینه، نرخ کش‌بک محصول یا تنظیمات عمومی را اعمال می‌کند.
+            </p>
+          </div>
           <Field label="توضیحات">
             <input
               className={inputCls}
               value={form.descriptionFa}
               onChange={(e) => setForm({ ...form, descriptionFa: e.target.value })}
-              placeholder="مثلاً پیش‌پرداخت ۳۰٪ — بدون سود"
+              placeholder="مثلاً سه قسط مساوی — بدون سود"
             />
           </Field>
           <p className="text-[11px] leading-5 text-slate-400">

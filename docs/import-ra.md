@@ -103,3 +103,38 @@ Checks include rollback after early and late failures, corrected existing
 accounts, multi-format phone matching, duplicate source identities, all amounts
 and dates, confirmed settlements, exact overpayments, unchanged catalog data,
 absence of side effects, batch retry idempotency and changed-batch rejection.
+
+## Address completion after the successful import
+
+```powershell
+node scripts/build-ra-address-repair.mjs
+```
+
+This reads the exact source snapshot embedded in the delivered
+`import-ra-final.sql`, rather than re-reading a potentially changed SQLite file.
+It writes private `repair-ra-addresses.sql`, `addresses-review.json`, and
+`addresses-review.md`. The repair verifies the exact successful import audit
+fingerprint, resolves the already-created accounts again, creates/reuses rows in
+`customer_addresses`, and links the original imported orders through `address_id`.
+It never creates users, orders, payments or installments.
+
+Postal codes are separated from street text and Persian/Arabic digits are
+normalized. Missing codes stay null. The source's eleven-digit postal code is
+retained exactly and flagged for review. City/province values are populated only
+when a city is explicitly present in the street text and maps unambiguously;
+otherwise required text columns stay empty, without an invented location.
+Placeholder addresses are skipped. A placeholder source row sharing an imported
+account may use that account's one unambiguous real source address.
+
+Existing same-place compatible addresses are reused and missing fields filled.
+Different addresses, nonempty existing fields, existing defaults and orders with
+an address assigned after import are retained. The final summary reports any
+such order-address conflicts. The single atomic repair is idempotent and is
+covered by the integration test, including rollback after a late failure.
+
+Optional private `address-decisions.json` contains `skipAddressSourceIds` and
+`postalCodeOverrides`. Explicitly corrected codes must have ten digits; the
+original code remains in audit evidence. Address repair v2 supports both first
+application and a database where the earlier v1 address repair already ran.
+It reuses the same street address and changes only the original, explicitly
+corrected postal code; it does not create another address for that correction.

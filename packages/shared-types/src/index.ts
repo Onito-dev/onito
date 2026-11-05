@@ -1157,6 +1157,7 @@ export type VerifyReceiptBody = z.infer<typeof verifyReceiptBodySchema>;
 // ─── Installment ────────────────────────────────────────────────────────
 
 export const paymentPlanSchema = z.object({
+  cashbackEnabled: z.boolean().default(true),
   id: uuid(),
   slug: slug(),
   nameFa: z.string(),
@@ -1172,6 +1173,7 @@ export const paymentPlanSchema = z.object({
 export type PaymentPlan = z.infer<typeof paymentPlanSchema>;
 
 export const savePaymentPlanBodySchema = z.object({
+  cashbackEnabled: z.boolean().optional(),
   slug: slug().optional(),
   nameFa: z.string().min(1, "نام طرح الزامی است"),
   installmentCount: z.number().int().positive().max(60),

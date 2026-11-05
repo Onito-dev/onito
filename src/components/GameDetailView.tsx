@@ -134,7 +134,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
     discountAmount > 0
       ? Math.round((discountAmount / originalPriceToman) * 100)
       : 0;
-  const cashbackPercent = game.cashbackPercent ?? 0;
+  const cashbackPercent = currentPlan?.cashbackEnabled === false ? 0 : (game.cashbackPercent ?? 0);
   const cashbackAmount =
     cashbackPercent > 0 ? Math.round((currentPrice * cashbackPercent) / 100) : 0;
   const hasPromo = discountAmount > 0 || cashbackAmount > 0;
@@ -546,6 +546,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                             {selected && <span className="w-1.5 h-1.5 rounded-full bg-black" />}
                           </span>
                           <strong className="text-xs text-[var(--cs-text)]">{plan.title}</strong>
+                            {plan.cashbackEnabled === false && <span className="text-[11px] text-[var(--cs-text-muted)]">بدون کش‌بک</span>}
                         </div>
                         <span className="text-[10px] text-[var(--cs-text-muted)] block mt-1">
                           {plan.installmentCount > 1

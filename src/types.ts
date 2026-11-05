@@ -106,6 +106,7 @@ export interface InstallmentStage {
 }
 
 export interface InstallmentPlanConfig {
+  cashbackEnabled?: boolean;
   id: string;
   title: string;
   installmentCount: number; // e.g. 1 (نقدی), 2 (دو قسطه), 3 (سه قسطه), 4 (چهار قسطه), 6 (شش قسطه)

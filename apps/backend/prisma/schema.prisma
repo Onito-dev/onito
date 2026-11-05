@@ -709,6 +709,8 @@ model OrderItem {
   // Effective cashback rate (%) this line was sold with. NULL on rows that
   // predate per-product cashback → the policy rate applies at grant time.
   cashbackPercent    Int?    @map("cashback_percent")
+  // Plan eligibility at sale; later plan edits must not rewrite existing orders.
+  cashbackEnabled    Boolean @default(true) @map("cashback_enabled")
   // Pre-discount unit price at sale (the product's, or the chosen campaign
   // tier's). Snapshot like the cashback rate: `products.original_price_toman`
   // is live and editable, so a saving claim must never be re-read from it.
@@ -759,6 +761,7 @@ model PaymentPlan {
   // Monthly interest rate (percent) — simple interest over the whole term:
   // total interest = principal × monthlyRate% × installmentCount.
   interestRatePercent Decimal @default(0) @map("interest_rate_percent") @db.Decimal(5, 2)
+  cashbackEnabled   Boolean @default(true) @map("cashback_enabled")
   // Optional flat fee charged on EVERY installment (tomans), added on top of
   // the principal share. Both interest and fee may be combined or zero.
   fixedFeeToman     BigInt? @map("fixed_fee_toman")

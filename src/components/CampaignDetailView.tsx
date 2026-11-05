@@ -198,7 +198,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
     ? Math.round((discountPerUnitToman / originalBasePriceToman) * 100)
     : 0;
   const cashbackPercent =
-    campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0;
+    currentPlan?.cashbackEnabled === false ? 0 : (campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0);
   const cashbackAmount =
     cashbackPercent > 0
       ? Math.round((singleUnitTotalNominal * quantity * cashbackPercent) / 100)
@@ -718,6 +718,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                         <div>
                           <div className="flex items-center gap-2">
                             <strong className="text-xs font-black text-[var(--cs-text)]">{plan.title}</strong>
+                            {plan.cashbackEnabled === false && <span className="text-[11px] text-[var(--cs-text-muted)]">بدون کش‌بک</span>}
                             {plan.badgeText && (
                               <span className="text-[9px] bg-violet-500/20 text-violet-600 dark:text-violet-400 px-1.5 py-0.2 rounded font-bold">
                                 {plan.badgeText}

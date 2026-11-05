@@ -6,6 +6,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import pg from 'pg';
 import { readSource, applyPaymentConfirmations } from './inspect-ra.mjs';
 import { buildPayload, renderSql } from './build-ra-import.mjs';
+import { buildAddressPayload, renderAddressSql, extractAddress } from './build-ra-address-repair.mjs';
 
 const directory = path.resolve('.freebuff/ra-migration');
 const json = name => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'));
@@ -131,6 +132,60 @@ try {
   const changed = structuredClone(payload);changed.fingerprint = 'changed';
   await assert.rejects(client.query(renderSql(changed)), /different Ra import batch/);
   assert.deepEqual(await counts(), first);
+  const addressPayload=buildAddressPayload(payload);
+  const addressSql=renderAddressSql(addressPayload).replaceAll('address-repair:v2','address-repair:v1');
+  assert.equal(addressPayload.counts.usableAddresses,46);
+  assert.equal(addressPayload.counts.postalCodes,41);
+  assert.equal(extractAddress('0'),null);
+  assert.equal(extractAddress('تهران\nکد پستی: ۱۲۳۴۵۶۷۸۹۰').postalCode,'1234567890');
+  assert.equal(extractAddress('تهران\nکد پستی: ۱۲۳۴۵۶۷۸۹۰').fullAddress,'تهران');
+  assert.equal(addressPayload.people.find(p=>p.sourceId===42).address.postalCode,'14811638834');
+  const owner2=(await client.query('SELECT id FROM customers WHERE user_id=$1',[payload.customers.find(p=>p.id===2).expectedUserId])).rows[0].id;
+  const samePlace=randomUUID();
+  await client.query(`INSERT INTO customer_addresses(id,customer_id,recipient_name,phone,province,city,full_address,is_default)
+    VALUES($1,$2,'Existing recipient','09123456789','','',$3,true)`,[samePlace,owner2,original.customers.find(c=>c.id===2).address]);
+  const owner3=(await client.query('SELECT customer_id FROM orders WHERE id=$1',[uuidKey('sale:34')])).rows[0].customer_id;
+  const unrelated=randomUUID();
+  await client.query(`INSERT INTO customer_addresses(id,customer_id,recipient_name,phone,province,city,full_address,is_default)
+    VALUES($1,$2,'Current recipient','09123456780','تهران','تهران','نشانی جدید ثبت‌شده توسط مشتری',true)`,[unrelated,owner3]);
+  await client.query('UPDATE orders SET address_id=$1 WHERE id=$2',[unrelated,uuidKey('sale:34')]);
+  const brokenAddress=structuredClone(addressPayload);
+  brokenAddress.contracts.at(-1).customerSourceId=2;
+  await assert.rejects(client.query(renderAddressSql(brokenAddress)),/Order identity changed/);
+  assert.equal((await client.query('SELECT count(*)::integer n FROM customer_addresses')).rows[0].n,2,'late repair failure must roll back newly created addresses');
+  const addressDecisions={skipAddressSourceIds:[5,50],postalCodeOverrides:{'42':'1481638834'}};
+  const correctedAddresses=buildAddressPayload(payload,addressDecisions);
+  const correctedAddressSql=renderAddressSql(correctedAddresses);
+  assert.equal(correctedAddresses.people.find(p=>p.sourceId===42).address.postalCode,'1481638834');
+  await client.query('BEGIN');
+  await client.query(correctedAddressSql);
+  assert.equal((await client.query("SELECT count(*)::integer n FROM customer_addresses WHERE postal_code='1481638834'")).rows[0].n,1);
+  await client.query('ROLLBACK');
+  const addressesRun=await client.query(addressSql);
+  const addressSummary=JSON.parse(addressesRun.at(-1).rows[0].ra_address_repair_result);
+  assert.equal(addressSummary.addresses_created,45);
+  assert.equal(addressSummary.existing_same_place_addresses_reused,1);
+  assert.equal(addressSummary.orders_linked,47);
+  assert.equal(addressSummary.existing_order_addresses_retained,1);
+  assert.equal(addressSummary.orders_without_source_address.length,2);
+  assert.equal((await client.query('SELECT address_id FROM orders WHERE id=$1',[uuidKey('sale:34')])).rows[0].address_id,unrelated);
+  assert.equal((await client.query('SELECT postal_code FROM customer_addresses WHERE id=$1',[samePlace])).rows[0].postal_code,'6137794793');
+  assert.equal((await client.query('SELECT is_default FROM customer_addresses WHERE id=$1',[unrelated])).rows[0].is_default,true);
+  for(const person of addressPayload.people.filter(p=>p.address)) {
+    if(person.sourceId===2)continue;
+    const addresses=(await client.query('SELECT * FROM customer_addresses WHERE full_address=$1',[person.address.fullAddress])).rows;
+    assert.ok(addresses.some(a=>a.postal_code===person.address.postalCode&&a.province===person.address.province&&a.city===person.address.city),`Address/postal fields match for source ${person.sourceId}`);
+  }
+  const addressCount=(await client.query('SELECT count(*)::integer n FROM customer_addresses')).rows[0].n;
+  await client.query(addressSql);
+  assert.equal((await client.query('SELECT count(*)::integer n FROM customer_addresses')).rows[0].n,addressCount,'address retry is idempotent');
+  await client.query(correctedAddressSql);
+  assert.equal((await client.query('SELECT count(*)::integer n FROM customer_addresses')).rows[0].n,addressCount,'postal correction reuses the old address');
+  assert.equal((await client.query("SELECT count(*)::integer n FROM customer_addresses WHERE postal_code='1481638834'")).rows[0].n,1);
+  assert.equal((await client.query("SELECT count(*)::integer n FROM customer_addresses WHERE postal_code='14811638834'")).rows[0].n,0);
+  await client.query(correctedAddressSql);
+  assert.equal((await client.query('SELECT count(*)::integer n FROM customer_addresses')).rows[0].n,addressCount);
+  console.log('Address repair verified:',JSON.stringify(addressSummary));
   console.log(JSON.stringify({ passed: true, summary, verified: ['atomic rollback', 'ambiguous accounts', 'required existing accounts', 'phone formats', 'shared identity', 'all schedules and amounts', 'confirmed settlements', 'unknown dates', 'actual overpayment', 'catalog preservation', 'no side effects', 'idempotent retries', 'changed batch rejection'] }, null, 2));
 } finally {
   await client?.end();

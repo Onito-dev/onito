@@ -91,7 +91,7 @@ export function cartCashback(
         : 0;
     assignedCoupon += couponShare;
 
-    const rate = line.item.cashbackPercent ?? 0;
+    const rate = line.plan?.cashbackEnabled === false ? 0 : (line.item.cashbackPercent ?? 0);
     const eligible = Math.max(0, line.baseToman - Math.max(0, couponShare));
     const amount = rate > 0 ? Math.round((eligible * rate) / 100) : 0;
     byItemId[line.item.id] = amount;
