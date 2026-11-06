@@ -1,5 +1,7 @@
 "use client";
 
+import { groupShippingLines } from "@onito/shared-types/shipping";
+
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -98,7 +100,7 @@ export default function NewOrderPage() {
   const [addressChoice, setAddressChoice] = useState<string>("new");
   const [newAddress, setNewAddress] = useState({ ...EMPTY_ADDRESS });
   const [shippingMethods, setShippingMethods] = useState<Record<string, ShippingMethod[]>>({});
-  const [shippingMethodByLine, setShippingMethodByLine] = useState<Record<string, string>>({});
+  const [shippingMethodByGroup, setShippingMethodByGroup] = useState<Record<string, string>>({});
   const [shippingLoading, setShippingLoading] = useState(false);
   const [shippingError, setShippingError] = useState<string | null>(null);
   const [shippingRetry, setShippingRetry] = useState(0);
@@ -166,19 +168,21 @@ export default function NewOrderPage() {
     return () => { cancelled = true; };
   }, [api, shippingProductIds, shippingRetry]);
 
+  const shippingGroups = useMemo(() => groupShippingLines(lines, line => line.productId,
+    line => shippingMethods[line.productId] ?? []), [lines, shippingMethods]);
+  const shippingKey = (line: Line) => shippingGroups.find(group => group.lines.some(member => member.key === line.key))!.key;
   useEffect(() => {
-    setShippingMethodByLine(previous => {
+    setShippingMethodByGroup(previous => {
       const next: Record<string, string> = {};
-      for (const line of lines) {
-        const options = shippingMethods[line.productId] ?? [];
-        const chosen = options.find(method => method.id === previous[line.key]) ?? options[0];
-        if (chosen) next[line.key] = chosen.id;
+      for (const group of shippingGroups) {
+        const chosen = group.methods.find(method => method.id === previous[group.key]) ?? group.methods[0];
+        if (chosen) next[group.key] = chosen.id;
       }
       return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
     });
-  }, [lines, shippingMethods]);
+  }, [shippingGroups]);
 
-  const selectedShipping = (line: Line) => (shippingMethods[line.productId] ?? []).find(method => method.id === shippingMethodByLine[line.key]);
+  const selectedShipping = (line: Line) => (shippingMethods[line.productId] ?? []).find(method => method.id === shippingMethodByGroup[shippingKey(line)]);
 
   // Debounced customer search.
   useEffect(() => {
@@ -288,12 +292,12 @@ export default function NewOrderPage() {
 
   const estimatedTotal = useMemo(() => {
     const items = lines.reduce((sum, l) => sum + l.unitPriceToman * l.quantity, 0);
-    const fee = lines.reduce((sum, line) => {
-      const method = (shippingMethods[line.productId] ?? []).find(candidate => candidate.id === shippingMethodByLine[line.key]);
+    const fee = shippingGroups.reduce((sum, group) => {
+      const method = group.methods.find(candidate => candidate.id === shippingMethodByGroup[group.key]);
       return sum + (method?.pricingMode === "fixed" ? Number(method.baseCostToman) || 0 : 0);
     }, 0);
     return items + fee;
-  }, [lines, shippingMethods, shippingMethodByLine]);
+  }, [lines, shippingGroups, shippingMethodByGroup]);
 
   async function submit() {
     setSubmitError(null);
@@ -328,7 +332,7 @@ export default function NewOrderPage() {
       items: lines.map((l) => ({
         productId: l.productId,
         quantity: l.quantity,
-        shippingMethodId: shippingMethodByLine[l.key],
+        shippingMethodId: shippingMethodByGroup[shippingKey(l)],
         ...(l.installmentPlanId ? { installmentPlanId: l.installmentPlanId } : {}),
       })),
       // Manual override: let the backend accept lines the storefront cannot sell.
@@ -773,23 +777,23 @@ export default function NewOrderPage() {
         ) : null}
 
         <div className="mt-3 space-y-3">
-          <p className="text-xs leading-6 text-slate-500">روش ارسال هر محصول را جداگانه انتخاب کنید. هزینه هر ردیف یک‌بار محاسبه می‌شود و با تعداد کالا افزایش نمی‌یابد.</p>
+          <p className="text-xs leading-6 text-slate-500">محصولات عادی یک روش و یک هزینه ارسال مشترک دارند. فقط محصولات با تیک ارسال جداگانه، هزینه مستقل دارند.</p>
           {shippingLoading && <p className="text-xs text-slate-500">در حال دریافت روش‌های ارسال…</p>}
           {shippingError && <div role="alert" className="text-sm text-red-600">
             <p>{shippingError}</p>
             <button type="button" className="mt-1 underline" onClick={() => setShippingRetry(value => value + 1)}>تلاش دوباره</button>
           </div>}
-          {lines.map(line => <Field key={line.key} label={`روش ارسال — ${line.titleFa} *`}>
-            <select aria-label={`روش ارسال ${line.titleFa}`} value={shippingMethodByLine[line.key] ?? ""}
+          {shippingGroups.map(group => <Field key={group.key} label={group.separate ? `ارسال جداگانه — ${group.lines[0].titleFa} *` : "ارسال مشترک محصولات *"}>
+            <select aria-label={group.separate ? `ارسال جداگانه ${group.lines[0].titleFa}` : "ارسال مشترک محصولات"} value={shippingMethodByGroup[group.key] ?? ""}
               disabled={shippingLoading || Boolean(shippingError)}
-              onChange={event => setShippingMethodByLine(previous => ({ ...previous, [line.key]: event.target.value }))}
+              onChange={event => setShippingMethodByGroup(previous => ({ ...previous, [group.key]: event.target.value }))}
               className={inputCls}>
               <option value="">انتخاب روش ارسال…</option>
-              {(shippingMethods[line.productId] ?? []).map(method => <option key={method.id} value={method.id}>
+              {group.methods.map(method => <option key={method.id} value={method.id}>
                 {method.nameFa} — {method.pricingMode === "free" ? "رایگان" : method.pricingMode === "recipient_pays" ? "پس‌کرایه" : formatToman(Number(method.baseCostToman))}
               </option>)}
             </select>
-            {!shippingLoading && !shippingError && !(shippingMethods[line.productId]?.length) &&
+            {!shippingLoading && !shippingError && !group.methods.length &&
               <p role="alert" className="mt-1 text-xs text-red-600">برای این محصول روش ارسال فعالی وجود ندارد.</p>}
           </Field>)}
         </div>

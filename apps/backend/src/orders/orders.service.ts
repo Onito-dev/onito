@@ -962,6 +962,7 @@ export class OrdersService {
         // The per-product cashback rate is snapshotted onto the order item so
         // the rate the customer bought at is the rate the grant uses later.
         cashbackPercent: true,
+        useCustomShipping: true,
         installmentSupported: true,
         paymentPlans: { select: { paymentPlanId: true } },
       },
@@ -994,6 +995,7 @@ export class OrdersService {
               publisherId: true,
               cashbackPercent: true,
               status: true,
+              useCustomShipping: true,
               installmentSupported: true,
               paymentPlans: { select: { paymentPlanId: true } },
             },
@@ -1012,6 +1014,7 @@ export class OrdersService {
           originalPriceToman: c.product.originalPriceToman,
           publisherId: c.product.publisherId,
           cashbackPercent: c.product.cashbackPercent,
+          useCustomShipping: c.product.useCustomShipping,
           installmentSupported: c.product.installmentSupported,
           paymentPlans: c.product.paymentPlans,
         });
@@ -1098,11 +1101,7 @@ export class OrdersService {
        */
       shippingMethodId: string;
       /**
-       * True when the method came from the ITEM (the storefront's per-game
-       * selection) and therefore pays its own shipping fee. A method inherited
-       * from the request-level `shippingMethodId` is charged once for the whole
-       * order — preserving the panel/checkout behaviour that predates per-line
-       * selection.
+       * Only products explicitly marked for custom shipping pay separately.
        */
       separateShipping: boolean;
       publisherId: string;
@@ -1207,7 +1206,7 @@ export class OrdersService {
         campaignTierId: i.campaignTierId,
         installmentPlanId: i.installmentPlanId,
         shippingMethodId,
-        separateShipping: Boolean(i.shippingMethodId),
+        separateShipping: product.useCustomShipping,
         titleFa: product.titleFa,
         editionId: edition?.id,
         editionName: edition?.name,
@@ -1281,10 +1280,8 @@ export class OrdersService {
         : null;
       const discount = preparedCoupon?.discount ?? 0n;
 
-      // Resolve each chosen method ONCE, then charge:
-      //  · per GAME when the line carried its own selection (storefront), and
-      //  · once for the whole order when it only inherited the request-level
-      //    method (legacy storefront / panel), exactly as before.
+      // General products share one fee; custom-shipping products pay once per
+      // product, even when different editions/plans create multiple order lines.
       const feeByMethodId = new Map<string, bigint>();
       for (const item of resolvedItems) {
         feeByMethodId.set(
@@ -1293,14 +1290,17 @@ export class OrdersService {
         );
       }
       let shipFee = 0n;
-      let inheritedMethodFeeCharged = false;
+      const chargedGroups = new Map<string, string>();
       for (const item of resolvedItems) {
         const lineFee = feeByMethodId.get(item.shippingMethodId) ?? 0n;
-        if (item.separateShipping) {
+        const group = item.separateShipping ? item.productId : "shared";
+        const chosen = chargedGroups.get(group);
+        if (chosen && chosen !== item.shippingMethodId) {
+          throw new BadRequestException("برای محصولات با ارسال مشترک باید یک روش ارسال یکسان انتخاب کنید.");
+        }
+        if (!chosen) {
+          chargedGroups.set(group, item.shippingMethodId);
           shipFee += lineFee;
-        } else if (!inheritedMethodFeeCharged) {
-          shipFee += lineFee;
-          inheritedMethodFeeCharged = true;
         }
       }
       const finalPayable = totalItemsToman + shipFee - discount;

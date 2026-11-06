@@ -23,11 +23,11 @@ export default function ProductShippingFields({ enabled, methods, onChange }: {
           if (event.target.checked && methods.length === 0) add();
           else onChange(event.target.checked, methods);
         }} className="h-4 w-4 accent-violet-600" />
-        روش‌ها و هزینه‌های اختصاصی برای این محصول
+        ارسال جداگانه این محصول
       </label>
       <p className="mt-2 text-xs leading-6 text-slate-500">
-        {enabled ? "خریدار فقط از روش‌های زیر انتخاب می‌کند. هزینه ارسال برای هر ردیف محصول یک‌بار محاسبه می‌شود و با تعداد کالا افزایش نمی‌یابد. پس‌کرایه هنگام تحویل پرداخت می‌شود."
-          : "این محصول از روش‌ها و هزینه‌های عمومی ارسال فروشگاه استفاده می‌کند."}
+        {enabled ? "هزینه ارسال این محصول جدا از ارسال مشترک سفارش و فقط یک‌بار محاسبه می‌شود؛ تعداد و نسخه‌های کالا هزینه را افزایش نمی‌دهند. روش‌ها و هزینه‌های اختصاصی را در زیر تعیین کنید. پس‌کرایه هنگام تحویل پرداخت می‌شود."
+          : "این محصول همراه سایر محصولات عادی با یک روش و یک هزینه ارسال مشترک فرستاده می‌شود."}
       </p>
       {enabled && <div className="mt-4 space-y-3">
         {methods.map((method, index) => (

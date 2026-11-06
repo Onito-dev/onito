@@ -35,7 +35,7 @@ import {
 import { ReceiptImageUploader } from './ReceiptImageUploader';
 import { useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
-import { shippingCarrierLabel } from '@onito/shared-types/shipping';
+import { groupShippingLines, shippingCarrierLabel } from '@onito/shared-types/shipping';
 
 interface CheckoutViewProps {
   items: CartItem[];
@@ -63,6 +63,7 @@ const cashPlan: InstallmentPlanConfig = {
 };
 
 type ShippingMethodOption = {
+  productId?: string | null;
   id: string;
   nameFa: string;
   carrier?: string;
@@ -157,15 +158,12 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   const [couponLoading, setCouponLoading] = useState(false);
   const discountAmount = appliedCoupon?.discountToman ?? 0;
   const couponCode = appliedCoupon?.code ?? '';
-  // Shipping methods come from the backend's public endpoint. The choice is
-  // PER GAME (`item.id` → method id): one order can send one title by post and
-  // another by express. The fee shown is exactly what the server re-resolves
-  // from each line's method when it creates the order.
+  // Public methods identify shared shipping and explicitly separate products.
   const [shippingMethods, setShippingMethods] = useState<Record<string, ShippingMethodOption[]>>({});
   const [shippingLoading, setShippingLoading] = useState(true);
   const [shippingError, setShippingError] = useState<string | null>(null);
   const [shippingRetry, setShippingRetry] = useState(0);
-  const [shippingMethodByItem, setShippingMethodByItem] = useState<Record<string, string>>({});
+  const [shippingMethodByGroup, setShippingMethodByGroup] = useState<Record<string, string>>({});
   // The wallet balance comes from the BACKEND (`GET /api/wallet`), never from
   // an invented local number: the server is what debits it at order time.
   const { wallet, refresh: refreshWallet } = useWallet();
@@ -297,30 +295,18 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
     return () => controller.abort();
   }, [shippingProductIds, shippingRetry]);
 
-  // Seed/repair one choice per cart line. Existing customer choices are kept;
-  // removed lines are dropped and a deactivated method falls back to the first
-  // active one. The guard returns the SAME object when nothing changed, so this
-  // effect cannot loop.
+  const shippingGroups = useMemo(() => groupShippingLines(items, item => item.gameId,
+    item => shippingMethods[item.gameId] ?? []), [items, shippingMethods]);
   useEffect(() => {
-    setShippingMethodByItem((previous) => {
+    setShippingMethodByGroup(previous => {
       const next: Record<string, string> = {};
-      let changed = false;
-      for (const item of items) {
-        const methods = shippingMethods[item.gameId] ?? [];
-        const current = previous[item.id];
-        if (current && methods.some(method => method.id === current)) {
-          next[item.id] = current;
-        } else if (methods[0]) {
-          next[item.id] = methods[0].id;
-          changed = true;
-        } else if (current) {
-          changed = true;
-        }
+      for (const group of shippingGroups) {
+        const method = group.methods.find(method => method.id === previous[group.key]) ?? group.methods[0];
+        if (method) next[group.key] = method.id;
       }
-      if (Object.keys(previous).length !== Object.keys(next).length) changed = true;
-      return changed ? next : previous;
+      return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
     });
-  }, [items, shippingMethods]);
+  }, [shippingGroups]);
 
   // Every line is priced with the backend formula (unitPrice × quantity +
   // add-ons, charged once per line) and its resolved plan, so the numbers shown
@@ -335,21 +321,14 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
     [lines]
   );
 
-  // Each line's own method and fee. The server receives one method id per item
-  // and sums the same fees, so the invoice cannot drift from this card.
-  const shippingByLine = useMemo(
-    () =>
-      itemLines.map((line) => {
-        const method = (shippingMethods[line.item.gameId] ?? []).find(
-          (candidate) => candidate.id === shippingMethodByItem[line.item.id],
-        );
-        return { line, method, feeToman: shippingMethodFee(method) };
-      }),
-    [itemLines, shippingMethodByItem, shippingMethods],
-  );
-  const shippingFee = shippingByLine.reduce((sum, line) => sum + line.feeToman, 0);
+  const shippingByGroup = useMemo(() => shippingGroups.map(group => {
+    const line = itemLines.find(line => line.item.id === group.lines[0].id)!;
+    const method = group.methods.find(candidate => candidate.id === shippingMethodByGroup[group.key]);
+    return { ...group, line, method, feeToman: shippingMethodFee(method) };
+  }), [shippingGroups, itemLines, shippingMethodByGroup]);
+  const shippingFee = shippingByGroup.reduce((sum, group) => sum + group.feeToman, 0);
   const allShippingSelected =
-    !shippingLoading && !shippingError && itemLines.length > 0 && shippingByLine.every((line) => Boolean(line.method));
+    !shippingLoading && !shippingError && itemLines.length > 0 && shippingByGroup.every((line) => Boolean(line.method));
 
   const totals = summarizeCart(lines, discountAmount, shippingFee);
   // What the same cart costs without the coupon: the difference is the part of
@@ -576,7 +555,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
     setAuthRequired(false);
 
     if (!allShippingSelected) {
-      alert('برای هر بازی روش ارسال را انتخاب کنید.');
+      alert('روش ارسال مشترک و محصولات با ارسال جداگانه را انتخاب کنید.');
       return;
     }
 
@@ -638,7 +617,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
             installmentPlanId: line.plan.installmentCount > 1 ? line.plan.id : undefined,
             // The method chosen FOR THIS GAME; the server prices every line
             // from its own method and sums the fees.
-            shippingMethodId: shippingMethodByItem[line.item.id],
+            shippingMethodId: shippingMethodByGroup[shippingGroups.find(group => group.lines.some(item => item.id === line.item.id))!.key],
             addons: line.item.selectedAddons?.map(addon => ({ addonId: addon.addonId, quantity: 1 })),
           })),
           couponCode,
@@ -745,13 +724,13 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
     }
   };
 
-  return { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByItem, setShippingMethodByItem, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByLine, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder };
+  return { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder };
 }
 
 export type CheckoutModel = ReturnType<typeof useCheckout>;
 
 export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
-  const { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByItem, setShippingMethodByItem, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByLine, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder } = useCheckout(props);
+  const { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder } = useCheckout(props);
 
   // Direct /checkout visits (or a cart cleared in another tab) should not show
   // a full payment form for nothing. Keep this after every hook, before the
@@ -1104,12 +1083,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
             )}
           </CheckoutSection>
 
-          {/* Shipping method PER GAME — each line sends its own method id and
-              the server charges exactly the fee shown for that line. */}
+          {/* One shared shipment plus explicitly separate products. */}
           <CheckoutSection
             icon={<Truck className="h-5 w-5" />}
             title="روش ارسال"
-            description="برای هر بازی می‌توانید روش ارسال جداگانه انتخاب کنید."
+            description="هزینه ارسال محصولات عادی فقط یک‌بار است؛ محصولات مشخص‌شده ارسال جداگانه دارند."
           >
             {shippingLoading ? (
               <div className="flex items-center gap-2 rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4 text-sm text-[var(--cs-text-muted)]">
@@ -1123,16 +1101,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
               </div>
             ) : (
               <div className="space-y-3">
-                {shippingByLine.map(({ line, method: chosenMethod }) => (
+                {shippingByGroup.map(({ key, lines: groupItems, methods, separate, line, method: chosenMethod }) => (
                   <div
-                    key={line.item.id}
+                    key={key}
                     className="rounded-2xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)] p-4"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <strong className="block text-sm font-black text-[var(--cs-text)]">{line.item.gameTitleFa}</strong>
+                        <strong className="block text-sm font-black text-[var(--cs-text)]">{separate ? `ارسال جداگانه — ${line.item.gameTitleFa}` : 'ارسال مشترک محصولات'}</strong>
                         <span className="mt-0.5 block text-xs text-[var(--cs-text-muted)]">
-                          {formatNumberFa(line.item.quantity)} عدد
+                          {groupItems.map(item => `${item.gameTitleFa} (${formatNumberFa(item.quantity)} عدد)`).join('، ')}
                         </span>
                       </div>
                       <span
@@ -1147,10 +1125,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
                     </div>
 
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {(shippingMethods[line.item.gameId] ?? []).length === 0 && (
+                      {methods.length === 0 && (
                         <p role="alert" className="text-sm text-amber-700">برای این محصول روش ارسال فعالی وجود ندارد؛ امکان ثبت سفارش آن فعلاً فراهم نیست.</p>
                       )}
-                      {(shippingMethods[line.item.gameId] ?? []).map((method) => {
+                      {methods.map((method) => {
                         const selected = chosenMethod?.id === method.id;
                         return (
                           <label
@@ -1164,13 +1142,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
                             <span className="flex min-w-0 items-center gap-2.5">
                               <input
                                 type="radio"
-                                name={`shippingMethod-${line.item.id}`}
+                                name={`shippingMethod-${key}`}
                                 value={method.id}
                                 checked={selected}
                                 onChange={() =>
-                                  setShippingMethodByItem((previous) => ({
+                                  setShippingMethodByGroup((previous) => ({
                                     ...previous,
-                                    [line.item.id]: method.id,
+                                    [key]: method.id,
                                   }))
                                 }
                                 className="h-4 w-4 shrink-0 accent-violet-600"
@@ -1468,14 +1446,14 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
 
               <div className="flex items-center justify-between gap-3">
                 <span>
-                  هزینه ارسال{shippingByLine.length > 1 ? ` (${formatNumberFa(shippingByLine.length)} مرسوله)` : ''}
+                  هزینه ارسال{shippingByGroup.length > 1 ? ` (${formatNumberFa(shippingByGroup.length)} مرسوله)` : ''}
                 </span>
                 <span className="shrink-0">
                   {shippingFee > 0 ? (
                     formatToman(shippingFee)
                   ) : !allShippingSelected ? (
                     <span className="text-[var(--cs-text-muted)]">در حال دریافت</span>
-                  ) : shippingByLine.some((line) => line.method?.pricingMode === 'recipient_pays') ? (
+                  ) : shippingByGroup.some((line) => line.method?.pricingMode === 'recipient_pays') ? (
                     <strong className="font-bold text-amber-600 dark:text-amber-400">پس‌کرایه</strong>
                   ) : (
                     <strong className="font-bold text-emerald-600 dark:text-emerald-400">رایگان</strong>

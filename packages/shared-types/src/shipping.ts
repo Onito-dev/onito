@@ -64,3 +64,21 @@ export function shipmentTrackingUrl(carrier?: string | null, customUrl?: string 
   const key = resolveShippingCarrier(carrier);
   return Object.hasOwn(portals, key) ? portals[key] : safeTrackingUrl(customUrl);
 }
+
+/** General products share one shipment; custom-shipping products form their own group. */
+export function groupShippingLines<T, M extends { productId?: string | null }>(
+  lines: T[],
+  productId: (line: T) => string,
+  methodsFor: (line: T) => M[],
+): { key: string; lines: T[]; methods: M[]; separate: boolean }[] {
+  const groups = new Map<string, { key: string; lines: T[]; methods: M[]; separate: boolean }>();
+  for (const line of lines) {
+    const methods = methodsFor(line);
+    // Keep unavailable products visible so they cannot silently join a valid group.
+    const key = methods.length ? methods[0].productId || "shared" : `unavailable:${productId(line)}`;
+    const group = groups.get(key);
+    if (group) group.lines.push(line);
+    else groups.set(key, { key, lines: [line], methods, separate: Boolean(methods[0]?.productId) });
+  }
+  return [...groups.values()];
+}

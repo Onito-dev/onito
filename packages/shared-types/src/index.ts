@@ -214,6 +214,7 @@ export type ShipmentStatus = z.infer<typeof shipmentStatusEnum>;
 
 export const shippingMethodSchema = z.object({
   id: uuid(),
+  productId: uuid().nullish(),
   nameFa: z.string().min(1),
   carrier: z.string().optional(),
   pricingMode: shippingPricingModeEnum,
@@ -225,7 +226,7 @@ export const shippingMethodSchema = z.object({
 export type ShippingMethod = z.infer<typeof shippingMethodSchema>;
 
 export const createShippingMethodBodySchema = shippingMethodSchema
-  .omit({ id: true, createdAt: true, updatedAt: true })
+  .omit({ id: true, productId: true, createdAt: true, updatedAt: true })
   .extend({
     nameFa: z.string().min(1),
     pricingMode: shippingPricingModeEnum.default("fixed"),
@@ -235,7 +236,7 @@ export const createShippingMethodBodySchema = shippingMethodSchema
 export type CreateShippingMethodBody = z.infer<typeof createShippingMethodBodySchema>;
 
 export const updateShippingMethodBodySchema = shippingMethodSchema
-  .omit({ id: true, createdAt: true, updatedAt: true })
+  .omit({ id: true, productId: true, createdAt: true, updatedAt: true })
   .partial();
 export type UpdateShippingMethodBody = z.infer<typeof updateShippingMethodBodySchema>;
 
@@ -692,6 +693,7 @@ export const productSchema = z.object({
   minAdvanceDepositPercent: z.number().int().optional(),
   /** Per-product cashback override; null = the global cashback policy rate. */
   cashbackPercent: z.number().int().min(0).max(100).nullable().optional(),
+  /** Separate shipment and fee for this product; otherwise use shared order shipping. */
   useCustomShipping: z.boolean().optional(),
   shippingMethods: z.array(productShippingMethodBodySchema).max(20).optional(),
   createdAt: timestamptz(),
@@ -941,9 +943,9 @@ export const createOrderBodySchema = z.object({
         quantity: z.number().int().positive(),
         installmentPlanId: uuid().optional(),
         /**
-         * Shipping method for THIS line. The storefront lets the buyer pick a
-         * method per game; when omitted, the order-level `shippingMethodId`
-         * below is used as the legacy/panel fallback.
+         * Method selected for this product's shipping group. General products
+         * share one choice and fee; custom-shipping products pay separately.
+         * When omitted, use the order-level `shippingMethodId` fallback.
          */
         shippingMethodId: uuid().optional(),
         addons: z.array(orderItemAddonInputSchema).optional(),

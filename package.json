@@ -32,6 +32,7 @@
     "test:reports:woocommerce-fees": "node scripts/test-woocommerce-fee-report.cjs",
     "test:orders:ui": "node scripts/test-admin-order-ui.mjs",
     "test:orders:tracking": "node scripts/test-shipment-tracking.cjs",
+    "test:shipping:shared": "node scripts/test-shared-shipping.cjs",
     "test:shipping:products": "node scripts/test-product-shipping.mjs",
     "test:seo:indexing": "node scripts/check-seo-indexing.mjs",
     "test:seo:storefront": "node scripts/check-seo-storefront.mjs",
