@@ -481,7 +481,8 @@ export default function App({ children, designPreview = false, storefrontBasePat
     game: BoardGame,
     selectedEdition?: GameEdition,
     selectedPlan?: InstallmentPlanConfig,
-    quantity = 1
+    quantity = 1,
+    selectedAddons: SelectedAddon[] = []
   ) => {
     // Sold-out tracked games must never enter the cart (the card/detail buttons
     // are disabled too — this is the last line of defense; the backend order
@@ -506,13 +507,15 @@ export default function App({ children, designPreview = false, storefrontBasePat
     const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;
     const planId = isInstallment ? selectedPlan!.id : '';
 
-    // A line is identified by product + edition + chosen plan: switching the
-    // plan must create its own line (the plan belongs to the line).
+    const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.priceToman, 0);
+    const addonKey = (addons: SelectedAddon[] = []) => addons.map(addon => addon.addonId).sort().join('|');
+    // Different add-on selections must stay on separate cart lines.
     const existingIndex = cart.findIndex(
       item =>
         item.gameId === game.id &&
         item.editionId === edition?.id &&
-        (item.selectedInstallmentPlanId || '') === planId
+        (item.selectedInstallmentPlanId || '') === planId &&
+        addonKey(item.selectedAddons) === addonKey(selectedAddons)
     );
 
     if (existingIndex > -1) {
@@ -521,7 +524,7 @@ export default function App({ children, designPreview = false, storefrontBasePat
       setCart(updated);
     } else {
       const breakdown = isInstallment
-        ? calculateInstallmentBreakdown(unitPrice, selectedPlan!)
+        ? calculateInstallmentBreakdown(unitPrice * quantity + addonsTotal, selectedPlan!)
         : undefined;
       const newItem: CartItem = {
         id: `cart_item_${Date.now()}`,
@@ -535,6 +538,8 @@ export default function App({ children, designPreview = false, storefrontBasePat
         editionId: edition?.id,
         editionName: edition?.name,
         unitPriceToman: unitPrice,
+        selectedAddons,
+        addonsTotalPriceToman: addonsTotal,
         // The rate comes from the public catalog, i.e. exactly what the server
         // will snapshot for this line at order time.
         cashbackPercent: game.cashbackPercent ?? 0,

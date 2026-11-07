@@ -10,7 +10,7 @@ export interface PreviewStore {
   loading: boolean; catalogError: boolean; user: User;
   items: CartItem[]; setItems: Dispatch<SetStateAction<CartItem[]>>; cartReady: boolean;
   paymentPlans: PublicPaymentPlan[];
-  addGame: (game: BoardGame, edition?: GameEdition, plan?: InstallmentPlanConfig, quantity?: number) => void;
+  addGame: (game: BoardGame, edition?: GameEdition, plan?: InstallmentPlanConfig, quantity?: number, addons?: SelectedAddon[]) => void;
   pledge: (campaign: KickstarterCampaign, tier: CampaignTier) => void;
   preorder: (campaign: KickstarterCampaign, addons: SelectedAddon[], plan: InstallmentPlanConfig, quantity?: number) => void;
   selectedCampaign: KickstarterCampaign | null;
