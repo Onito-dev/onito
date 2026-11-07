@@ -36,6 +36,9 @@ function AuthPreview({ register }: { register: boolean }) {
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
+  const [passwordMode, setPasswordMode] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [seconds, setSeconds] = useState(0);
@@ -53,6 +56,18 @@ function AuthPreview({ register }: { register: boolean }) {
   }
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy) return;
+    if (passwordMode) {
+      const normalized = phoneNumber(phone);
+      if (!/^09\d{9}$/.test(normalized)) { setError('شماره موبایل معتبر وارد کن.'); phoneInput.current?.focus(); return; }
+      if (!password) { setError('رمز عبور را وارد کن.'); return; }
+      setBusy(true); setError('');
+      try {
+        await auth.login(normalized, password);
+        router.push(pathname.startsWith(storefrontBase + '/orders') ? pathname : store.items.length ? '/design-preview/checkout' : '/design-preview/account');
+      } catch (err) { setError(err instanceof Error ? err.message : 'ورود ناموفق بود.'); }
+      finally { setBusy(false); }
+      return;
+    }
     if (step === 'phone') { await sendCode(); return; }
     if (!/^\d{5}$/.test(digits(code))) { setError('کد تأیید پنج‌رقمی را وارد کن.'); return; }
     setBusy(true); setError('');
@@ -66,12 +81,14 @@ function AuthPreview({ register }: { register: boolean }) {
   return <main className={s.authMain}>
     <Link href="/design-preview/shop" className={s.back}><ChevronLeft size={15} /> برگشت به بازی‌ها</Link>
     <div className={s.authLayout}>
-      <section className={s.authCard} aria-labelledby="auth-title"><span className={s.authIcon}>{step === 'phone' ? <Smartphone size={24} /> : <ShieldCheck size={24} />}</span><div className={s.steps} aria-label={`مرحلهٔ ${step === 'phone' ? '۱' : '۲'} از ۲`}><span className={s.stepDone} /><span className={step === 'code' ? s.stepDone : ''} /></div><h1 id="auth-title">{step === 'code' ? 'کد تأیید را وارد کن.' : register ? 'به جمع اونیتو خوش اومدی.' : 'خوش برگشتی!'}</h1><p className={s.authIntro}>{step === 'code' ? <>کد مربوط به شمارهٔ <b dir="ltr">{phone}</b> را وارد کن.</> : 'با شماره موبایلت ادامه بده؛ بدون نیاز به رمز عبور.'}</p>
+      <section className={s.authCard} aria-labelledby="auth-title"><span className={s.authIcon}>{step === 'phone' ? <Smartphone size={24} /> : <ShieldCheck size={24} />}</span><div className={s.steps} aria-label={`مرحلهٔ ${step === 'phone' ? '۱' : '۲'} از ۲`}><span className={s.stepDone} /><span className={step === 'code' ? s.stepDone : ''} /></div><h1 id="auth-title">{step === 'code' ? 'کد تأیید را وارد کن.' : register ? 'به جمع اونیتو خوش اومدی.' : 'خوش برگشتی!'}</h1><p className={s.authIntro}>{passwordMode ? 'با شماره موبایل و رمز عبور حساب ناشرت وارد شو و خریدهایت را از همین حساب انجام بده.' : step === 'code' ? <>کد مربوط به شمارهٔ <b dir="ltr">{phone}</b> را وارد کن.</> : 'با شماره موبایلت ادامه بده؛ بدون نیاز به رمز عبور.'}</p>
         <form onSubmit={submit} noValidate>
-          {step === 'phone' ? <div className={s.field}><label htmlFor="auth-phone">شماره موبایل</label><input ref={phoneInput} id="auth-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="۰۹۱۲۳۴۵۶۷۸۹" dir="ltr" value={phone} onChange={e => { setPhone(e.target.value); setError(''); }} maxLength={20} aria-invalid={!!error} aria-describedby={error ? 'auth-error auth-hint' : 'auth-hint'} /><small id="auth-hint">کد تأیید به همین شماره پیامک می‌شود.</small></div> : <><div className={s.field}><label htmlFor="auth-code">کد تأیید ۵ رقمی</label><input ref={codeInput} id="auth-code" className={s.codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" dir="ltr" value={code} maxLength={5} onChange={e => { setCode(digits(e.target.value).replace(/\D/g, '')); setError(''); }} aria-invalid={!!error} aria-describedby={error ? 'auth-error demo-code' : 'demo-code'} /><small id="demo-code">کد پیامک‌شده را وارد کن.</small></div>{needsRegister && <div className={s.field}><label htmlFor="auth-name">نام نمایشی <span>(اختیاری)</span></label><input id="auth-name" autoComplete="nickname" maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="دوست داری چی صدات کنیم؟" /></div>}<div className={s.codeActions}><button type="button" onClick={() => { setStep('phone'); setCode(''); setError(''); }}>ویرایش شماره</button><button type="button" disabled={seconds > 0 || busy} onClick={() => { void sendCode(); }}>{seconds > 0 ? `ارسال مجدد تا ${money(seconds)} ثانیه` : 'دریافت دوبارهٔ کد تأیید'}</button></div></>}
+          {step === 'phone' ? <div className={s.field}><label htmlFor="auth-phone">شماره موبایل</label><input ref={phoneInput} id="auth-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="۰۹۱۲۳۴۵۶۷۸۹" dir="ltr" value={phone} onChange={e => { setPhone(e.target.value); setError(''); }} maxLength={20} aria-invalid={!!error} aria-describedby={error ? 'auth-error auth-hint' : 'auth-hint'} /><small id="auth-hint">{passwordMode ? 'همان شمارهٔ حساب ناشر را وارد کن.' : 'کد تأیید به همین شماره پیامک می‌شود.'}</small></div> : <><div className={s.field}><label htmlFor="auth-code">کد تأیید ۵ رقمی</label><input ref={codeInput} id="auth-code" className={s.codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" dir="ltr" value={code} maxLength={5} onChange={e => { setCode(digits(e.target.value).replace(/\D/g, '')); setError(''); }} aria-invalid={!!error} aria-describedby={error ? 'auth-error demo-code' : 'demo-code'} /><small id="demo-code">کد پیامک‌شده را وارد کن.</small></div>{needsRegister && <div className={s.field}><label htmlFor="auth-name">نام نمایشی <span>(اختیاری)</span></label><input id="auth-name" autoComplete="nickname" maxLength={50} value={name} onChange={e => setName(e.target.value)} placeholder="دوست داری چی صدات کنیم؟" /></div>}<div className={s.codeActions}><button type="button" onClick={() => { setStep('phone'); setCode(''); setError(''); }}>ویرایش شماره</button><button type="button" disabled={seconds > 0 || busy} onClick={() => { void sendCode(); }}>{seconds > 0 ? `ارسال مجدد تا ${money(seconds)} ثانیه` : 'دریافت دوبارهٔ کد تأیید'}</button></div></>}
+          {passwordMode && <div className={s.field}><label htmlFor="auth-password">رمز عبور</label><input id="auth-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" dir="ltr" value={password} onChange={e => { setPassword(e.target.value); setError(''); }} aria-invalid={!!error} aria-describedby={error ? 'auth-error' : undefined} /><div className={s.codeActions}><button type="button" aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)}>{showPassword ? 'پنهان کردن رمز' : 'نمایش رمز'}</button></div></div>}
           {error && <p id="auth-error" className={s.error} role="alert">{error}</p>}
-          <button className={s.primary} type="submit" disabled={busy}>{busy ? "در حال بررسی…" : step === 'phone' ? 'دریافت کد تأیید' : needsRegister ? 'ساخت حساب' : 'ورود به حساب'}<ArrowLeft size={18} /></button>
+          <button className={s.primary} type="submit" disabled={busy}>{busy ? "در حال بررسی…" : passwordMode ? 'ورود با رمز عبور' : step === 'phone' ? 'دریافت کد تأیید' : needsRegister ? 'ساخت حساب' : 'ورود به حساب'}<ArrowLeft size={18} /></button>
         </form>
+        <div className={s.codeActions}><button type="button" disabled={busy} onClick={() => { setPasswordMode(v => !v); setStep('phone'); setCode(''); setPassword(''); setShowPassword(false); setError(''); }}>{passwordMode ? 'ورود با کد پیامکی' : 'ناشر هستی؟ ورود با رمز عبور'}</button></div>
         {process.env.NODE_ENV === 'development' && <div className={s.demoLogin}>
           <button type="button" className={s.demoButton} disabled={busy} onClick={() => { auth.loginDemo(); router.push('/design-preview/account'); }}><UserRound size={18} />ورود آزمایشی بدون پیامک</button>
           <small>با حساب نمونه، پنل کاربری را بررسی کن.</small>

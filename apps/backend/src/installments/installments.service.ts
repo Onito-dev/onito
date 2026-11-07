@@ -975,6 +975,14 @@ export class InstallmentsService {
     });
     if (!installment) throw new NotFoundException("قسط یافت نشد.");
 
+    // A publisher can also be the buyer, including purchases from other publishers.
+    if (installment.order.customer.userId === user.id) {
+      if (installment.order.orderStatus === "cancelled") {
+        throw new NotFoundException("قسط یافت نشد.");
+      }
+      return;
+    }
+
     if (isPublisher(user)) {
       const owned = await this.prisma.orderItem.findFirst({
         where: {

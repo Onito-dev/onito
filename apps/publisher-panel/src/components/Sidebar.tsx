@@ -135,6 +135,14 @@ export default function Sidebar() {
         })}
       </nav>
 
+      <a
+        href={`${(process.env.NEXT_PUBLIC_STOREFRONT_URL || (process.env.NODE_ENV === "production" ? "https://onito.ir" : "http://localhost:3000")).replace(/\/$/, "")}/profile`}
+        className="mx-3 mb-3 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sky-700 hover:bg-sky-50"
+      >
+        <ShoppingCart className="h-[18px] w-[18px]" />
+        پنل مشتری و خرید شخصی
+      </a>
+
       {/* User — signed out, this is a sign-in prompt, never a fake identity. */}
       <div className="border-t border-slate-200 p-4">
         {me?.user ? (

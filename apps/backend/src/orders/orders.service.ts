@@ -508,7 +508,12 @@ export class OrdersService {
       }
     }
 
-    if (isPublisher(user)) {
+    // Publishers retain customer access to their own purchases from any seller.
+    const isOwnPurchase = order.customer.userId === user.id;
+    if (isPublisher(user) && isOwnPurchase && order.orderStatus === "cancelled") {
+      throw new NotFoundException("سفارش یافت نشد.");
+    }
+    if (isPublisher(user) && !isOwnPurchase) {
       const hasOwnProduct = order.items.some(
         (i) => i.product.publisherId === user.publisherId
       );
