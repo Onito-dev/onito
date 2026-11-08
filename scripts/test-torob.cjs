@@ -94,6 +94,15 @@ const originalFetch = global.fetch;
 async function main() {
   verifyTorobJwt(jwt(), '1', 'api.example.ir', pub, now);
   verifyTorobJwt(jwt({}, { v: '1' }), '1', 'api.example.ir', pub, now);
+  // Support's signed fixture (2026-11-07): use its validity window so this stays deterministic.
+  const supportToken = 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCIsInYiOiIxIn0.eyJhdWQiOiJvbml0by5pciIsImV4cCI6MTc5NDE0OTExMSwibmJmIjoxNzk0MDI4ODExfQ.cfqM3541Fmy3R82EaRhQ8hNc9FbVIO6pMJMtlo7x6ZI93rnlYXRTYO3exNOYxgG-IaQ2E4rj7pPPxeixFBr0Cg';
+  verifyTorobJwt(supportToken, '1', 'onito.ir', undefined, 1794028811);
+  assert.throws(() => verifyTorobJwt(supportToken, '1', 'api.onito.ir', undefined, 1794028811), UnauthorizedException);
+  assert.throws(() => verifyTorobJwt(supportToken, '1', 'onito.ir', undefined, 1794028810), UnauthorizedException);
+  assert.throws(() => verifyTorobJwt(supportToken, '1', 'onito.ir', undefined, 1794149111), UnauthorizedException);
+  const changedAudience = supportToken.split('.');
+  changedAudience[1] = Buffer.from(JSON.stringify({ aud: 'api.onito.ir', exp: 1794149111, nbf: 1794028811 })).toString('base64url');
+  assert.throws(() => verifyTorobJwt(changedAudience.join('.'), '1', 'api.onito.ir', undefined, 1794028811), UnauthorizedException);
   for (const [token, version, audience] of [[jwt({ exp: now }), '1', 'api.example.ir'], [jwt({ nbf: now + 1 }), '1', 'api.example.ir'], [jwt({ aud: 'other.ir' }), '1', 'api.example.ir'], [jwt({ exp: null }), '1', 'api.example.ir'], [jwt({ nbf: null }), '1', 'api.example.ir'], [jwt({}, { alg: 'none' }), '1', 'api.example.ir'], [jwt({}, { v: 2 }), '1', 'api.example.ir'], [jwt(), '2', 'api.example.ir'], ['broken', '1', 'api.example.ir'], [jwt().slice(0, -10) + 'tampered', '1', 'api.example.ir']]) assert.throws(() => verifyTorobJwt(token, version, audience, pub, now));
   const token = encryptToken('confidential'); assert.equal(decryptToken(token), 'confidential'); assert(!token.includes('confidential'));
   const parts = token.split('.'); parts[1] = Buffer.alloc(16).toString('base64url'); assert.throws(() => decryptToken(parts.join('.')));
