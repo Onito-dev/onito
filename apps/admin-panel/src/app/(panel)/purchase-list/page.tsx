@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Printer, Search, Trash2 } from "lucide-react";
+import { Plus, Printer, Save, FolderOpen, Search, Trash2 } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import type { Product } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
@@ -9,11 +9,19 @@ import { formatToman } from "@/lib/format";
 import { inputCls } from "@/components/ui";
 
 type Line = { key: string; productId?: string; titleFa: string; titleEn: string; quantity: string; unitPrice?: number };
+type SavedList = { id: string; name: string; savedAt: string; date: string; phone: string; address: string; lines: Line[] };
+function isSavedList(value: unknown): value is SavedList {
+  if (!value || typeof value !== "object") return false;
+  const item = value as SavedList;
+  return [item.id, item.name, item.savedAt, item.date, item.phone, item.address].every(v => typeof v === "string") && Array.isArray(item.lines) && item.lines.every(line =>
+    line && typeof line.key === "string" && typeof line.titleFa === "string" && typeof line.titleEn === "string" && typeof line.quantity === "string" &&
+    (line.productId === undefined || typeof line.productId === "string") && (line.unitPrice === undefined || (typeof line.unitPrice === "number" && Number.isFinite(line.unitPrice) && line.unitPrice >= 0)));
+}
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition-colors";
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm";
 
 export default function PurchaseListPage() {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -22,6 +30,68 @@ export default function PurchaseListPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
+
+  const [savedLists, setSavedLists] = useState<SavedList[]>([]);
+  const [listName, setListName] = useState("");
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const storageKey = me?.user.id ? `onito-purchase-lists-v1:${me.user.id}` : null;
+  const snapshot = JSON.stringify({ name: listName, date, phone, address, lines });
+  const dirty = baseline === null ? Boolean(listName || phone || address || lines.length) : baseline !== snapshot;
+
+  useEffect(() => {
+    setStorageReady(false);
+    setSavedLists([]);
+    setStorageError("");
+    if (!storageKey) return;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed) || !parsed.every(isSavedList)) throw new Error("invalid");
+      setSavedLists(parsed);
+      setStorageReady(true);
+    } catch { setStorageError("خواندن لیست‌های ذخیره‌شده ممکن نشد. برای جلوگیری از حذف اطلاعات قبلی، ذخیره‌سازی غیرفعال است."); }
+  }, [storageKey]);
+
+  function persist(next: SavedList[]) {
+    if (!storageKey || !storageReady) return false;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setSavedLists(next);
+      setStorageError("");
+      return true;
+    } catch { setStorageError("ذخیره‌سازی انجام نشد؛ فضای مرورگر یا دسترسی ذخیره‌سازی را بررسی کنید."); return false; }
+  }
+  function save(asNew = false) {
+    if (!listName.trim()) { setStorageError("برای لیست یک نام وارد کنید."); return; }
+    const id = asNew || !activeId ? crypto.randomUUID() : activeId;
+    const item: SavedList = { id, name: listName.trim(), savedAt: new Date().toISOString(), date, phone, address, lines };
+    if (!persist([item, ...savedLists.filter(list => list.id !== id)])) return;
+    setActiveId(id);
+    setListName(item.name);
+    setBaseline(JSON.stringify({ name: item.name, date, phone, address, lines }));
+    setNotice(`«${item.name}» ذخیره شد.`);
+  }
+  function load(item: SavedList) {
+    if (dirty && !window.confirm("تغییرات فعلی ذخیره نشده است. لیست انتخاب‌شده بارگذاری شود؟")) return;
+    setActiveId(item.id); setListName(item.name); setDate(item.date); setPhone(item.phone); setAddress(item.address); setLines(item.lines); setQuery("");
+    setBaseline(JSON.stringify({ name: item.name, date: item.date, phone: item.phone, address: item.address, lines: item.lines }));
+    setNotice(`«${item.name}» بارگذاری شد.`);
+  }
+  function newList() {
+    if (dirty && !window.confirm("تغییرات فعلی ذخیره نشده است. لیست جدید ایجاد شود؟")) return;
+    const today = new Intl.DateTimeFormat("fa-IR", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    setActiveId(null); setListName(""); setDate(today); setPhone(""); setAddress(""); setLines([]); setQuery(""); setBaseline(null); setNotice("");
+  }
+  function removeList(item: SavedList) {
+    if (!window.confirm(`لیست «${item.name}» از ذخیره‌های مرورگر حذف شود؟`)) return;
+    if (!persist(savedLists.filter(list => list.id !== item.id))) return;
+    if (activeId === item.id) { setActiveId(null); setBaseline(null); }
+    setNotice(`«${item.name}» حذف شد.`);
+  }
 
   useEffect(() => { setDate(new Intl.DateTimeFormat("fa-IR", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())); }, []);
   useEffect(() => {
@@ -87,6 +157,27 @@ export default function PurchaseListPage() {
       <div><h1 className="text-xl font-bold text-slate-900">لیست سفارش بازی</h1><p className="mt-2 text-sm text-slate-500">لیست بدون قیمت برای ارسال به تأمین‌کننده تهیه کنید.</p></div>
       <button type="button" onClick={() => window.print()} disabled={!valid} className={`${button} bg-indigo-600 text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50`}><Printer className="h-4 w-4" /> چاپ یا ذخیره PDF</button>
     </header>
+    <section className={card}>
+      <h2 className="font-bold text-slate-900">ذخیره و بارگذاری لیست‌ها</h2>
+      <p className="mt-2 text-sm text-slate-500">لیست‌ها برای همین حساب ادمین در این مرورگر ذخیره می‌شوند. با پاک کردن داده‌های مرورگر حذف می‌شوند و در دستگاه‌های دیگر در دسترس نیستند.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-0 flex-1 basis-60 text-sm font-medium text-slate-700">نام لیست<input className={`${inputCls} mt-2`} maxLength={120} value={listName} onChange={e => { setListName(e.target.value); setNotice(""); }} placeholder="مثلاً سفارش آبان" /></label>
+        <button type="button" disabled={!storageReady} onClick={() => save()} className={`${button} bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50`}><Save className="h-4 w-4" />{activeId ? "ذخیره تغییرات" : "ذخیره لیست"}</button>
+        {activeId && <button type="button" disabled={!storageReady} onClick={() => save(true)} className={`${button} border border-slate-300 text-slate-700 hover:bg-slate-50`}>ذخیره نسخه جدید</button>}
+        <button type="button" onClick={newList} className={`${button} border border-slate-300 text-slate-700 hover:bg-slate-50`}><Plus className="h-4 w-4" />لیست جدید</button>
+      </div>
+      {storageError && <p role="alert" className="mt-3 text-sm text-red-700">{storageError}</p>}
+      {notice && <p role="status" className="mt-3 text-sm text-emerald-700">{notice}</p>}
+      {dirty && <p className="mt-3 text-xs text-amber-700">تغییرات فعلی هنوز ذخیره نشده‌اند.</p>}
+      <div className="mt-4 max-h-72 space-y-2 overflow-auto">
+        {savedLists.map(item => <div key={item.id} className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 ${activeId === item.id ? "border-violet-300 bg-violet-50" : "border-slate-200"}`}>
+          <div className="min-w-0 flex-1 basis-48"><p className="break-words text-sm font-bold text-slate-800">{item.name}{activeId === item.id ? " · لیست فعلی" : ""}</p><p className="mt-1 text-xs text-slate-500">{item.lines.length.toLocaleString("fa-IR")} ردیف · آخرین ذخیره: {new Date(item.savedAt).toLocaleString("fa-IR")}</p></div>
+          <button type="button" onClick={() => load(item)} className={`${button} text-indigo-700 hover:bg-indigo-50`}><FolderOpen className="h-4 w-4" />بارگذاری</button>
+          <button type="button" onClick={() => removeList(item)} aria-label={`حذف لیست ${item.name}`} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+        </div>)}
+        {storageReady && !savedLists.length && <p className="py-3 text-sm text-slate-500">هنوز لیستی ذخیره نشده است.</p>}
+      </div>
+    </section>
     <section className={card}>
       <h2 className="mb-4 font-bold text-slate-900">اطلاعات لیست</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
