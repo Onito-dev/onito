@@ -28,7 +28,7 @@ const NAV_ITEMS: { href: string; label: string; icon: LucideIcon; permission?: s
   { href: "/campaigns", label: "کمپین‌ها", icon: Megaphone, permission: "campaigns.read" },
   { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText, permission: "payments.verify" },
   { href: "/products", label: "محصولات", icon: Package, permission: "products.read" },
-  { href: "/inventory", label: "موجودی", icon: Warehouse, permission: "inventory.read" },
+  { href: "/inventory", label: "مدیریت انبار", icon: Warehouse, permission: "inventory.read" },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart, permission: "orders.read" },
   { href: "/installments", label: "اقساط", icon: CalendarClock, permission: "orders.read" },
   { href: "/coupons", label: "کدهای تخفیف", icon: Ticket, permission: "coupons.read" },

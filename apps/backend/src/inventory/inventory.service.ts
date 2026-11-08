@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -71,6 +72,14 @@ export class InventoryService {
     private readonly audit: AuditService
   ) {}
 
+  private publisherScope(user: AuthUser): string | null {
+    if (!user.roles.includes("publisher")) return null;
+    if (!user.publisherId) {
+      throw new ForbiddenException("حساب شما به ناشری متصل نیست.");
+    }
+    return user.publisherId;
+  }
+
   /**
    * Product-centric stock list (every non-archived product appears, even with
    * no inventory row yet — 0 stock). Filters: lowStock (current ≤ minimum),
@@ -81,8 +90,7 @@ export class InventoryService {
     const params = parsePagination(query);
 
     // A publisher only ever sees its OWN games' stock; staff see everything.
-    const publisherId =
-      user.publisherId && user.roles.includes("publisher") ? user.publisherId : null;
+    const publisherId = this.publisherScope(user);
 
     const where: Prisma.ProductWhereInput = {
       status: { not: "archived" },
@@ -117,6 +125,7 @@ export class InventoryService {
   }
 
   async get(productId: string, user: AuthUser) {
+    const publisherId = this.publisherScope(user);
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
       include: {
@@ -128,9 +137,7 @@ export class InventoryService {
     if (!product) throw new NotFoundException("محصول یافت نشد.");
     // Isolation: a publisher must not read another publisher's stock.
     if (
-      user.publisherId &&
-      user.roles.includes("publisher") &&
-      product.publisherId !== user.publisherId
+      publisherId && product.publisherId !== publisherId
     ) {
       throw new NotFoundException("محصول یافت نشد.");
     }
@@ -147,8 +154,7 @@ export class InventoryService {
 
     // Same isolation as the stock list: a publisher sees only its own games
     // (`product` here walks InventoryTransaction → Inventory → Product).
-    const publisherId =
-      user.publisherId && user.roles.includes("publisher") ? user.publisherId : null;
+    const publisherId = this.publisherScope(user);
     const where: Prisma.InventoryTransactionWhereInput = publisherId
       ? { product: { product: { publisherId } } }
       : {};
@@ -177,15 +183,14 @@ export class InventoryService {
    * Isolation: a publisher may only touch its OWN games' stock.
    */
   private async assertOwnership(productId: string, actor: AuthUser) {
+    const publisherId = this.publisherScope(actor);
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
       select: { id: true, titleFa: true, publisherId: true },
     });
     if (!product) throw new NotFoundException("محصول یافت نشد.");
     if (
-      actor.publisherId &&
-      actor.roles.includes("publisher") &&
-      product.publisherId !== actor.publisherId
+      publisherId && product.publisherId !== publisherId
     ) {
       throw new BadRequestException("این محصول به شما تعلق ندارد.");
     }

@@ -23,6 +23,7 @@
     "test:campaigns:content": "node scripts/test-campaign-content.cjs",
     "test:backend:runtime": "node scripts/test-backend-runtime.cjs",
     "test:inventory:imports": "node scripts/test-imported-order-stock.cjs",
+    "test:inventory:publisher": "node scripts/test-publisher-inventory.cjs",
     "test:inventory:imports:migration": "node scripts/test-imported-stock-migration.mjs",
     "test:payment-plans:cashback": "node scripts/test-payment-plan-cashback.cjs",
     "test:orders:cancellation": "node scripts/test-order-cancellation.cjs",

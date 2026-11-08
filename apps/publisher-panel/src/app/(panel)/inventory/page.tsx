@@ -442,11 +442,11 @@ export default function PublisherInventoryPage() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900">
             <Package className="h-5 w-5 text-violet-600" />
-            موجودی بازی‌های من
+            مدیریت انبار من
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            موجودی هر بازی را می‌توانید اینجا مشخص کنید. تا وقتی موجودی یک بازی صفر
-            باشد، در فروشگاه «ناموجود» نمایش داده می‌شود و قابل سفارش نیست.
+            ورود و خروج کالا، انبارگردانی، حد هشدار و گردش موجودی محصولات خود را مدیریت کنید.
+            موجودی ثبت‌شده با رزرو و فروش سفارش‌ها به‌روز می‌شود.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -494,6 +494,7 @@ export default function PublisherInventoryPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="جستجوی بازی…"
+            aria-label="جستجوی محصول در انبار"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 pe-9 text-sm outline-none transition-colors placeholder:text-slate-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
           />
         </form>
