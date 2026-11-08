@@ -15,6 +15,7 @@ import {
   Search,
   CreditCard,
   ReceiptText,
+  ClipboardList,
   Warehouse,
   MessageSquare,
   Music2,
@@ -42,6 +43,7 @@ const NAV_ITEMS = [
   { href: "/seo", label: "سئو و محتوا", icon: Search },
   { href: "/campaigns", label: "کمپین‌ها", icon: Rocket },
   { href: "/orders", label: "سفارش‌ها", icon: ShoppingCart },
+  { href: "/purchase-list", label: "لیست سفارش بازی", icon: ClipboardList },
   { href: "/payments", label: "پرداخت‌ها", icon: CreditCard },
   { href: "/receipts", label: "بررسی رسیدها", icon: ReceiptText },
   { href: "/inventory", label: "انبار", icon: Warehouse },
@@ -277,3 +279,4 @@ export default function Sidebar() {
     </SidebarContext.Provider>
   );
 }
+

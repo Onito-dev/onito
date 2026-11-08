@@ -93,6 +93,7 @@ const service = new TorobService(db, { write: async entry => audits.push(entry) 
 const originalFetch = global.fetch;
 async function main() {
   verifyTorobJwt(jwt(), '1', 'api.example.ir', pub, now);
+  verifyTorobJwt(jwt({}, { v: '1' }), '1', 'api.example.ir', pub, now);
   for (const [token, version, audience] of [[jwt({ exp: now }), '1', 'api.example.ir'], [jwt({ nbf: now + 1 }), '1', 'api.example.ir'], [jwt({ aud: 'other.ir' }), '1', 'api.example.ir'], [jwt({ exp: null }), '1', 'api.example.ir'], [jwt({ nbf: null }), '1', 'api.example.ir'], [jwt({}, { alg: 'none' }), '1', 'api.example.ir'], [jwt({}, { v: 2 }), '1', 'api.example.ir'], [jwt(), '2', 'api.example.ir'], ['broken', '1', 'api.example.ir'], [jwt().slice(0, -10) + 'tampered', '1', 'api.example.ir']]) assert.throws(() => verifyTorobJwt(token, version, audience, pub, now));
   const token = encryptToken('confidential'); assert.equal(decryptToken(token), 'confidential'); assert(!token.includes('confidential'));
   const parts = token.split('.'); parts[1] = Buffer.alloc(16).toString('base64url'); assert.throws(() => decryptToken(parts.join('.')));

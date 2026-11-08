@@ -11,7 +11,7 @@ export function verifyTorobJwt(token: string | undefined, version: string | unde
             throw new Error();
         const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
         const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
-        if (header.alg !== 'EdDSA' || header.v !== 1 || claims.aud !== audience ||
+        if (header.alg !== 'EdDSA' || (header.v !== 1 && header.v !== '1') || claims.aud !== audience ||
             typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || now >= claims.exp ||
             typeof claims.nbf !== 'number' || !Number.isFinite(claims.nbf) || now < claims.nbf ||
             !verify(null, Buffer.from(`${parts[0]}.${parts[1]}`), key, Buffer.from(parts[2], 'base64url')))
