@@ -22,7 +22,7 @@ const PRODUCT_UPDATE_FIELDS = [
   "designer", "author", "translator", "language", "releaseYear",
   "bggId", "bggRank", "rating", "reviewsCount",
   "shortDescriptionFa", "descriptionFa", "featuresFa", "contentsListFa",
-  "seoTitle", "seoDescription", "ogImageUrl",
+  "seoTitle", "seoDescription", "ogImageUrl", "robots",
   "coverUrl", "galleryUrls", "videoUrl",
   "installmentSupported", "targetQuotaCount", "minAdvanceDepositPercent",
   "cashbackPercent", "useCustomShipping",
@@ -34,6 +34,14 @@ function pick<T>(body: Record<string, unknown>, fields: readonly string[]): T {
     if (body[f] !== undefined) out[f] = body[f];
   }
   return out as T;
+}
+
+/** Only two indexing states are meaningful to the storefront. */
+function normalizeRobots(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string') return undefined;
+  return value.toLowerCase().includes('noindex') ? 'noindex, follow' : 'index, follow';
 }
 
 const publisherSelect = { id: true, nameFa: true, slug: true };
@@ -188,6 +196,8 @@ export class ProductsService {
       body as unknown as Record<string, unknown>,
       PRODUCT_UPDATE_FIELDS
     );
+    if (isPublisherOnly(actor)) delete (data as Record<string, unknown>).robots;
+    else if (body.robots !== undefined) data.robots = normalizeRobots(body.robots);
     data.categoryNames = [...new Set(body.categories ?? [])];
     data.mechanismNames = [...new Set(body.mechanisms ?? [])];
     data.slugs = { create: { slug: body.slug } };
@@ -295,6 +305,8 @@ export class ProductsService {
       PRODUCT_UPDATE_FIELDS
     );
     delete data.publisher;
+    if (isPublisherOnly(actor)) delete (data as Record<string, unknown>).robots;
+    else if (body.robots !== undefined) data.robots = normalizeRobots(body.robots);
     if (body.categories !== undefined) data.categoryNames = [...new Set(body.categories)];
     if (body.mechanisms !== undefined) data.mechanismNames = [...new Set(body.mechanisms)];
     if (publisherReassign) data.publisher = publisherReassign;

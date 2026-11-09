@@ -155,6 +155,8 @@ export interface BoardGame {
   seoTitle?: string | null;
   seoDescription?: string | null;
   ogImageUrl?: string | null;
+  /** Set to a value containing `noindex` for order-history records that must stay out of Google. */
+  robots?: string | null;
   bggId: number;
   yearPublished: number;
   priceToman: number;

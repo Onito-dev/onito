@@ -4,6 +4,7 @@ import { siteIsIndexable, siteUrl } from '@/src/lib/site-config';
 import { getGames } from '@/src/lib/catalog-data';
 import { categorySlug } from '@/src/lib/storefront-paths';
 import { RESERVED_PAGE_SLUGS } from '@/src/lib/public-content';
+import { SEO_LIMITS } from '@onito/shared-types/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ async function entries(endpoint: string, prefix: string): Promise<MetadataRoute.
 
   return result.data.flatMap((entry) => {
     const slug = entry.slug?.trim();
-    if (!slug || entry.robots?.includes('noindex') || (prefix === '' && RESERVED_PAGE_SLUGS.has(slug))) return [];
+    if (!slug || entry.robots?.toLowerCase().includes('noindex') || (prefix === '' && RESERVED_PAGE_SLUGS.has(slug))) return [];
     const modified = entry.updatedAt || entry.createdAt;
     const date = modified ? new Date(modified) : undefined;
     return [{
@@ -41,8 +42,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entries('/api/v1/catalog/posts', '/blog'),
     entries('/api/v1/catalog/pages', ''),
   ]);
-  const categories = [...new Set((await getGames()).flatMap(game => game.categories))]
-    .filter(name => categorySlug(name)).map(name => ({ url: siteUrl(`/categories/${encodeURIComponent(categorySlug(name))}`) }));
+  // Categories with one or two products are thin duplicate listings; they stay
+  // reachable for navigation but are noindex and must not compete in the sitemap.
+  const categoryCounts = new Map<string, number>();
+  for (const game of await getGames()) {
+    for (const name of game.categories) categoryCounts.set(name, (categoryCounts.get(name) ?? 0) + 1);
+  }
+  const categories = [...categoryCounts.entries()]
+    .filter(([name, count]) => categorySlug(name) && count >= SEO_LIMITS.categoryMinProducts)
+    .map(([name]) => ({ url: siteUrl(`/categories/${encodeURIComponent(categorySlug(name))}`) }));
   const urls: MetadataRoute.Sitemap = [
     ...['/', '/shop', '/kickstarter', '/vendors'].map((path) => ({ url: siteUrl(path) })),
     ...products,

@@ -1,5 +1,6 @@
 export { resolveProductEdition } from './editions';
 export * from './product-ai';
+export * from './seo';
 export * from './torob';
 import { z } from "zod";
 import { normalizeTrackingNumber, safeTrackingUrl } from "./shipping";
@@ -670,6 +671,8 @@ export const productSchema = z.object({
   seoTitle: z.string().max(200).nullable().optional(),
   seoDescription: z.string().max(500).nullable().optional(),
   ogImageUrl: z.string().max(1000).nullable().optional(),
+  /** Empty = index,follow. `noindex` keeps order-history products out of Google and the sitemap. */
+  robots: z.string().max(100).nullable().optional(),
   categories: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
   mechanisms: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
   featuresFa: z.array(z.string()),
