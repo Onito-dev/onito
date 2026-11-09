@@ -35,6 +35,7 @@
     "test:orders:tracking": "node scripts/test-shipment-tracking.cjs",
     "test:shipping:shared": "node scripts/test-shared-shipping.cjs",
     "test:shipping:products": "node scripts/test-product-shipping.mjs",
+    "test:seo:analyzer": "node scripts/test-seo-analyzer.mjs",
     "test:seo:indexing": "node scripts/check-seo-indexing.mjs",
     "test:seo:storefront": "node scripts/check-seo-storefront.mjs",
     "test:seo:domain": "node scripts/check-seo-domain.cjs",

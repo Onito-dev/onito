@@ -348,6 +348,9 @@ model Product {
   seoTitle                  String?  @map("seo_title")
   seoDescription            String?  @map("seo_description")
   ogImageUrl                String?  @map("og_image_url")
+  /// NULL/index,follow = public. A value containing `noindex` keeps an order-history
+  /// product accessible for old receipts but out of Google and sitemap.xml.
+  robots                    String?
   categoryNames             Json     @default("[]") @map("category_names")
   mechanismNames            Json     @default("[]") @map("mechanism_names")
   featuresFa                Json     @default("[]") @map("features_fa")
