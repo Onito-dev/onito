@@ -99,7 +99,16 @@ try{
   const popup=await popupReady;
   await page.waitForFunction(()=>window.printCalls===1);
   assert.equal(await popup.locator('article').count(),2);
+  assert.equal(await popup.locator('.brand-logo').first().evaluate(img=>img.complete && img.naturalWidth>0),true);
   await popup.close();
+  await page.getByRole('button',{name:'ذخیره مشخصات فرستنده'}).click();
+  await page.getByRole('status').filter({hasText:'مشخصات فرستنده ذخیره شد'}).waitFor();
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('input[dir="ltr"]')?.value==='02112345678');
+  assert.equal(await page.getByLabel('نام فرستنده',{exact:true}).inputValue(),'فروشگاه اونیتو');
+  assert.equal(await page.getByLabel('شماره تماس',{exact:true}).inputValue(),'02112345678');
+  assert.equal(await page.getByLabel('نشانی کامل',{exact:true}).inputValue(),'تهران، خیابان فروشگاه');
+  assert.equal(await page.getByLabel('کد پستی',{exact:true}).inputValue(),'1234567890');
   // Validate physical card fit at all supported page densities and guard oversized text.
   const label=await browser.newPage();
   for(const perPage of [1,2,4,6,8]){
