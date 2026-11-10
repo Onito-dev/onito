@@ -97,13 +97,16 @@ export default function PostalLabels({ orders, productTitle, open, onToggle, onS
       // Trigger layout so the fonts used by the cards start loading before measuring.
       win.document.body.getBoundingClientRect();
       await Promise.all([
+        win.document.fonts.load('400 12pt PostalVazirmatn', 'نشانی گیرنده'),
+        win.document.fonts.load('700 12pt PostalVazirmatn', 'نام گیرنده'),
+        win.document.fonts.load('400 10pt PostalVazirmatn', '0123456789'),
         win.document.fonts.ready,
         ...Array.from(win.document.images, img => img.decode()),
       ]);
       const overflowing = [...win.document.querySelectorAll("article")].some(card => card.scrollHeight > card.clientHeight + 2 || card.scrollWidth > card.clientWidth + 2);
       if (overflowing) { win.close(); setError("جزئیات بعضی کارت‌ها در اندازه انتخابی جا نمی‌شود. تعداد کارت در هر صفحه را کمتر کنید یا بخشی از جزئیات را غیرفعال کنید."); return; }
       win.focus(); win.print();
-    } catch { setError("چاپ انجام نشد؛ پنجره را باز نگه دارید و دوباره تلاش کنید."); }
+    } catch { win.close(); setError("فونت یا لوگوی کارت بارگذاری نشد. اتصال را بررسی کنید و دوباره چاپ بگیرید."); }
   }
 
   async function updateStatus() {

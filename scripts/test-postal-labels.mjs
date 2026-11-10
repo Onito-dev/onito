@@ -100,6 +100,8 @@ try{
   await page.waitForFunction(()=>window.printCalls===1);
   assert.equal(await popup.locator('article').count(),2);
   assert.equal(await popup.locator('.brand-logo').first().evaluate(img=>img.complete && img.naturalWidth>0),true);
+  assert.equal(await popup.evaluate(()=>document.fonts.check('400 12pt PostalVazirmatn','نشانی گیرنده')),true);
+  assert.equal(await popup.evaluate(()=>[...document.fonts].filter(font=>font.family==='PostalVazirmatn' && font.status==='loaded').length),2);
   await popup.close();
   await page.getByRole('button',{name:'ذخیره مشخصات فرستنده'}).click();
   await page.getByRole('status').filter({hasText:'مشخصات فرستنده ذخیره شد'}).waitFor();
@@ -111,12 +113,19 @@ try{
   assert.equal(await page.getByLabel('کد پستی',{exact:true}).inputValue(),'1234567890');
   // Validate physical card fit at all supported page densities and guard oversized text.
   const label=await browser.newPage();
+  await label.goto(`http://127.0.0.1:${server.address().port}`);
   for(const perPage of [1,2,4,6,8]){
     const html=await page.evaluate(perPage=>window.labelDocument(Array.from({length:perPage+1},()=>window.initialOrders[perPage===8?1:0]),'بازی اول',{name:'فروشگاه اونیتو',phone:'02112345678',address:'تهران، خیابان فروشگاه، پلاک ۴۲',postalCode:'1234567890'},{...window.labelSettings,perPage},location.origin),perPage);
     await label.setContent(html);await label.evaluate(()=>document.fonts.ready);await label.emulateMedia({media:'print'});
     assert.equal(await label.locator('.page').count(),2);
     assert.equal(await label.locator('article').evaluateAll(cards=>cards.some(c=>c.scrollHeight>c.clientHeight+2||c.scrollWidth>c.clientWidth+2)),false,`overflow at ${perPage} cards`);
+    assert.equal(await label.locator('article').first().evaluate(card=>{
+      const footer=card.querySelector('footer');
+      const previous=footer.previousElementSibling;
+      return footer.getBoundingClientRect().top-previous.getBoundingClientRect().bottom<12;
+    }),true,'unnecessary blank space above footer');
     if(perPage===4 && process.env.POSTAL_SCREENSHOT) await label.screenshot({path:process.env.POSTAL_SCREENSHOT,fullPage:true});
+    if(perPage===4 && process.env.POSTAL_CARD_SCREENSHOT) await label.locator('article').first().screenshot({path:process.env.POSTAL_CARD_SCREENSHOT});
   }
   const oversized=await page.evaluate(()=>window.labelDocument([{...window.initialOrders[0],fullAddress:'نشانی بسیار طولانی '.repeat(1000)}],'بازی اول',{name:'اونیتو',phone:'021',address:'تهران',postalCode:'123'},{...window.labelSettings,perPage:8},location.origin));
   await label.setContent(oversized);await label.evaluate(()=>document.fonts.ready);

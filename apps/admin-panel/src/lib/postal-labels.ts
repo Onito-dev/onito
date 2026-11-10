@@ -27,15 +27,58 @@ export function labelDocument(orders: PostalOrder[], title: string, sender: Send
       settings.notes === placement && order.customerNotes ? `<div><b>یادداشت مشتری:</b> ${e(order.customerNotes)}</div>` : "",
     ].join("");
     const detachable = details("tearoff");
-    return `<article><header><img class="brand-logo" src="${escape(origin)}/brand/onito-wordmark.png" alt="فروشگاه اونیتو" width="104" height="44">${settings.orderNumber ? `<span>سفارش <bdi>${e(order.orderNumber)}</bdi></span>` : ""}</header><section class="sender"><div class="caption">فرستنده</div><b>${e(sender.name)}</b><div>${e(sender.address)}</div><div class="contact">تلفن: <bdi>${e(sender.phone)}</bdi> · کد پستی: <bdi>${e(sender.postalCode)}</bdi></div></section><section class="recipient"><div class="caption">گیرنده</div><h2>${e(order.recipientName || order.customerName)}</h2><div class="address">${e([order.province, order.city, order.fullAddress].filter(Boolean).join("، "))}</div><div>تلفن: <bdi>${e(order.recipientPhone || order.customerPhone)}</bdi></div><div class="postcode">کد پستی <bdi>${e(order.postalCode)}</bdi></div></section>${details("inline") ? `<section class="details">${details("inline")}</section>` : ""}<footer>از خرید شما سپاسگزاریم · onito.ir</footer>${detachable ? `<section class="tearoff"><div class="cut">✂ محل برش · برگه کنترل بسته‌بندی</div>${settings.orderNumber ? `<b>سفارش ${e(order.orderNumber)}</b>` : ""}${detachable}</section>` : ""}</article>`;
+    const inline = details("inline");
+    return `<article>
+      <header><img class="brand-logo" src="${escape(origin)}/brand/onito-wordmark.png" alt="فروشگاه اونیتو" width="104" height="44">${settings.orderNumber ? `<span class="order-number">سفارش <bdi>${e(order.orderNumber)}</bdi></span>` : ""}</header>
+      <section class="sender"><div class="identity"><span class="caption">فرستنده</span><b>${e(sender.name)}</b></div><div>${e(sender.address)}</div><div class="contact"><span>تلفن <bdi>${e(sender.phone)}</bdi></span><span>کد پستی <bdi>${e(sender.postalCode)}</bdi></span></div></section>
+      <section class="recipient"><div class="identity"><span class="caption">گیرنده</span><h2>${e(order.recipientName || order.customerName)}</h2></div><div class="address">${e([order.province, order.city, order.fullAddress].filter(Boolean).join("، "))}</div><div class="contact"><span>تلفن <bdi>${e(order.recipientPhone || order.customerPhone)}</bdi></span><span class="postcode">کد پستی <bdi>${e(order.postalCode)}</bdi></span></div></section>
+      ${inline ? `<section class="details">${inline}</section>` : ""}
+      ${detachable ? `<section class="tearoff"><div class="cut"><span>✂ محل برش · کنترل بسته‌بندی</span>${settings.orderNumber ? `<bdi>${e(order.orderNumber)}</bdi>` : ""}</div>${detachable}</section>` : ""}
+      <footer><span>از خرید شما سپاسگزاریم</span><bdi>onito.ir</bdi></footer>
+    </article>`;
   });
   const pages = Array.from({ length: Math.ceil(cards.length / settings.perPage) }, (_, i) => `<main class="page">${cards.slice(i * settings.perPage, (i + 1) * settings.perPage).join("")}</main>`).join("");
+  const dense = settings.perPage > 4;
+  const rows = Math.ceil(settings.perPage / 2);
+  const maxHeight = (276 - (rows - 1) * 3) / rows;
   return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>برچسب پستی ${e(title)}</title><style>
-  @font-face{font-family:Vazir;src:url('${escape(origin)}/brand/vazirmatn-arabic.woff2')}*{box-sizing:border-box}body{margin:0;color:#172033;background:#e8edf4;font-family:Vazir,Tahoma,sans-serif} @page{size:A4;margin:10mm}.page{width:190mm;height:276mm;margin:10mm auto;display:grid;grid-template-columns:repeat(${settings.perPage === 1 ? 1 : 2},minmax(0,1fr));grid-template-rows:repeat(${Math.ceil(settings.perPage / 2)},minmax(0,1fr));gap:3mm;break-after:page}.page:last-child{break-after:auto}article{min-height:0;border:1px solid #64748b;border-radius:3mm;background:white;padding:3mm;display:flex;flex-direction:column;font-size:${settings.perPage > 6 ? 8 : settings.perPage > 4 ? 9 : 10}pt;line-height:1.65;overflow-wrap:anywhere}header{display:flex;align-items:center;justify-content:space-between;gap:2mm;border-bottom:2px solid #334155;padding-bottom:1.5mm}header strong{font-size:15pt}header small{font-size:8pt;letter-spacing:1px}header span{font-size:8pt}.caption{font-size:7pt;color:#475569}.sender{font-size:8pt;border-bottom:1px solid #cbd5e1;padding:1.5mm 0}.recipient{padding:2mm 0}.recipient h2{font-size:12pt;margin:0}.address{margin:1mm 0;font-size:12pt}.postcode{margin-top:1mm;font-weight:bold}.postcode bdi{font-size:10pt;letter-spacing:1px}.details{border-top:1px solid #cbd5e1;padding-top:1mm}footer{font-size:7pt;color:#475569;margin-top:auto;padding-top:1mm;text-align:center}.tearoff{border-top:1.5px dashed #475569;margin:2mm -3mm -3mm;padding:1.5mm 3mm 3mm;font-size:8pt}.cut{font-size:7pt;color:#475569;margin-bottom:1mm}bdi{direction:ltr;unicode-bidi:isolate}@media print{body{background:white}.page{margin:0}article{break-inside:avoid;border-radius:0}}
-  ${settings.perPage > 4 ? `article{padding:2mm;font-size:8pt;line-height:1.4}header{padding-bottom:1mm}header strong{font-size:11pt}header span{font-size:7pt}.sender{font-size:7pt;padding:1mm 0}.caption{font-size:6pt}.recipient{padding:1mm 0}.recipient h2{font-size:10pt}.address{margin:.5mm 0;font-size:10pt}.postcode{margin-top:.5mm}.postcode bdi{font-size:8pt;letter-spacing:0}footer{font-size:6pt;padding-top:.5mm}.tearoff{margin:1mm -2mm -2mm;padding:1mm 2mm 2mm;font-size:7pt}.cut{font-size:6pt;margin-bottom:.5mm}` : ""}
-  ${settings.perPage === 8 ? `.caption{display:none}article{line-height:1.3}header strong{font-size:10pt}.tearoff{line-height:1.3}` : ""}
-  .brand-logo{display:block;width:28mm;height:11mm;object-fit:contain;object-position:right center}header{border-bottom:1px solid #c4b5fd;padding-bottom:2mm}.recipient h2{color:#292143}.postcode{border-right:2px solid #7c3aed;padding-right:2mm}article{border-color:#94a3b8}header span{color:#475569}.tearoff{background:#faf9fc}
-  ${settings.perPage > 4 ? `.brand-logo{width:21mm;height:7mm}header{padding-bottom:1mm}` : ""}
-  ${settings.perPage === 8 ? `.brand-logo{width:18mm;height:5mm}` : ""}
+    @font-face {
+      font-family:PostalVazirmatn;
+      src:url('${escape(origin)}/brand/vazirmatn-arabic.woff2') format('woff2');
+      font-weight:100 900;font-style:normal;font-display:block;
+      unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFF;
+    }
+    @font-face {
+      font-family:PostalVazirmatn;
+      src:url('${escape(origin)}/brand/vazirmatn-latin.woff2') format('woff2');
+      font-weight:100 900;font-style:normal;font-display:block;
+      unicode-range:U+0000-024F,U+2000-200B,U+2010-206F;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;color:#202437;background:#eef0f5;font-family:PostalVazirmatn,Tahoma,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    @page{size:A4;margin:10mm}
+    .page{width:190mm;height:276mm;margin:10mm auto;display:grid;grid-template-columns:repeat(${settings.perPage === 1 ? 1 : 2},minmax(0,1fr));grid-template-rows:repeat(${rows},max-content);align-content:start;gap:3mm;break-after:page}
+    .page:last-child{break-after:auto}
+    article{min-width:0;max-height:${maxHeight}mm;border:1px solid #b8b7c7;border-radius:2.5mm;background:white;padding:${dense ? 2 : 3}mm;display:flex;flex-direction:column;font-size:${dense ? 8 : 10}pt;line-height:1.5;overflow-wrap:anywhere;break-inside:avoid}
+    header{display:flex;align-items:center;justify-content:space-between;gap:2mm;padding-bottom:1.2mm;border-bottom:1px solid #d9d3eb}
+    .brand-logo{display:block;width:${dense ? 21 : 26}mm;height:${dense ? 7 : 10}mm;object-fit:contain;object-position:right center}
+    .order-number{font-size:${dense ? 7 : 8}pt;color:#555365}
+    .identity{display:flex;align-items:baseline;gap:2mm}
+    .caption{font-size:${dense ? 7 : 8}pt;color:#646171;font-weight:400;flex-shrink:0}
+    .sender{font-size:${dense ? 7 : 8}pt;padding:1.2mm 0;border-bottom:1px solid #e6e3ec}
+    .sender .identity{gap:1.5mm}
+    .recipient{padding:1.5mm 0 0}
+    .recipient h2{font-size:${dense ? 10 : 12}pt;line-height:1.5;font-weight:750;margin:0;color:#33274f}
+    .address{margin:1mm 0 1.5mm;font-size:${dense ? 10 : 12}pt;line-height:1.6;font-weight:550;white-space:pre-line}
+    .contact{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5mm 4mm;font-size:${dense ? 7 : 8}pt;color:#444154}
+    .contact bdi{font-weight:500;color:#292435}
+    .recipient .contact{padding-top:.5mm}
+    .postcode bdi{font-size:${dense ? 8 : 10}pt;letter-spacing:0}
+    .details{margin-top:1.5mm;padding-top:1.5mm;border-top:1px solid #e6e3ec;font-size:${dense ? 7 : 9}pt;line-height:1.6}
+    .tearoff{border-top:1px dashed #8c829e;margin:2mm -${dense ? 2 : 3}mm 0;padding:1.5mm ${dense ? 2 : 3}mm 0;font-size:${dense ? 7 : 8}pt;line-height:1.6}
+    .cut{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1mm;font-size:${dense ? 6 : 7}pt;color:#6b627c;margin-bottom:.5mm}
+    footer{display:flex;justify-content:space-between;gap:2mm;border-top:1px solid #eeeaf3;margin-top:1.5mm;padding-top:1mm;color:#72697f;font-size:${dense ? 6 : 7}pt;line-height:1.4}
+    bdi{direction:ltr;unicode-bidi:isolate}
+    @media print{body{background:white}.page{margin:0}article{border-radius:2mm}}
   </style></head><body>${pages}</body></html>`;
 }
