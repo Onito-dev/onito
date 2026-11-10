@@ -172,6 +172,13 @@ export class ReportsService {
             recipientName: true,
             recipientPhone: true,
             customerNotes: true,
+            items: {
+              where: { lineKind: "product", ...(publisherId ? { product: { publisherId } } : {}) },
+              select: {
+                titleFa: true, quantity: true,
+                addonLines: { select: { titleFa: true, quantity: true } },
+              },
+            },
             customer: {
               select: {
                 user: { select: { displayName: true, phone: true } },
@@ -242,6 +249,9 @@ export class ReportsService {
         postalCode: item.order.address?.postalCode || null,
         fullAddress: item.order.address?.fullAddress || null,
         customerNotes: item.order.customerNotes || null,
+        orderContents: item.order.items.map(line => ({
+          titleFa: line.titleFa, quantity: line.quantity, addons: line.addonLines,
+        })),
         createdAt: item.order.createdAt,
         quantity: (previous?.quantity ?? 0) + (isFee ? 0 : item.quantity),
         lineTotalToman: (previous?.lineTotalToman ?? 0) + Number(item.lineTotalToman),

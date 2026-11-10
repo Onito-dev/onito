@@ -1808,6 +1808,12 @@ export const productSalesRowSchema = z.object({
         customerNotes: z.string().nullable().optional(),
         createdAt: timestamptz(),
         quantity: z.number().int(),
+        /** Purchased contents for packing labels; scoped to the caller's publisher. */
+        orderContents: z.array(z.object({
+          titleFa: z.string(),
+          quantity: z.number().int(),
+          addons: z.array(z.object({ titleFa: z.string(), quantity: z.number().int() })),
+        })).optional(),
         lineTotalToman: tomans(),
         orderStatus: z.string(),
         paymentStatus: z.string(),

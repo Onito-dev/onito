@@ -745,7 +745,7 @@ export default function GameSalesExportModal({
             <div className="p-8 text-center text-xs text-slate-500">اطلاعاتی یافت نشد.</div>
           ) : (
             <>
-              <PostalLabels orders={allOrders} productTitle={product.titleFa} open={postalOpen} onToggle={() => setPostalOpen(!postalOpen)} />
+              <PostalLabels orders={allOrders} productTitle={product.titleFa} open={postalOpen} onToggle={() => setPostalOpen(!postalOpen)} onStatusChanged={(id, orderStatus) => setSalesRow(prev => prev ? { ...prev, customerOrders: prev.customerOrders?.map(order => order.orderId === id ? { ...order, orderStatus } : order) } : prev)} />
 
               {/* ── Official Notice Banner (بالای صفحه در دید) ── */}
               <div className="rounded-2xl border border-purple-200 bg-purple-50/90 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">

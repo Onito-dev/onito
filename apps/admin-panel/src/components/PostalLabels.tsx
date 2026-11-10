@@ -1,43 +1,125 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { ProductSalesRow } from "@onito/shared-types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PackageCheck, Printer, Scissors, SlidersHorizontal } from "lucide-react";
+import type { UpdateOrderStatusBody } from "@onito/shared-types";
+import { useAuth } from "@/context/AuthContext";
 import { ORDER_STATUS, PAYMENT_STATUS, statusMeta } from "@/lib/format";
+import { contents, defaultLabelSettings, labelDocument, missingRecipient, type LabelSettings, type Placement, type PostalOrder, type Sender } from "@/lib/postal-labels";
 
-type Order = NonNullable<ProductSalesRow["customerOrders"]>[number];
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+const input = "mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-indigo-600";
+const button = "min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50";
+const storageKey = "onito-postal-preferences-v2";
+const workflow = ["processing", "preparing", "ready_to_ship", "shipped", "delivered", "completed"] as const;
 
-export default function PostalLabels({ orders, productTitle, open, onToggle }: { orders: Order[]; productTitle: string; open: boolean; onToggle: () => void }) {
+export default function PostalLabels({ orders, productTitle, open, onToggle, onStatusChanged }: { orders: PostalOrder[]; productTitle: string; open: boolean; onToggle: () => void; onStatusChanged: (id: string, status: string) => void }) {
+  const { api, me } = useAuth();
+  const canUpdate = Boolean(me?.permissions.includes("orders.update") || me?.roles.some(role => ["admin", "super_admin"].includes(role)));
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-  const [perPage, setPerPage] = useState(8);
-  const [sender, setSender] = useState({ name: "فروشگاه اونیتو", phone: "", address: "", postalCode: "" });
+  const [addonFilter, setAddonFilter] = useState("all");
+  const [orderFilter, setOrderFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [addressFilter, setAddressFilter] = useState("all");
+  const [sort, setSort] = useState("date");
+  const [settings, setSettings] = useState<LabelSettings>(defaultLabelSettings);
+  const [sender, setSender] = useState<Sender>({ name: "فروشگاه اونیتو", phone: "", address: "", postalCode: "" });
+  const [targetStatus, setTargetStatus] = useState<(typeof workflow)[number]>("ready_to_ship");
+  const [busy, setBusy] = useState(false);
+  const operation = useRef(false);
   const [error, setError] = useState("");
-  const visible = useMemo(() => orders.filter(o => [o.orderNumber, o.recipientName, o.customerName, o.recipientPhone, o.customerPhone, o.city].some(v => v?.toLowerCase().includes(search.trim().toLowerCase()))), [orders, search]);
-  const chosen = orders.filter(o => selected.includes(o.orderId));
+  const [message, setMessage] = useState("");
+  const [origin, setOrigin] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [preview, setPreview] = useState(false);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+      if (saved?.sender) setSender(prev => Object.fromEntries(Object.entries(prev).map(([key, value]) => [key, typeof saved.sender[key] === "string" ? saved.sender[key] : value])) as Sender);
+      if (saved?.settings) setSettings(prev => ({
+        ...prev,
+        ...Object.fromEntries(["games", "addons", "notes"].filter(key => ["hidden", "inline", "tearoff"].includes(saved.settings[key])).map(key => [key, saved.settings[key]])),
+        quantity: typeof saved.settings.quantity === "boolean" ? saved.settings.quantity : prev.quantity,
+        orderNumber: typeof saved.settings.orderNumber === "boolean" ? saved.settings.orderNumber : prev.orderNumber,
+        perPage: [1, 2, 4, 6, 8].includes(saved.settings.perPage) ? saved.settings.perPage : prev.perPage,
+      }));
+    } catch { /* Storage is optional. */ }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (loaded) try { localStorage.setItem(storageKey, JSON.stringify({ sender, settings })); } catch { /* Keep working without persistence. */ }
+  }, [sender, settings, loaded]);
+
+  const eligible = useMemo(() => orders.filter(o => !["cancelled", "refunded"].includes(o.orderStatus)), [orders]);
+  const addons = useMemo(() => [...new Set(eligible.flatMap(o => contents(o, productTitle).flatMap(line => line.addons.map(a => a.titleFa))))].sort((a, b) => a.localeCompare(b, "fa")), [eligible, productTitle]);
+  const visible = useMemo(() => eligible.filter(o => {
+    const extras = contents(o, productTitle).flatMap(line => line.addons);
+    const q = search.trim().toLocaleLowerCase("fa");
+    return (!q || [o.orderNumber, o.recipientName, o.customerName, o.recipientPhone, o.customerPhone, o.city, o.province, o.postalCode, ...contents(o, productTitle).map(line => line.titleFa), ...extras.map(a => a.titleFa)].some(v => v?.toLocaleLowerCase("fa").includes(q)))
+      && (addonFilter === "all" || (addonFilter === "with" ? extras.length > 0 : addonFilter === "without" ? extras.length === 0 : extras.some(a => `addon:${a.titleFa}` === addonFilter)))
+      && (orderFilter === "all" || o.orderStatus === orderFilter)
+      && (paymentFilter === "all" || o.paymentStatus === paymentFilter)
+      && (addressFilter === "all" || (addressFilter === "complete" ? !missingRecipient(o) : missingRecipient(o)));
+  }).sort((a, b) => sort === "city" ? (a.city || "").localeCompare(b.city || "", "fa") : sort === "addons" ? contents(b, productTitle).flatMap(l => l.addons).length - contents(a, productTitle).flatMap(l => l.addons).length : b.createdAt.localeCompare(a.createdAt)), [eligible, search, addonFilter, orderFilter, paymentFilter, addressFilter, sort, productTitle]);
+  // A filter always scopes bulk actions as well as printing.
+  const chosen = visible.filter(o => selected.includes(o.orderId));
+  const hiddenSelected = eligible.filter(o => selected.includes(o.orderId) && !visible.some(v => v.orderId === o.orderId)).length;
   const allVisible = visible.length > 0 && visible.every(o => selected.includes(o.orderId));
-  function print() {
-    if (!sender.name.trim() || !sender.phone.trim() || !sender.address.trim() || !sender.postalCode.trim()) { setError("نام، شماره، آدرس و کد پستی فرستنده را کامل کنید."); return; }
-    if (!chosen.length) { setError("حداقل یک سفارش را انتخاب کنید."); return; }
-    const missing = chosen.filter(o => !(o.recipientName || o.customerName) || !(o.recipientPhone || o.customerPhone) || !o.fullAddress || !o.postalCode);
-    if (missing.length) { setError(`اطلاعات گیرنده در ${missing.length} سفارش ناقص است؛ سفارش را ویرایش کنید یا از انتخاب خارج کنید.`); return; }
+  const doc = useMemo(() => labelDocument(chosen.slice(0, 1), productTitle, sender, settings, origin), [chosen, productTitle, sender, settings, origin]);
+
+  async function print() {
+    setError("");
+    if (Object.values(sender).some(value => !value.trim())) { setError("نام، شماره، آدرس و کد پستی فرستنده را کامل کنید."); return; }
+    const missing = chosen.filter(missingRecipient);
+    if (missing.length) { setError(`اطلاعات گیرنده ناقص است: ${missing.map(o => o.orderNumber).join("، ")}. سفارش را ویرایش کنید یا از انتخاب خارج کنید.`); return; }
+    if (!chosen.length) return;
     const win = window.open("", "_blank");
     if (!win) { setError("پنجره چاپ باز نشد؛ بازشدن پنجره‌های جدید را در مرورگر مجاز کنید."); return; }
-    setError("");
-    const e = (v: string | null | undefined) => escapeHtml(v || "—");
-    const cards = chosen.map(o => `<article><header><div class="brand"><img src="${window.location.origin}/brand/onito-wordmark.png" onerror="this.onerror=null;this.src='https://onito.ir/_next/image?url=%2Fbrand%2Fonito-wordmark.png&amp;w=256&amp;q=75'" alt="فروشگاه اونیتو"><small>از خرید شما سپاسگزاریم</small></div><span>سفارش ${e(o.orderNumber)}</span></header><div class="sender"><b>فرستنده:</b> ${e(sender.name)}<br><b>شماره:</b> <bdi>${e(sender.phone)}</bdi>　 <b>کد پستی:</b> <bdi>${e(sender.postalCode)}</bdi><br><b>آدرس:</b> ${e(sender.address)}</div><div class="recipient"><b>گیرنده:</b> ${e(o.recipientName || o.customerName)}<br><b>شماره:</b> <bdi>${e(o.recipientPhone || o.customerPhone)}</bdi>　 <b>کد پستی:</b> <bdi>${e(o.postalCode)}</bdi><br><b>آدرس:</b> ${e([o.province, o.city, o.fullAddress].filter(Boolean).join('، '))}</div></article>`);
-    const pages = Array.from({ length: Math.ceil(cards.length / perPage) }, (_, i) => `<section class="page">${cards.slice(i * perPage, (i + 1) * perPage).join("")}</section>`).join("");
-    win.document.write(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>برچسب پستی ${e(productTitle)}</title><style>@font-face{font-family:Vazir;src:url('${window.location.origin}/brand/vazirmatn-latin.woff2');unicode-range:U+0000-024F}@font-face{font-family:Vazir;src:url('${window.location.origin}/brand/vazirmatn-arabic.woff2');unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}*{box-sizing:border-box}body{margin:0;font-family:Vazir,Tahoma,sans-serif;color:#111} @page{size:A4;margin:10mm}.page{height:277mm;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(${Math.ceil(perPage / 2)},minmax(0,1fr));break-after:page;gap:2mm}.page:last-child{break-after:auto}article{border:1px solid #333;padding:3mm;font-size:${perPage > 6 ? '8' : perPage > 4 ? '9' : '10'}pt;line-height:1.55;overflow-wrap:anywhere}header{display:flex;align-items:center;gap:2mm;border-bottom:1px solid #aaa;margin-bottom:1mm}header .brand{display:flex;flex-direction:column;align-items:center;gap:1mm}header img{width:25mm;max-width:100%;height:10mm;object-fit:contain}header small{font-size:7pt}header span{margin-right:auto;font-size:7pt}.sender{border-bottom:1px dashed #aaa;padding-bottom:1mm}.recipient{padding-top:1mm}@media screen{.page{width:190mm;margin:10mm auto}body{background:#eee}article{background:white}}</style></head><body>${pages}<script>window.onload=function(){document.fonts.ready.then(function(){window.print()})}<\/script></body></html>`);
+    win.document.write(labelDocument(chosen, productTitle, sender, settings, origin));
     win.document.close();
+    try {
+      // Trigger layout so the fonts used by the cards start loading before measuring.
+      win.document.body.getBoundingClientRect();
+      await win.document.fonts.ready;
+      const overflowing = [...win.document.querySelectorAll("article")].some(card => card.scrollHeight > card.clientHeight + 2 || card.scrollWidth > card.clientWidth + 2);
+      if (overflowing) { win.close(); setError("جزئیات بعضی کارت‌ها در اندازه انتخابی جا نمی‌شود. تعداد کارت در هر صفحه را کمتر کنید یا بخشی از جزئیات را غیرفعال کنید."); return; }
+      win.focus(); win.print();
+    } catch { setError("چاپ انجام نشد؛ پنجره را باز نگه دارید و دوباره تلاش کنید."); }
   }
-  return <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-slate-900">برچسب ارسال پستی</h3><p className="mt-1 text-xs text-slate-600">انتخاب سفارش‌های این محصول و تهیه برچسب در دو ستون و حداکثر چهار ردیف روی کاغذ A4</p></div><button type="button" onClick={onToggle} aria-expanded={open} className="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white">{open ? "بستن بخش پستی" : "تهیه برچسب پستی"}</button></div>
-    {open && <div className="space-y-4"><p className="text-xs text-slate-600">سفارش‌های لغو یا مرجوع‌شده در این فهرست نیستند. وضعیت و اطلاعات سفارش‌ها را پیش از ارسال بررسی کنید.</p>
-      <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">نام فرستنده<input className={input} value={sender.name} onChange={e => setSender({ ...sender, name: e.target.value })} /></label><label className="text-sm">شماره فرستنده<input className={input} value={sender.phone} onChange={e => setSender({ ...sender, phone: e.target.value })} /></label><label className="text-sm">آدرس فرستنده<input className={input} value={sender.address} onChange={e => setSender({ ...sender, address: e.target.value })} /></label><label className="text-sm">کد پستی فرستنده<input className={input} value={sender.postalCode} onChange={e => setSender({ ...sender, postalCode: e.target.value })} /></label></div>
-      <div className="flex flex-wrap items-end gap-3"><label className="text-sm">تعداد آدرس در هر صفحه A4<select className={input} value={perPage} onChange={e => setPerPage(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}</option>)}</select></label><label className="min-w-48 flex-1 text-sm">جستجوی سفارش یا گیرنده<input className={input} value={search} onChange={e => setSearch(e.target.value)} /></label></div>
-      <div className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-white"><label className="flex items-center gap-2 border-b p-3 text-sm font-bold"><input type="checkbox" checked={allVisible} onChange={() => setSelected(allVisible ? selected.filter(id => !visible.some(o => o.orderId === id)) : Array.from(new Set([...selected, ...visible.map(o => o.orderId)])))} /> انتخاب همه نتایج</label>{visible.map(o => <label key={o.orderId} className="flex items-start gap-2 border-b border-slate-100 p-3 text-sm"><input type="checkbox" className="mt-1" checked={selected.includes(o.orderId)} onChange={() => setSelected(selected.includes(o.orderId) ? selected.filter(id => id !== o.orderId) : [...selected, o.orderId])} /><span><b>{o.recipientName || o.customerName}</b> — {o.orderNumber} — {o.recipientPhone || o.customerPhone || "بدون شماره"}<span className="block text-xs text-slate-500">{[o.province, o.city, o.fullAddress].filter(Boolean).join("، ") || "بدون آدرس"} {o.postalCode ? ` — ${o.postalCode}` : " — بدون کد پستی"}</span><span className="block text-xs text-slate-500">وضعیت سفارش: {statusMeta(ORDER_STATUS, o.orderStatus).label} | پرداخت: {statusMeta(PAYMENT_STATUS, o.paymentStatus).label}</span></span></label>)}{!visible.length && <p className="p-3 text-sm text-slate-500">سفارشی یافت نشد.</p>}</div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex flex-wrap items-center gap-3"><button type="button" onClick={print} disabled={!chosen.length} className="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white disabled:opacity-50">چاپ یا ذخیره PDF ({chosen.length})</button><p className="text-xs text-slate-600">در پنجره چاپ، مقصد را «ذخیره به صورت PDF» و اندازه کاغذ را A4 انتخاب کنید؛ برای آدرس‌های طولانی، پیش‌نمایش چاپ را بررسی کنید.</p></div>
+
+  async function updateStatus() {
+    if (operation.current || !canUpdate || !chosen.length) return;
+    operation.current = true; setBusy(true); setError(""); setMessage("");
+    const targets = chosen.filter(o => o.orderStatus !== targetStatus);
+    const failures: string[] = [];
+    let success = 0;
+    try {
+      for (const order of targets) {
+        try {
+          const result = await api.orders.updateStatus(order.orderId, { orderStatus: targetStatus, internalNote: "تغییر وضعیت از بخش برچسب پستی" } satisfies UpdateOrderStatusBody);
+          onStatusChanged(order.orderId, result.orderStatus || targetStatus); success++;
+        } catch (err) { failures.push(`${order.orderNumber}: ${err instanceof Error ? err.message : "خطا در تغییر وضعیت"}`); }
+      }
+      setMessage(targets.length ? `وضعیت ${success.toLocaleString("fa-IR")} سفارش به «${statusMeta(ORDER_STATUS, targetStatus).label}» تغییر کرد.` : "همه سفارش‌های انتخاب‌شده از قبل در همین وضعیت هستند.");
+      if (failures.length) setError(`تغییر وضعیت این سفارش‌ها انجام نشد: ${failures.join("؛ ")}`);
+    } finally { operation.current = false; setBusy(false); }
+  }
+
+  return <section className="space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 text-slate-900">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 font-bold"><PackageCheck size={20} aria-hidden="true" />مرکز آماده‌سازی و برچسب پستی</h3><p className="mt-1 text-xs leading-6 text-slate-600">انتخاب مرسوله، کنترل محتویات بسته و چاپ کارت روی کاغذ A4</p></div><button type="button" onClick={onToggle} aria-expanded={open} className={button}>{open ? "بستن بخش پستی" : "تهیه برچسب پستی"}</button></div>
+    {open && <div className="space-y-5">
+      <fieldset className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2"><legend className="px-2 text-sm font-bold">مشخصات فرستنده</legend>{([["name", "نام فرستنده"], ["phone", "شماره تماس"], ["address", "نشانی کامل"], ["postalCode", "کد پستی"]] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<input className={input} dir={key === "phone" || key === "postalCode" ? "ltr" : "rtl"} value={sender[key]} onChange={e => setSender({ ...sender, [key]: e.target.value })} /></label>)}<p className="text-xs text-slate-500 sm:col-span-2">مشخصات فرستنده و تنظیمات چاپ در این مرورگر ذخیره می‌شوند.</p></fieldset>
+      <fieldset className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"><legend className="px-2 text-sm font-bold">طراحی و محتوای کارت</legend><p className="flex items-center gap-2 text-xs leading-6 text-slate-600"><Scissors size={16} aria-hidden="true" />اطلاعات «قابل برش» در پایین کارت و زیر خط‌چین قرار می‌گیرند تا بعد از کنترل بسته جدا شوند.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([["games", "نام بازی‌ها"], ["addons", "نام افزونه‌ها"], ["notes", "یادداشت مشتری"]] as const).map(([key, label]) => <label key={key} className="text-sm">{label}<select className={input} value={settings[key]} onChange={e => setSettings({ ...settings, [key]: e.target.value as Placement })}><option value="hidden">نمایش داده نشود</option><option value="inline">داخل کارت</option><option value="tearoff">بخش قابل برش</option></select></label>)}<label className="text-sm">کارت در هر صفحه A4<select className={input} value={settings.perPage} onChange={e => setSettings({ ...settings, perPage: Number(e.target.value) })}>{[1, 2, 4, 6, 8].map(n => <option key={n} value={n}>{n.toLocaleString("fa-IR")} کارت</option>)}</select></label></div><div className="flex flex-wrap gap-4">{([["quantity", "نمایش تعداد بازی و افزونه"], ["orderNumber", "نمایش شماره سفارش"]] as const).map(([key, label]) => <label key={key} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={settings[key]} onChange={e => setSettings({ ...settings, [key]: e.target.checked })} />{label}</label>)}</div><p className="text-xs text-slate-500">محتویات همه بازی‌های سفارش نمایش داده می‌شود. برای جزئیات زیاد، ۲ یا ۴ کارت در صفحه انتخاب کنید.</p></fieldset>
+      <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 disabled:opacity-60"><legend className="mb-2 flex items-center gap-2 text-sm font-bold"><SlidersHorizontal size={16} aria-hidden="true" />فیلتر و دسته‌بندی سفارش‌ها</legend><label className="text-sm">جستجو<input className={input} value={search} onChange={e => setSearch(e.target.value)} placeholder="سفارش، گیرنده، شهر، بازی یا افزونه" /></label><label className="text-sm">افزونه<select className={input} value={addonFilter} onChange={e => setAddonFilter(e.target.value)}><option value="all">همه سفارش‌ها</option><option value="with">دارای افزونه</option><option value="without">بدون افزونه</option>{addons.map(a => <option key={a} value={`addon:${a}`}>{a}</option>)}</select></label><label className="text-sm">وضعیت سفارش<select className={input} value={orderFilter} onChange={e => setOrderFilter(e.target.value)}><option value="all">همه وضعیت‌ها</option>{[...new Set(eligible.map(o => o.orderStatus))].map(s => <option key={s} value={s}>{statusMeta(ORDER_STATUS, s).label}</option>)}</select></label><label className="text-sm">وضعیت پرداخت<select className={input} value={paymentFilter} onChange={e => setPaymentFilter(e.target.value)}><option value="all">همه پرداخت‌ها</option>{[...new Set(eligible.map(o => o.paymentStatus))].map(s => <option key={s} value={s}>{statusMeta(PAYMENT_STATUS, s).label}</option>)}</select></label><label className="text-sm">اطلاعات گیرنده<select className={input} value={addressFilter} onChange={e => setAddressFilter(e.target.value)}><option value="all">همه نشانی‌ها</option><option value="complete">کامل و قابل چاپ</option><option value="incomplete">اطلاعات ناقص</option></select></label><label className="text-sm">مرتب‌سازی<select className={input} value={sort} onChange={e => setSort(e.target.value)}><option value="date">جدیدترین سفارش</option><option value="city">شهر گیرنده</option><option value="addons">دارای افزونه در ابتدا</option></select></label></fieldset>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3"><label className="flex min-h-11 items-center gap-2 text-sm font-bold"><input type="checkbox" disabled={busy || !visible.length} checked={allVisible} onChange={() => setSelected(prev => allVisible ? prev.filter(id => !visible.some(o => o.orderId === id)) : [...new Set([...prev, ...visible.map(o => o.orderId)])])} />انتخاب همه نتایج ({visible.length.toLocaleString("fa-IR")})</label><button type="button" disabled={busy || !selected.length} onClick={() => setSelected([])} className="min-h-11 px-2 text-xs text-indigo-700 disabled:opacity-50">پاک کردن انتخاب‌ها</button></div><div className="max-h-80 overflow-auto">{visible.map(o => <div key={o.orderId} className="flex items-start gap-2 border-b border-slate-100 p-3"><label className="flex min-h-11 flex-1 items-start gap-3 text-sm"><input type="checkbox" className="mt-1" disabled={busy} checked={selected.includes(o.orderId)} onChange={() => setSelected(prev => prev.includes(o.orderId) ? prev.filter(id => id !== o.orderId) : [...prev, o.orderId])} /><span className="min-w-0 space-y-1"><span className="block font-bold">{o.recipientName || o.customerName} · {o.orderNumber}</span><span className="block text-xs leading-6 text-slate-600">{[o.province, o.city, o.fullAddress].filter(Boolean).join("، ") || "بدون آدرس"}</span><span className="block text-xs leading-6 text-slate-600">{contents(o, productTitle).map(line => `${line.titleFa} × ${line.quantity}${line.addons.length ? ` + ${line.addons.map(a => `${a.titleFa} × ${a.quantity}`).join("، ")}` : " (بدون افزونه)"}`).join(" | ")}</span><span className="block text-xs leading-6">{statusMeta(ORDER_STATUS, o.orderStatus).label} · {statusMeta(PAYMENT_STATUS, o.paymentStatus).label}{missingRecipient(o) && <span className="mr-2 font-bold text-red-700">اطلاعات گیرنده ناقص</span>}</span></span></label><a href={`/orders/${o.orderId}`} target="_blank" rel="noopener noreferrer" className="flex min-h-11 shrink-0 items-center text-xs font-bold text-indigo-700">جزئیات سفارش</a></div>)}{!visible.length && <p className="p-6 text-center text-sm text-slate-500">سفارشی با این فیلترها یافت نشد.</p>}</div></div>
+      <p className="text-xs leading-6 text-slate-600">{chosen.length.toLocaleString("fa-IR")} سفارش انتخاب‌شده در نتایج فعلی{hiddenSelected > 0 ? ` · ${hiddenSelected.toLocaleString("fa-IR")} انتخاب خارج از فیلتر است و در چاپ و تغییر وضعیت اعمال نمی‌شود.` : ""} · سفارش‌های لغو یا مرجوع‌شده در فهرست نیستند.</p>
+      {canUpdate && <div className="space-y-3 rounded-xl border border-indigo-200 bg-white p-4"><div className="flex flex-wrap items-end gap-3"><label className="min-w-48 flex-1 text-sm">وضعیت جدید سفارش‌های انتخاب‌شده<select disabled={busy} className={input} value={targetStatus} onChange={e => setTargetStatus(e.target.value as typeof targetStatus)}>{workflow.map(s => <option key={s} value={s}>{statusMeta(ORDER_STATUS, s).label}</option>)}</select></label><button type="button" disabled={busy || !chosen.length} onClick={updateStatus} className={button}>{busy ? "در حال ثبت وضعیت…" : `ثبت وضعیت برای ${chosen.length.toLocaleString("fa-IR")} سفارش`}</button></div><p className="text-xs leading-6 text-slate-600">این دکمه وضعیت کل سفارش را تغییر می‌دهد و در تاریخچه ثبت می‌کند. چاپ به‌تنهایی وضعیت را تغییر نمی‌دهد. پیش از ثبت، پرداخت و همه اقلام سفارش را بررسی کنید. ثبت «ارسال شد» کد رهگیری ایجاد نمی‌کند.</p></div>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm leading-7 text-red-700">{error}</p>}{message && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
+      <div className="flex flex-wrap items-center gap-3"><button type="button" onClick={print} disabled={busy || !chosen.length} className="flex min-h-11 items-center gap-2 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50"><Printer size={18} aria-hidden="true" />چاپ یا ذخیره PDF ({chosen.length.toLocaleString("fa-IR")})</button><button type="button" className={button} disabled={!chosen.length} onClick={() => setPreview(!preview)} aria-expanded={preview}>{preview ? "بستن پیش‌نمایش" : "پیش‌نمایش اولین کارت"}</button></div>
+      {preview && chosen.length > 0 && <div className="space-y-2"><p className="text-xs text-slate-600">پیش‌نمایش اولین کارت با اندازه واقعی صفحه؛ برای دیدن همه کارت‌ها پنجره چاپ را باز کنید.</p><iframe title="پیش‌نمایش برچسب پستی" sandbox="allow-same-origin" srcDoc={doc} className="h-[620px] w-full rounded-xl border border-slate-300 bg-slate-100" /></div>}
+      <p className="text-xs leading-6 text-slate-500">در پنجره چاپ، کاغذ A4، مقیاس ۱۰۰٪ و حاشیه پیش‌فرض را انتخاب و سربرگ و پابرگ مرورگر را خاموش کنید. برای فایل PDF مقصد را «ذخیره به صورت PDF» قرار دهید.</p>
     </div>}
   </section>;
 }

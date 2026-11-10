@@ -32,6 +32,7 @@
     "test:orders:legacy-installments": "node scripts/test-legacy-installment-orders.mjs",
     "test:reports:woocommerce-fees": "node scripts/test-woocommerce-fee-report.cjs",
     "test:orders:ui": "node scripts/test-admin-order-ui.mjs",
+    "test:shipping:labels": "node scripts/test-postal-labels.mjs",
     "test:orders:tracking": "node scripts/test-shipment-tracking.cjs",
     "test:shipping:shared": "node scripts/test-shared-shipping.cjs",
     "test:shipping:products": "node scripts/test-product-shipping.mjs",
