@@ -10,12 +10,18 @@ export function excerpt(value = '', max = 170): string {
   return seoExcerpt(value, max);
 }
 
-export function pageMetadata(title: string, description: string, path: string, image?: string): Metadata {
+export function pageMetadata(
+  title: string,
+  description: string,
+  path: string,
+  image?: string,
+  options?: { index?: boolean },
+): Metadata {
   const url = siteUrl(path);
   const images = [seoImageUrl(image, siteUrl()) || siteUrl('/opengraph-image')];
   return {
     title, description: excerpt(description), alternates: { canonical: url },
-    robots: { index: siteIsIndexable(), follow: true },
+    robots: { index: siteIsIndexable() && options?.index !== false, follow: true },
     openGraph: { title, description: excerpt(description), url, type: 'website', locale: 'fa_IR', siteName: 'اونیتو', images },
     twitter: { card: 'summary_large_image', title, description: excerpt(description), images },
   };

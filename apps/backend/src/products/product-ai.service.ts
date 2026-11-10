@@ -2,8 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { loadBuffer, load } from "cheerio";
 import sharp from "sharp";
 import {
-  productAiResultSchema,
-  type ProductAiResearchBody, type ProductAiResearch, type ProductAiSource,
+  productAiResultSchema, type ProductAiResearchBody, type ProductAiResearch, type ProductAiSource,
 } from "@onito/shared-types";
 import { UploadsService } from "../uploads/uploads.service";
 import { ProductAiRemoteService, publicWebUrl } from "./product-ai-remote.service";

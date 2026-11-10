@@ -74,6 +74,7 @@ type FormState = {
   seoTitle: string;
   seoDescription: string;
   ogImageUrl: string;
+  robots: string;
   categoriesText: string;
   mechanismsText: string;
   installmentSupported: boolean;
@@ -135,6 +136,7 @@ function toForm(p: Partial<ProductDetail> | null): FormState {
     seoTitle: p?.seoTitle ?? "",
     seoDescription: p?.seoDescription ?? "",
     ogImageUrl: p?.ogImageUrl ?? "",
+    robots: p?.robots ?? "",
     categoriesText: (p?.categories ?? []).join("\n"),
     mechanismsText: (p?.mechanisms ?? []).join("\n"),
     installmentSupported: p?.installmentSupported ?? false,
@@ -310,6 +312,7 @@ export default function ProductForm({ productId, initialProduct }: { productId?:
       seoTitle: form.seoTitle.trim() || null,
       seoDescription: form.seoDescription.trim() || null,
       ogImageUrl: form.ogImageUrl.trim() || null,
+      robots: form.robots.trim() || null,
       categories: [...new Set(form.categoriesText.split(/\n+/).map(s => s.trim()).filter(Boolean))],
       mechanisms: [...new Set(form.mechanismsText.split(/\n+/).map(s => s.trim()).filter(Boolean))],
       featuresFa: form.featuresText
@@ -886,7 +889,7 @@ export default function ProductForm({ productId, initialProduct }: { productId?:
           </div>
         </section>
 
-        <ProductSeoFields form={form} onChange={set} />
+        <ProductSeoFields form={form} onChange={set} productId={productId} />
 
         {error ? <ErrorBox message={error} /> : null}
 
