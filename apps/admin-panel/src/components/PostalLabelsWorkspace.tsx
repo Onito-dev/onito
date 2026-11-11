@@ -38,7 +38,7 @@ export default function PostalLabelsWorkspace({ productId }: { productId: string
     </header>
     {loading ? <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-slate-600"><Spinner className="h-6 w-6" />در حال دریافت سفارش‌ها…</div>
       : error ? <ErrorBox message={error} />
-      : row ? <PostalLabels key={productId} orders={row.customerOrders ?? []} productTitle={row.titleFa} onRecipientChanged={(id, recipient) => setRow(previous => previous ? { ...previous, customerOrders: previous.customerOrders?.map(order => order.orderId === id ? { ...order, ...recipient } : order) } : previous)} onStatusChanged={(id, orderStatus) => setRow(previous => previous ? { ...previous, customerOrders: previous.customerOrders?.map(order => order.orderId === id ? { ...order, orderStatus } : order) } : previous)} />
+      : row ? <PostalLabels key={productId} productId={productId} orders={row.customerOrders ?? []} productTitle={row.titleFa} onRecipientChanged={(id, recipient) => setRow(previous => previous ? { ...previous, customerOrders: previous.customerOrders?.map(order => order.orderId === id ? { ...order, ...recipient } : order) } : previous)} onStatusChanged={(id, orderStatus) => setRow(previous => previous ? { ...previous, customerOrders: previous.customerOrders?.map(order => order.orderId === id ? { ...order, orderStatus } : order) } : previous)} />
       : <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">سفارشی برای این محصول یافت نشد.</p>}
   </div>;
 }

@@ -23,10 +23,10 @@ const fixture = `
   ];
   let fail = true;
   const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',customerOrders:initialOrders}]};}},orders:{update:async(id,body)=>{window.recipientCalls=(window.recipientCalls||[]).concat({id,body});if(window.failRecipient){window.failRecipient=false;throw new Error('خطای ذخیره گیرنده');}Object.assign(initialOrders.find(order=>order.orderId===id),body);return {};},updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
-  export const useAuth = ()=>({api,me:{roles:['admin'],permissions:[]}});
+  export const useAuth = ()=>({api,me:{user:{id:'fixture-admin'},roles:['admin'],permissions:[]}});
 `;
 const output = await build({
-  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;const root=createRoot(document.getElementById('root'));let revision=0;window.reloadWorkspace=()=>root.render(<PostalLabelsWorkspace key={++revision} productId="fixture-product"/>);window.reloadWorkspace();`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;const root=createRoot(document.getElementById('root'));let revision=0;window.reloadWorkspace=(productId="fixture-product")=>root.render(<PostalLabelsWorkspace key={++revision} productId={productId}/>);window.reloadWorkspace();`, resolveDir: root, loader: 'tsx' },
   bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/^(test:fixture|.*context\/AuthContext)$/},()=>({path:'fixture',namespace:'test'}));
@@ -52,6 +52,7 @@ try{
   assert.equal(await page.evaluate(()=>window.reportProductId),'fixture-product');
   assert.equal(await page.getByRole('heading',{level:1}).textContent(),'ساخت برچسب پستی · بازی اول');
   assert.equal(await page.getByText('POST-DEAD',{exact:false}).count(),0);
+  assert.equal(await page.getByText('شماره موبایل:',{exact:false}).count(),3);
   const listedOrders=()=>page.locator('a[href^="/orders/"]').evaluateAll(links=>links.map(link=>link.getAttribute('href').split('/').pop()));
   const city=page.getByRole('combobox',{name:'شهر گیرنده',exact:true});
   const sorting=page.getByRole('combobox',{name:'مرتب‌سازی',exact:true});
@@ -101,6 +102,7 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c.id)),['one','two','two']);
   await page.getByRole('button',{name:'پیش‌نمایش اولین کارت'}).click();
   const frame=page.frameLocator('iframe');
+  assert.equal(await frame.locator('.recipient .phone bdi').textContent(),'09123456789');
   await frame.getByText('بازی دوم / افزونه دوم × ۳',{exact:false}).waitFor();
   assert.equal(await frame.locator('.tearoff').count(),1);
   await page.getByRole('combobox',{name:/^نام بازی‌ها/}).selectOption('hidden');
@@ -150,6 +152,29 @@ try{
   assert.equal(await page.getByLabel('شماره تماس',{exact:true}).inputValue(),'02112345678');
   assert.equal(await page.getByLabel('نشانی کامل',{exact:true}).inputValue(),'تهران، خیابان فروشگاه');
   assert.equal(await page.getByLabel('کد پستی',{exact:true}).inputValue(),'1234567890');
+  const orderCheck = id => page.locator('div.flex.items-start').filter({has:page.locator(`a[href="/orders/${id}"]`)}).getByRole('checkbox');
+  assert.equal(await orderCheck('one').isChecked(),true);
+  assert.equal(await orderCheck('two').isChecked(),true);
+  assert.equal(await orderCheck('three').isChecked(),true);
+  await orderCheck('two').uncheck();
+  await page.reload();
+  await page.getByText('POST-ONE',{exact:false}).first().waitFor();
+  assert.equal(await orderCheck('one').isChecked(),true);
+  assert.equal(await orderCheck('two').isChecked(),false);
+  await page.getByRole('button',{name:'پاک کردن انتخاب‌ها'}).click();
+  await page.reload();
+  await page.getByText('POST-ONE',{exact:false}).first().waitFor();
+  assert.equal(await page.getByRole('button',{name:/چاپ یا ذخیره PDF/}).isDisabled(),true);
+  // A different product must start with its own selection, even for the same orders.
+  await orderCheck('one').check();
+  await page.evaluate(()=>window.reloadWorkspace('other-product'));
+  await page.waitForFunction(()=>window.reportProductId==='other-product');
+  await page.getByText('POST-ONE',{exact:false}).first().waitFor();
+  assert.equal(await orderCheck('one').isChecked(),false);
+  await page.evaluate(()=>window.reloadWorkspace());
+  await page.waitForFunction(()=>window.reportProductId==='fixture-product');
+  await page.getByText('POST-ONE',{exact:false}).first().waitFor();
+  assert.equal(await orderCheck('one').isChecked(),true);
   // Complete missing delivery details in place, retain drafts on failure, then print and reload.
   const editPage=await browser.newPage();
   await editPage.goto(`http://127.0.0.1:${server.address().port}`);
