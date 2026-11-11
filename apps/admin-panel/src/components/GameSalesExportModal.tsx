@@ -26,7 +26,6 @@ import type { ProductSalesRow, ProductSalesReport } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatNumberFa, formatDateFa } from "@/lib/format";
 import { Spinner, ErrorBox } from "@/components/ui";
-import PostalLabels from "@/components/PostalLabels";
 
 interface ExportColumnOptions {
   customerName: boolean;
@@ -80,7 +79,6 @@ export default function GameSalesExportModal({
 }: GameSalesExportModalProps) {
   const { api } = useAuth();
 
-  const [postalOpen, setPostalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [salesRow, setSalesRow] = useState<ProductSalesRow | null>(null);
@@ -745,7 +743,10 @@ export default function GameSalesExportModal({
             <div className="p-8 text-center text-xs text-slate-500">اطلاعاتی یافت نشد.</div>
           ) : (
             <>
-              <PostalLabels orders={allOrders} productTitle={product.titleFa} open={postalOpen} onToggle={() => setPostalOpen(!postalOpen)} onStatusChanged={(id, orderStatus) => setSalesRow(prev => prev ? { ...prev, customerOrders: prev.customerOrders?.map(order => order.orderId === id ? { ...order, orderStatus } : order) } : prev)} />
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+                <div><h3 className="font-bold text-slate-900">ساخت برچسب پستی</h3><p className="mt-1 text-xs leading-6 text-slate-600">انتخاب سفارش‌ها، تنظیم کارت و چاپ در صفحه‌ای مستقل</p></div>
+                <a href={`/products/${encodeURIComponent(product.id)}/postal-labels`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800"><Printer size={18} aria-hidden="true" />ساخت برچسب در صفحه جدید</a>
+              </div>
 
               {/* ── Official Notice Banner (بالای صفحه در دید) ── */}
               <div className="rounded-2xl border border-purple-200 bg-purple-50/90 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">

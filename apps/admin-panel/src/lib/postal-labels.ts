@@ -30,8 +30,8 @@ export function labelDocument(orders: PostalOrder[], title: string, sender: Send
     const inline = details("inline");
     return `<article>
       <header><img class="brand-logo" src="${escape(origin)}/brand/onito-wordmark.png" alt="فروشگاه اونیتو" width="104" height="44">${settings.orderNumber ? `<span class="order-number">سفارش <bdi>${e(order.orderNumber)}</bdi></span>` : ""}</header>
-      <section class="sender"><div class="identity"><span class="caption">فرستنده</span><b>${e(sender.name)}</b></div><div>${e(sender.address)}</div><div class="contact"><span>تلفن <bdi>${e(sender.phone)}</bdi></span><span>کد پستی <bdi>${e(sender.postalCode)}</bdi></span></div></section>
-      <section class="recipient"><div class="identity"><span class="caption">گیرنده</span><h2>${e(order.recipientName || order.customerName)}</h2></div><div class="address">${e([order.province, order.city, order.fullAddress].filter(Boolean).join("، "))}</div><div class="contact"><span>تلفن <bdi>${e(order.recipientPhone || order.customerPhone)}</bdi></span><span class="postcode">کد پستی <bdi>${e(order.postalCode)}</bdi></span></div></section>
+      <section class="sender"><div class="identity"><span class="caption">فرستنده</span><b>${e(sender.name)}</b></div><div>${e(sender.address)}</div><div class="contact"><span class="phone">تلفن <bdi>${e(sender.phone)}</bdi></span><span>کد پستی <bdi>${e(sender.postalCode)}</bdi></span></div></section>
+      <section class="recipient"><div class="identity"><span class="caption">گیرنده</span><h2>${e(order.recipientName || order.customerName)}</h2></div><div class="address">${e([order.province, order.city, order.fullAddress].filter(Boolean).join("، "))}</div><div class="contact"><span class="phone">تلفن <bdi>${e(order.recipientPhone || order.customerPhone)}</bdi></span><span class="postcode">کد پستی <bdi>${e(order.postalCode)}</bdi></span></div></section>
       ${inline ? `<section class="details">${inline}</section>` : ""}
       ${detachable ? `<section class="tearoff"><div class="cut"><span>✂ محل برش · کنترل بسته‌بندی</span>${settings.orderNumber ? `<bdi>${e(order.orderNumber)}</bdi>` : ""}</div>${detachable}</section>` : ""}
       <footer><span>از خرید شما سپاسگزاریم</span><bdi>onito.ir</bdi></footer>
@@ -72,6 +72,7 @@ export function labelDocument(orders: PostalOrder[], title: string, sender: Send
     .address{margin:1mm 0 1.5mm;font-size:${dense ? 10 : 12}pt;line-height:1.6;font-weight:550;white-space:pre-line}
     .contact{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5mm 4mm;font-size:${dense ? 7 : 8}pt;color:#444154}
     .contact bdi{font-weight:500;color:#292435}
+    .phone bdi{font-size:${dense ? 9 : 11}pt;font-weight:650}
     .recipient .contact{padding-top:.5mm}
     .postcode bdi{font-size:${dense ? 8 : 10}pt;letter-spacing:0}
     .details{margin-top:1.5mm;padding-top:1.5mm;border-top:1px solid #e6e3ec;font-size:${dense ? 7 : 9}pt;line-height:1.6}

@@ -22,15 +22,17 @@ const fixture = `
     {...base,orderId:'dead',orderNumber:'POST-DEAD',orderStatus:'cancelled'},
   ];
   let fail = true;
-  const api = {orders:{updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
+  const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',customerOrders:initialOrders}]};}},orders:{updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
   export const useAuth = ()=>({api,me:{roles:['admin'],permissions:[]}});
 `;
 const output = await build({
-  stdin: { contents: `import React,{useState} from 'react';import{createRoot}from'react-dom/client';import PostalLabels from './apps/admin-panel/src/components/PostalLabels';import{labelDocument,defaultLabelSettings}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;function App(){const[orders,setOrders]=useState(initialOrders);return <PostalLabels open={true} onToggle={()=>{}} orders={orders} productTitle="بازی اول" onStatusChanged={(id,status)=>setOrders(prev=>prev.map(o=>o.orderId===id?{...o,orderStatus:status}:o))}/>;}createRoot(document.getElementById('root')).render(<App/>);`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;createRoot(document.getElementById('root')).render(<PostalLabelsWorkspace productId="fixture-product"/>);`, resolveDir: root, loader: 'tsx' },
   bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/^(test:fixture|.*context\/AuthContext)$/},()=>({path:'fixture',namespace:'test'}));
     b.onLoad({filter:/^fixture$/,namespace:'test'},()=>({contents:fixture,loader:'js'}));
+    b.onResolve({filter:/^next\/link$/},()=>({path:'link',namespace:'test'}));
+    b.onLoad({filter:/^link$/,namespace:'test'},()=>({contents:'import React from "react";export default function Link(props){return <a {...props}/>}',loader:'jsx',resolveDir:root}));
     b.onResolve({filter:/^@\//},args=>{const base=path.join(root,'apps/admin-panel/src',args.path.slice(2));return{path:[base+'.ts',base+'.tsx'].find(existsSync)};});
   }}],
 });
@@ -47,6 +49,8 @@ try{
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByText('POST-ONE',{exact:false}).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.reportProductId),'fixture-product');
+  assert.equal(await page.getByRole('heading',{level:1}).textContent(),'ساخت برچسب پستی · بازی اول');
   assert.equal(await page.getByText('POST-DEAD',{exact:false}).count(),0);
   await page.getByRole('combobox',{name:/^افزونه/}).selectOption('with');
   assert.equal(await page.getByText('POST-TWO',{exact:false}).count(),0);
@@ -130,6 +134,13 @@ try{
   const oversized=await page.evaluate(()=>window.labelDocument([{...window.initialOrders[0],fullAddress:'نشانی بسیار طولانی '.repeat(1000)}],'بازی اول',{name:'اونیتو',phone:'021',address:'تهران',postalCode:'123'},{...window.labelSettings,perPage:8},location.origin));
   await label.setContent(oversized);await label.evaluate(()=>document.fonts.ready);
   assert.equal(await label.locator('article').evaluate(c=>c.scrollHeight>c.clientHeight+2),true);
+  const retryPage=await browser.newPage();
+  await retryPage.addInitScript(()=>{window.failReport=true;});
+  await retryPage.goto(`http://127.0.0.1:${server.address().port}/products/fixture-product/postal-labels`);
+  await retryPage.getByText('خطای دریافت سفارش‌ها',{exact:true}).waitFor();
+  await retryPage.getByRole('button',{name:'تلاش دوباره'}).click();
+  await retryPage.getByText('POST-ONE',{exact:false}).first().waitFor();
+  await retryPage.close();
   assert.deepEqual(errors,[]);
   console.log('Postal labels: filters, scoped selection, partial failure/retry, preview, escaping and A4 layout passed.');
 }finally{await browser?.close();server.close();}
