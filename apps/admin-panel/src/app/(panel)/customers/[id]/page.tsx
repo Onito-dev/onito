@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import CustomerEditor from "@/components/CustomerEditor";
 import { ArrowRight } from "lucide-react";
 import type { WalletSummary } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +26,8 @@ interface CustomerOrder {
 }
 
 interface CustomerAddress {
+  title?: string | null;
+  postalCode?: string | null;
   id: string;
   recipientName: string;
   phone: string;
@@ -196,23 +199,7 @@ export default function CustomerDetailPage() {
             )}
           </section>
 
-          {customer.addresses.length > 0 && (
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h2 className="mb-3 text-sm font-bold text-slate-900">آدرس‌ها ({customer.addresses.length})</h2>
-              <div className="space-y-2">
-                {customer.addresses.map((a) => (
-                  <div key={a.id} className={`rounded-lg border px-3 py-2.5 text-sm ${a.isDefault ? "border-indigo-200 bg-indigo-50/50" : "border-slate-100 bg-slate-50/60"}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-slate-800">{a.recipientName}</span>
-                      {a.isDefault && <Badge tone="blue">پیش‌فرض</Badge>}
-                    </div>
-                    <div className="mt-1 text-xs text-slate-500">{a.province}، {a.city} — {a.fullAddress}</div>
-                    <div dir="ltr" className="mt-0.5 text-[11px] text-slate-400">{a.phone}</div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          <CustomerEditor customer={customer} onSaved={async () => { const value = await api.customers.get(id); setCustomer(value as unknown as CustomerDetail); }} />
         </div>
 
         <div className="space-y-4">

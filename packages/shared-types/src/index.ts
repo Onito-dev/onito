@@ -1372,6 +1372,10 @@ export type UpdateCustomerAddressBody = z.infer<typeof updateCustomerAddressBody
 // ─── CRM ────────────────────────────────────────────────────────────────
 
 export const updateCustomerBodySchema = z.object({
+  fullName: z.string().trim().min(1).max(150).optional(),
+  displayName: z.string().trim().min(1).max(150).optional(),
+  phone: phoneField().optional(),
+  email: z.string().trim().email().max(254).nullable().optional(),
   internalNotes: z.string().optional(),
   tags: z.array(z.string()).optional(),
 });

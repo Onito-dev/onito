@@ -59,19 +59,42 @@ export class CustomersController {
   }
 
   @Get()
-  @Permissions("customers.read")
-  async list(@Query() query: Record<string, unknown>) {
-    return { success: true, data: await this.customers.list(query) };
+  @Permissions("customers.read", "orders.read")
+  async list(@Query() query: Record<string, unknown>, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.customers.list(query, user) };
   }
 
   @Get(":id")
-  @Permissions("customers.read")
-  async get(@Param("id") id: string) {
-    return { success: true, data: await this.customers.get(id) };
+  @Permissions("customers.read", "orders.read")
+  async get(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.customers.get(id, user) };
+  }
+
+  @Post(":id/addresses")
+  @Permissions("customers.update", "orders.update")
+  async createAddress(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(createCustomerAddressBodySchema)) body: CreateCustomerAddressBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.customers.createAddress(id, body, user, req.ip) };
+  }
+
+  @Patch(":id/addresses/:addressId")
+  @Permissions("customers.update", "orders.update")
+  async updateAddress(
+    @Param("id") id: string,
+    @Param("addressId") addressId: string,
+    @Body(new ZodValidationPipe(updateCustomerAddressBodySchema)) body: UpdateCustomerAddressBody,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest
+  ) {
+    return { success: true, data: await this.customers.updateAddress(id, addressId, body, user, req.ip) };
   }
 
   @Patch(":id")
-  @Permissions("customers.update")
+  @Permissions("customers.update", "orders.update")
   async update(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(updateCustomerBodySchema)) body: UpdateCustomerBody,

@@ -17,8 +17,8 @@ const fixture = `
   const base = {customerName:'مشتری',recipientName:'گیرنده آزمایشی',recipientPhone:'09123456789',province:'تهران',city:'تهران',fullAddress:'خیابان آزمایشی، کوچه بازی، پلاک ۱۲، واحد ۳',postalCode:'1234567890',quantity:1,lineTotalToman:100,paymentStatus:'paid',orderStatus:'processing',createdAt:'2026-11-10T00:00:00Z',addons:[]};
   export const initialOrders = [
     {...base,orderId:'one',orderNumber:'POST-ONE',customerNotes:'<script>unsafe()</script>',orderContents:[{titleFa:'بازی اول',quantity:2,addons:[]},{titleFa:'بازی دوم',quantity:1,addons:[{titleFa:'افزونه دوم',quantity:3}]}]},
-    {...base,orderId:'two',orderNumber:'POST-TWO',orderContents:[{titleFa:'بازی اول',quantity:1,addons:[]}]},
-    {...base,orderId:'three',orderNumber:'POST-THREE',postalCode:null},
+    {...base,orderId:'two',orderNumber:'POST-TWO',city:'اصفهان',recipientName:'آزاده',orderContents:[{titleFa:'بازی اول',quantity:1,addons:[]}]},
+    {...base,orderId:'three',orderNumber:'POST-THREE',city:null,postalCode:null},
     {...base,orderId:'dead',orderNumber:'POST-DEAD',orderStatus:'cancelled'},
   ];
   let fail = true;
@@ -26,7 +26,7 @@ const fixture = `
   export const useAuth = ()=>({api,me:{roles:['admin'],permissions:[]}});
 `;
 const output = await build({
-  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;createRoot(document.getElementById('root')).render(<PostalLabelsWorkspace productId="fixture-product"/>);`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;createRoot(document.getElementById('root')).render(<PostalLabelsWorkspace productId="fixture-product"/>);`, resolveDir: root, loader: 'tsx' },
   bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/^(test:fixture|.*context\/AuthContext)$/},()=>({path:'fixture',namespace:'test'}));
@@ -52,6 +52,38 @@ try{
   assert.equal(await page.evaluate(()=>window.reportProductId),'fixture-product');
   assert.equal(await page.getByRole('heading',{level:1}).textContent(),'ساخت برچسب پستی · بازی اول');
   assert.equal(await page.getByText('POST-DEAD',{exact:false}).count(),0);
+  const listedOrders=()=>page.locator('a[href^="/orders/"]').evaluateAll(links=>links.map(link=>link.getAttribute('href').split('/').pop()));
+  const city=page.getByRole('combobox',{name:'شهر گیرنده',exact:true});
+  const sorting=page.getByRole('combobox',{name:'مرتب‌سازی',exact:true});
+  await sorting.selectOption('city');
+  assert.deepEqual(await listedOrders(),['two','one','three']);
+  await sorting.selectOption('recipient');
+  assert.equal((await listedOrders())[0],'two');
+  await sorting.selectOption('without-addons');
+  assert.deepEqual(await listedOrders(),['two','three','one']);
+  await sorting.selectOption('addon-type');
+  assert.deepEqual(await listedOrders(),['one','two','three']);
+  await city.selectOption('city:اصفهان');
+  assert.deepEqual(await listedOrders(),['two']);
+  await page.getByLabel('انتخاب همه نتایج',{exact:false}).check();
+  await page.getByRole('combobox',{name:/^افزونه/}).selectOption('with');
+  assert.deepEqual(await listedOrders(),[]);
+  assert.equal(await page.getByRole('button',{name:/چاپ یا ذخیره PDF/}).isDisabled(),true);
+  await page.getByRole('combobox',{name:/^افزونه/}).selectOption('without');
+  assert.deepEqual(await listedOrders(),['two']);
+  await city.selectOption('missing');
+  assert.deepEqual(await listedOrders(),['three']);
+  await city.selectOption('all');
+  await page.getByRole('combobox',{name:/^افزونه/}).selectOption('all');
+  await page.getByRole('button',{name:'پاک کردن انتخاب‌ها'}).click();
+  await sorting.selectOption('date');
+  // Equal addon counts must still group matching sets, regardless of line/addon order.
+  assert.deepEqual(await page.evaluate(()=>{
+    const make=(id,names)=>({...window.initialOrders[0],orderId:id,orderContents:[{titleFa:'بازی',quantity:1,addons:names.map(titleFa=>({titleFa,quantity:1}))}]});
+    const orders=[make('a',['ب','الف']),make('b',['ج','د']),make('c',['الف','ب']),make('d',[])];
+    const sorted=window.sortPostalOrders(orders,'بازی','addon-type').map(o=>o.orderId);
+    return {grouped:Math.abs(sorted.indexOf('a')-sorted.indexOf('c'))===1,last:sorted.at(-1),original:orders.map(o=>o.orderId)};
+  }),{grouped:true,last:'d',original:['a','b','c','d']});
   await page.getByRole('combobox',{name:/^افزونه/}).selectOption('with');
   assert.equal(await page.getByText('POST-TWO',{exact:false}).count(),0);
   await page.getByLabel('انتخاب همه نتایج',{exact:false}).check();
@@ -98,11 +130,13 @@ try{
     window.printCalls=0;
     window.open=(...args)=>{const win=open(...args);win.print=()=>{window.printCalls++};return win;};
   });
+  await sorting.selectOption('city');
   const popupReady=page.waitForEvent('popup');
   await page.getByRole('button',{name:/چاپ یا ذخیره PDF/}).click();
   const popup=await popupReady;
   await page.waitForFunction(()=>window.printCalls===1);
   assert.equal(await popup.locator('article').count(),2);
+  assert.deepEqual(await popup.locator('.order-number bdi').allTextContents(),['POST-TWO','POST-ONE']);
   assert.equal(await popup.locator('.brand-logo').first().evaluate(img=>img.complete && img.naturalWidth>0),true);
   assert.equal(await popup.evaluate(()=>document.fonts.check('400 12pt PostalVazirmatn','نشانی گیرنده')),true);
   assert.equal(await popup.evaluate(()=>[...document.fonts].filter(font=>font.family==='PostalVazirmatn' && font.status==='loaded').length),2);

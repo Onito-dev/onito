@@ -11,6 +11,30 @@ export function contents(order: PostalOrder, title: string) {
   return order.orderContents ?? [{ titleFa: title, quantity: order.quantity, addons: order.addons }];
 }
 
+export type PostalSort = "date" | "city" | "recipient" | "addons" | "without-addons" | "addon-type";
+
+export function sortPostalOrders(orders: PostalOrder[], title: string, sort: PostalSort) {
+  const compare = (a: string, b: string) => a.localeCompare(b, "fa");
+  const extras = (order: PostalOrder) => contents(order, title).flatMap(line => line.addons);
+  const addonKey = (order: PostalOrder) => JSON.stringify([...new Set(extras(order).map(a => a.titleFa.trim()))].sort(compare));
+  return [...orders].sort((a, b) => {
+    let result = 0;
+    if (sort === "city") {
+      const cityA = a.city?.trim() || "";
+      const cityB = b.city?.trim() || "";
+      result = Number(!cityA) - Number(!cityB) || compare(cityA, cityB) || compare(a.province || "", b.province || "");
+    } else if (sort === "recipient") {
+      result = compare(a.recipientName || a.customerName || "", b.recipientName || b.customerName || "");
+    } else if (sort === "addons" || sort === "without-addons" || sort === "addon-type") {
+      const hasA = extras(a).length > 0;
+      const hasB = extras(b).length > 0;
+      result = sort === "without-addons" ? Number(hasA) - Number(hasB) : Number(hasB) - Number(hasA);
+      if (!result && sort === "addon-type") result = compare(addonKey(a), addonKey(b));
+    }
+    return result || b.createdAt.localeCompare(a.createdAt);
+  });
+}
+
 export function missingRecipient(order: PostalOrder) {
   return !(order.recipientName || order.customerName)?.trim() || !(order.recipientPhone || order.customerPhone)?.trim() || !order.fullAddress?.trim() || !order.postalCode?.trim() || !order.city?.trim() || !order.province?.trim();
 }

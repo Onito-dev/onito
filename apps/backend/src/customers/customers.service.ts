@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { CreateCustomerAddressBody, UpdateCustomerAddressBody, UpdateCustomerBody } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -50,10 +50,24 @@ export class CustomersService {
     private readonly audit: AuditService
   ) {}
 
-  async list(query: Record<string, unknown>) {
+  private scope(actor: AuthUser, action: "read" | "update" = "read"): Prisma.CustomerWhereInput {
+    if (actor.roles.some(role => ["admin", "super_admin"].includes(role))) return {};
+    if (!actor.permissions.includes(`customers.${action}`) && !(actor.publisherId && actor.permissions.includes(`orders.${action}`))) throw new ForbiddenException("دسترسی غیرمجاز.");
+    if (actor.publisherId) return { orders: { some: { items: { some: { product: { publisherId: actor.publisherId } } } } } };
+    if (actor.roles.includes("publisher")) throw new ForbiddenException("دسترسی غیرمجاز.");
+    return {};
+  }
+
+  private async requireCustomer(id: string, actor: AuthUser, action: "read" | "update" = "read") {
+    const customer = await this.prisma.customer.findFirst({ where: { id, ...this.scope(actor, action) } });
+    if (!customer) throw new NotFoundException("مشتری یافت نشد.");
+    return customer;
+  }
+
+  async list(query: Record<string, unknown>, actor: AuthUser) {
     const params = parsePagination(query);
 
-    const where: Prisma.CustomerWhereInput = {};
+    const where: Prisma.CustomerWhereInput = this.scope(actor);
     if (params.search) {
       where.user = {
         OR: [
@@ -82,13 +96,15 @@ export class CustomersService {
     return buildPaginated(data, total, params);
   }
 
-  async get(id: string) {
+  async get(id: string, actor: AuthUser) {
+    await this.requireCustomer(id, actor);
     const customer = await this.prisma.customer.findUnique({
       where: { id },
       include: {
         ...CUSTOMER_INCLUDE,
         addresses: true,
         orders: {
+          ...(actor.publisherId && !actor.roles.some(role => ["admin", "super_admin"].includes(role)) ? { where: { items: { some: { product: { publisherId: actor.publisherId } } } } } : {}),
           select: {
             id: true, orderNumber: true, finalPayableToman: true,
             paymentStatus: true, orderStatus: true, createdAt: true,
@@ -136,6 +152,16 @@ export class CustomersService {
       customer = await this.prisma.customer.create({ data: { userId: user.id }, select: { id: true } });
     }
 
+    return this.persistAddress(customer.id, body, user, ip);
+  }
+
+  async createAddress(customerId: string, body: CreateCustomerAddressBody, user: AuthUser, ip?: string) {
+    await this.requireCustomer(customerId, user, "update");
+    return this.persistAddress(customerId, body, user, ip);
+  }
+
+  private async persistAddress(customerId: string, body: CreateCustomerAddressBody, user: AuthUser, ip?: string) {
+    const customer = { id: customerId };
     // Idempotent create / update: if an address for the same place already exists
     // (e.g. from historical imports or re-typing), refresh it with the user's latest
     // inputs (recipient, phone, postal code, title, isDefault) instead of discarding them.
@@ -169,23 +195,33 @@ export class CustomersService {
     }
 
     const address = await this.prisma.$transaction(async (tx) => {
-      if (body.isDefault || !(await tx.customerAddress.count({ where: { customerId: customer.id } }))) {
+      const isDefault = body.isDefault ?? !(await tx.customerAddress.count({ where: { customerId: customer.id } }));
+      if (isDefault) {
         await tx.customerAddress.updateMany({ where: { customerId: customer.id }, data: { isDefault: false } });
       }
-      return tx.customerAddress.create({ data: { ...body, customerId: customer.id, isDefault: body.isDefault ?? false } });
+      return tx.customerAddress.create({ data: { ...body, customerId: customer.id, isDefault } });
     });
     await this.audit.write({ actor: user, ip, action: "CREATE_CUSTOMER_ADDRESS", entityKind: "CustomerAddress", entityId: address.id, newValue: body });
     return address;
   }
 
+  async updateAddress(customerId: string, id: string, body: UpdateCustomerAddressBody, user: AuthUser, ip?: string) {
+    await this.requireCustomer(customerId, user, "update");
+    return this.saveAddress({ id, customerId }, body, user, ip);
+  }
+
   async updateMyAddress(id: string, body: UpdateCustomerAddressBody, user: AuthUser, ip?: string) {
-    const existing = await this.prisma.customerAddress.findFirst({ where: { id, customer: { userId: user.id } } });
+    return this.saveAddress({ id, customer: { userId: user.id } }, body, user, ip);
+  }
+
+  private async saveAddress(where: Prisma.CustomerAddressWhereInput, body: UpdateCustomerAddressBody, user: AuthUser, ip?: string) {
+    const existing = await this.prisma.customerAddress.findFirst({ where });
     if (!existing) throw new NotFoundException("آدرس یافت نشد.");
     const address = await this.prisma.$transaction(async (tx) => {
       if (body.isDefault) await tx.customerAddress.updateMany({ where: { customerId: existing.customerId }, data: { isDefault: false } });
-      return tx.customerAddress.update({ where: { id }, data: body });
+      return tx.customerAddress.update({ where: { id: existing.id }, data: body });
     });
-    await this.audit.write({ actor: user, ip, action: "UPDATE_CUSTOMER_ADDRESS", entityKind: "CustomerAddress", entityId: id, newValue: body });
+    await this.audit.write({ actor: user, ip, action: "UPDATE_CUSTOMER_ADDRESS", entityKind: "CustomerAddress", entityId: existing.id, newValue: body });
     return address;
   }
 
@@ -202,8 +238,7 @@ export class CustomersService {
   }
 
   async update(id: string, body: UpdateCustomerBody, actor: AuthUser, ip?: string) {
-    const existing = await this.prisma.customer.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException("مشتری یافت نشد.");
+    await this.requireCustomer(id, actor, "update");
 
     const data: Prisma.CustomerUpdateInput = {};
     if (body.internalNotes !== undefined) data.internalNotes = body.internalNotes;
@@ -214,14 +249,26 @@ export class CustomersService {
       };
     }
 
-    const customer = await this.prisma.customer.update({ where: { id }, data });
+    const { fullName, displayName, phone, email } = body;
+    if ([fullName, displayName, phone, email].some(value => value !== undefined)) {
+      data.user = { update: { fullName, displayName, phone, email } };
+    }
+    let customer;
+    try {
+      customer = await this.prisma.customer.update({ where: { id }, data });
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+        throw new ConflictException("شماره موبایل یا ایمیل قبلاً برای کاربر دیگری ثبت شده است.");
+      }
+      throw error;
+    }
     await this.audit.write({
       actor,
       ip,
       action: "UPDATE_CUSTOMER",
       entityKind: "Customer",
       entityId: id,
-      newValue: { internalNotes: body.internalNotes, tags: body.tags },
+      newValue: body,
     });
     return customer;
   }

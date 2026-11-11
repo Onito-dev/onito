@@ -20,6 +20,10 @@ import type {
   CreateShippingMethodBody,
   CreateShipmentBody,
   Customer,
+  CustomerAddress,
+  CreateCustomerAddressBody,
+  UpdateCustomerAddressBody,
+  UpdateCustomerBody,
   DashboardStats,
   Inventory,
   InventoryTransaction,
@@ -537,6 +541,12 @@ export function createClient(options: ClientOptions) {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Customer>>("/v1/customers", {}, params),
       get: (id: string) => request<Customer>(`/v1/customers/${id}`),
+      update: (id: string, body: UpdateCustomerBody) =>
+        request<Customer>(`/v1/customers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      createAddress: (id: string, body: CreateCustomerAddressBody) =>
+        request<CustomerAddress>(`/v1/customers/${id}/addresses`, { method: "POST", body: JSON.stringify(body) }),
+      updateAddress: (id: string, addressId: string, body: UpdateCustomerAddressBody) =>
+        request<CustomerAddress>(`/v1/customers/${id}/addresses/${addressId}`, { method: "PATCH", body: JSON.stringify(body) }),
     },
 
     /**
