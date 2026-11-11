@@ -22,11 +22,11 @@ const fixture = `
     {...base,orderId:'dead',orderNumber:'POST-DEAD',orderStatus:'cancelled'},
   ];
   let fail = true;
-  const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',customerOrders:initialOrders}]};}},orders:{updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
+  const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',customerOrders:initialOrders}]};}},orders:{update:async(id,body)=>{window.recipientCalls=(window.recipientCalls||[]).concat({id,body});if(window.failRecipient){window.failRecipient=false;throw new Error('خطای ذخیره گیرنده');}Object.assign(initialOrders.find(order=>order.orderId===id),body);return {};},updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
   export const useAuth = ()=>({api,me:{roles:['admin'],permissions:[]}});
 `;
 const output = await build({
-  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;createRoot(document.getElementById('root')).render(<PostalLabelsWorkspace productId="fixture-product"/>);`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;const root=createRoot(document.getElementById('root'));let revision=0;window.reloadWorkspace=()=>root.render(<PostalLabelsWorkspace key={++revision} productId="fixture-product"/>);window.reloadWorkspace();`, resolveDir: root, loader: 'tsx' },
   bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/^(test:fixture|.*context\/AuthContext)$/},()=>({path:'fixture',namespace:'test'}));
@@ -123,6 +123,7 @@ try{
   await page.getByLabel('انتخاب همه نتایج',{exact:false}).check();
   await page.getByRole('button',{name:/چاپ یا ذخیره PDF/}).click();
   assert.match(await page.getByRole('alert').textContent(),/POST-THREE/);
+  await page.getByRole('button',{name:'انصراف',exact:true}).click();
   await page.getByRole('combobox',{name:/^اطلاعات گیرنده/}).selectOption('complete');
   await page.getByLabel('انتخاب همه نتایج',{exact:false}).check();
   await page.evaluate(()=>{
@@ -149,6 +150,57 @@ try{
   assert.equal(await page.getByLabel('شماره تماس',{exact:true}).inputValue(),'02112345678');
   assert.equal(await page.getByLabel('نشانی کامل',{exact:true}).inputValue(),'تهران، خیابان فروشگاه');
   assert.equal(await page.getByLabel('کد پستی',{exact:true}).inputValue(),'1234567890');
+  // Complete missing delivery details in place, retain drafts on failure, then print and reload.
+  const editPage=await browser.newPage();
+  await editPage.goto(`http://127.0.0.1:${server.address().port}`);
+  await editPage.getByRole('button',{name:'ویرایش گیرنده POST-THREE',exact:true}).click();
+  const editor=editPage.getByRole('form',{name:'ویرایش گیرنده POST-THREE',exact:true});
+  assert.equal(await editor.getByLabel('نام گیرنده',{exact:true}).inputValue(),'گیرنده آزمایشی');
+  assert.equal(await editor.getByLabel('شهر گیرنده',{exact:true}).evaluate(el=>el===document.activeElement),true);
+  await editor.getByRole('button',{name:'ذخیره اطلاعات گیرنده',exact:true}).click();
+  assert.equal(await editPage.evaluate(()=>window.recipientCalls?.length||0),0);
+  await editor.getByLabel('شهر گیرنده',{exact:true}).fill('شیراز');
+  await editor.getByLabel('استان گیرنده',{exact:true}).fill('فارس');
+  await editor.getByLabel('کد پستی گیرنده',{exact:true}).fill(' 9876543210 ');
+  await editor.getByLabel('نام گیرنده',{exact:true}).fill('گیرنده اصلاح‌شده');
+  await editor.getByLabel('شماره تماس گیرنده',{exact:true}).fill('09121111111');
+  await editor.getByLabel('نشانی کامل گیرنده',{exact:true}).fill('نشانی تکمیل‌شده');
+  for(const width of [375,1280]){
+    await editPage.setViewportSize({width,height:900});
+    assert.equal(await editPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`editor overflow at ${width}px`);
+  }
+  await editPage.evaluate(()=>window.failRecipient=true);
+  await editor.getByRole('button',{name:'ذخیره اطلاعات گیرنده',exact:true}).click();
+  await editor.getByRole('alert').waitFor();
+  assert.equal(await editor.getByLabel('شهر گیرنده',{exact:true}).inputValue(),'شیراز');
+  await editor.getByRole('button',{name:'ذخیره اطلاعات گیرنده',exact:true}).click();
+  await editor.waitFor({state:'detached'});
+  assert.deepEqual(await editPage.evaluate(()=>window.recipientCalls.at(-1)),{id:'three',body:{recipientName:'گیرنده اصلاح‌شده',recipientPhone:'09121111111',province:'فارس',city:'شیراز',postalCode:'9876543210',fullAddress:'نشانی تکمیل‌شده'}});
+  await editPage.getByRole('combobox',{name:/^اطلاعات گیرنده/}).selectOption('incomplete');
+  assert.equal(await editPage.locator('a[href="/orders/three"]').count(),0);
+  await editPage.getByRole('combobox',{name:/^اطلاعات گیرنده/}).selectOption('complete');
+  await editPage.getByRole('combobox',{name:'شهر گیرنده',exact:true}).selectOption('city:شیراز');
+  await editPage.getByLabel('انتخاب همه نتایج',{exact:false}).check();
+  await editPage.getByRole('button',{name:'پیش‌نمایش اولین کارت'}).click();
+  const editedFrame=editPage.frameLocator('iframe');
+  await editedFrame.getByText('گیرنده اصلاح‌شده',{exact:true}).waitFor();
+  assert.match(await editedFrame.locator('.recipient').textContent(),/9876543210/);
+  await editPage.getByLabel('شماره تماس',{exact:true}).fill('02112345678');
+  await editPage.getByLabel('نشانی کامل',{exact:true}).fill('تهران، خیابان فروشگاه');
+  await editPage.getByLabel('کد پستی',{exact:true}).fill('1234567890');
+  await editPage.evaluate(()=>{const open=window.open.bind(window);window.open=(...args)=>{const win=open(...args);win.print=()=>{};return win;};});
+  const editedPopupReady=editPage.waitForEvent('popup');
+  await editPage.getByRole('button',{name:/چاپ یا ذخیره PDF/}).click();
+  const editedPopup=await editedPopupReady;
+  await editedPopup.getByText('گیرنده اصلاح‌شده',{exact:true}).waitFor();
+  assert.match(await editedPopup.locator('.recipient').textContent(),/شیراز.*نشانی تکمیل‌شده/);
+  await editedPopup.close();
+  // Fetching the report again reads the saved server fixture rather than an editor-only override.
+  await editPage.evaluate(()=>window.reloadWorkspace());
+  await editPage.getByRole('button',{name:'ویرایش گیرنده POST-THREE',exact:true}).click();
+  assert.equal(await editPage.getByRole('form').getByLabel('شهر گیرنده',{exact:true}).inputValue(),'شیراز');
+  await editPage.getByRole('button',{name:'انصراف',exact:true}).click();
+  await editPage.close();
   // Validate physical card fit at all supported page densities and guard oversized text.
   const label=await browser.newPage();
   await label.goto(`http://127.0.0.1:${server.address().port}`);
