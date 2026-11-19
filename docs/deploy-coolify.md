@@ -79,6 +79,13 @@ The storefront returns HTTP 503 to visitors during maintenance and whenever
 it cannot verify access with the backend, so checking `/` would mark the
 service unhealthy during a planned update.
 
+The storefront's runtime `BACKEND_URL` and the admin panel must point at the
+same backend deployment. Verify that `GET /api/v1/storefront-maintenance/access`
+on that backend returns HTTP 200. A 404 means the running backend is missing
+the route. Redeploy the backend from the current revision before checking the
+storefront again. When maintenance is off, the endpoint should return
+`"enabled": false` and `"allowed": true`.
+
 In the admin panel, open **تنظیمات → حالت به‌روزرسانی فروشگاه**. Add the
 mobile numbers for the storefront accounts that need access, then enable and
 save the setting before deploying. Those users sign in to the storefront with

@@ -61,7 +61,7 @@ export async function proxy(request: NextRequest) {
   let access: MaintenanceAccess | undefined;
   try {
     access = await readPublicAccess();
-    if (access.allowed) return NextResponse.next({ headers: authNoStore });
+    if (!access.enabled) return NextResponse.next({ headers: authNoStore });
 
     const authorization = pathname.startsWith('/api/') ? request.headers.get('authorization') : null;
     const token = authorization?.startsWith('Bearer ')
@@ -70,7 +70,7 @@ export async function proxy(request: NextRequest) {
     if (token && (await readAccess(token)).allowed) {
       return NextResponse.next({ headers: authNoStore });
     }
-    if (access.enabled && read && pathname === '/login') {
+    if (read && pathname === '/login') {
       return NextResponse.redirect(new URL('/maintenance-login', request.url), { headers: authNoStore });
     }
   } catch {
@@ -81,7 +81,9 @@ export async function proxy(request: NextRequest) {
     // A backend outage must not make a restricted storefront public.
   }
 
-  return maintenanceResponse(method, pathname, typeof access?.reason === 'string' ? access.reason : '');
+  return maintenanceResponse(method, pathname, access?.enabled
+    ? { reason: typeof access.reason === 'string' ? access.reason : '' }
+    : undefined);
 }
 
 export const config = {

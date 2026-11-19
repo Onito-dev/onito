@@ -1,16 +1,16 @@
-const title = 'اونیتو در حال به‌روزرسانی است';
-
-export function maintenanceResponse(method: string, pathname: string, reason = '') {
+export function maintenanceResponse(method: string, pathname: string, notice?: { reason: string }) {
+  const title = notice ? 'اونیتو در حال به‌روزرسانی است' : 'فروشگاه اونیتو موقتاً در دسترس نیست';
   const headers = {
     'Cache-Control': 'private, no-store',
-    'Retry-After': '300',
+    'Retry-After': notice ? '300' : '30',
+    'X-Onito-Storefront-Status': notice ? 'maintenance' : 'backend-unavailable',
   };
   if (pathname.startsWith('/api/')) {
     return Response.json({ success: false, message: title }, { status: 503, headers });
   }
 
   // The admin writes plain text. Escape it before inserting it into HTML.
-  const publicReason = reason.trim().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const publicReason = notice?.reason.trim().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
   return new Response(method === 'HEAD' ? null : `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -185,7 +185,7 @@ export function maintenanceResponse(method: string, pathname: string, reason = '
       <h1>${title}</h1>
       <p class="intro">لطفاً کمی بعد دوباره به فروشگاه سر بزنید.</p>
       ${publicReason ? `<section class="reason"><h2>دلیل به‌روزرسانی</h2><p dir="auto">${publicReason}</p></section>` : ''}
-      <a href="/maintenance-login">ورود افراد مجاز <span aria-hidden="true">←</span></a>
+      ${notice ? '<a href="/maintenance-login">ورود افراد مجاز <span aria-hidden="true">←</span></a>' : ''}
     </div>
     <div class="scene" aria-hidden="true">
       <div class="board"></div>
