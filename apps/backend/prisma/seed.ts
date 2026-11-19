@@ -4,6 +4,7 @@ import { hashPassword } from "../src/auth/crypto.util";
 const prisma = new PrismaClient();
 
 const ALL_PERMISSIONS = [
+  "community.bgg.manage",
   "community.games.read", "community.games.write", "community.games.publish", "community.articles.read", "community.articles.write", "community.articles.publish", "community.sessions.read", "community.sessions.support", "community.scoring.write", "community.shelf.read", "community.audit.read",
   "dashboard.read",
   "products.read", "products.create", "products.update", "products.delete",

@@ -1,17 +1,18 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { SCORING_PACKS } from '../sessions/scoring-engine';
-import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, querySchema, saveSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
+import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, gameImportSchema, querySchema, saveSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
+import { CommunityBggService } from './community-bgg.service';
 type Tx = Prisma.TransactionClient;
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 export const permits = (u: AuthUser, p: string) => u.roles.some(r => ['admin','super_admin'].includes(r)) || u.permissions.includes(p);
 const permission = (kind: string, operation: string) => `community.${kind === 'game' ? 'games' : 'articles'}.${operation}`;
 @Injectable()
 export class CommunityService {
- constructor(private readonly db: PrismaService) {}
+ constructor(private readonly db: PrismaService, private readonly bgg: CommunityBggService) {}
  private kind(value: string) { if (!['game','article'].includes(value)) throw new BadRequestException('نوع محتوا معتبر نیست.'); return value; }
  private parsed<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T; error?: { issues: unknown } } }, value: unknown): T {
   const result = schema.safeParse(value); if (!result.success) {
@@ -50,9 +51,17 @@ export class CommunityService {
  async list(kind: string, query: unknown, u: AuthUser) {
   this.kind(kind); this.require(u, permission(kind,'read')); await this.releaseDue(); const q = this.parsed(querySchema, query);
   if (q.status && !['draft','review','scheduled','published','archived'].includes(q.status)) throw new BadRequestException('وضعیت معتبر نیست.');
-  const where: Prisma.CommunityDocumentWhereInput = { kind, ...(q.status ? { status: q.status } : {}), ...(q.q ? { OR: [{ slug: { contains: q.q, mode: 'insensitive' } }, { data: { path: ['title'], string_contains: q.q } }] } : {}) };
+  const where: Prisma.CommunityDocumentWhereInput = { kind, ...(q.status ? { status: q.status } : {}), ...(q.q ? { OR: [
+   { slug: { contains: q.q, mode: 'insensitive' } }, { data: { path: ['title'], string_contains: q.q } },
+   ...(kind === 'game' ? [{ data: { path: ['titleEn'], string_contains: q.q, mode: 'insensitive' as const } },
+    ...(/^\d{1,8}$/.test(q.q) ? [{ data: { path: ['bggId'], equals: Number(q.q) } }] : [])] : []),
+  ] } : {}) };
   const [data,total] = await this.db.$transaction([this.db.communityDocument.findMany({ where, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], skip: (q.page-1)*20, take: 20 }), this.db.communityDocument.count({ where })]);
-  return { data, total, page: q.page, totalPages: Math.ceil(total/20) };
+  const bggId = (value: Prisma.JsonValue) => (value as { bggId?: number } | null)?.bggId;
+  const ratings = kind === 'game' ? await this.bgg.ratings(data.flatMap(row => bggId(row.data) ?? [])) : [];
+  const byId = new Map(ratings.map(rating => [rating.bggId, rating]));
+  return { data: kind === 'game' ? data.map(row => ({ ...row, bggRating: byId.get(bggId(row.data) ?? 0) })) : data,
+   total, page: q.page, totalPages: Math.ceil(total/20) };
  }
  async document(kind: string, id: string, u: AuthUser) {
   this.kind(kind); this.require(u, permission(kind,'read'));
@@ -88,6 +97,35 @@ export class CommunityService {
    const row = old ? await tx.communityDocument.update({ where: { id }, data: fields }) : await tx.communityDocument.create({ data: { id,kind,...fields } });
    await tx.communityRevision.create({ data: { documentId: id, revision, actorId: u.id, status: body.status, data: json(data) } });
    await this.audit(tx,u,`${kind}.save`,`community_${kind}`,id,{ revision, status: body.status, slug: data.slug }); return row;
+  });
+ }
+ async importGames(input: unknown, user: AuthUser) {
+  this.require(user, 'community.games.write');
+  const body = this.parsed(gameImportSchema, input);
+  return this.operation(user, body.requestId, body, async tx => {
+   await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291026)::text`;
+   const catalog = await tx.communityDocument.findMany({ where: { kind: 'game' }, select: { slug: true, data: true } });
+   const slugs = new Set(catalog.map(row => row.slug));
+   const bggIds = new Set(catalog.flatMap(row => (row.data as { bggId?: number | null }).bggId ?? []));
+   const skipped: { slug: string; reason: 'slug' | 'bggId' }[] = [];
+   const drafts = body.games.flatMap(game => {
+    const reason = slugs.has(game.slug) ? 'slug' : game.bggId && bggIds.has(game.bggId) ? 'bggId' : null;
+    if (reason) {
+     skipped.push({ slug: game.slug, reason });
+     return [];
+    }
+    slugs.add(game.slug);
+    if (game.bggId) bggIds.add(game.bggId);
+    return [{ id: randomUUID(), kind: 'game', slug: game.slug, status: 'draft', data: json(game) }];
+   });
+   if (drafts.length) {
+    await tx.communityDocument.createMany({ data: drafts });
+    await tx.communityRevision.createMany({ data: drafts.map(row => ({
+     documentId: row.id, actorId: user.id, revision: 1, status: row.status, data: row.data,
+    })) });
+    await this.audit(tx, user, 'games.import', 'community_game', null, { created: drafts.length, skipped: skipped.length });
+   }
+   return { created: drafts.length, skipped };
   });
  }
  async links(id: string, input: unknown, u: AuthUser) {

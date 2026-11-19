@@ -1595,3 +1595,28 @@ model CommunityScoringBinding {
   revision Int @default(1)
   @@map("community_scoring_bindings")
 }
+
+model CommunityBggRating {
+  bggId      Int      @id @map("bgg_id")
+  rank       Int?
+  average    Float?
+  weighted   Float?
+  votes      Int
+  importedAt DateTime @map("imported_at") @db.Timestamptz()
+
+  @@map("community_bgg_ratings")
+}
+
+model CommunityBggSync {
+  id                   Int       @id
+  lastAttempt          DateTime? @map("last_attempt") @db.Timestamptz()
+  lastSuccess          DateTime? @map("last_success") @db.Timestamptz()
+  lastAutomaticAttempt DateTime? @map("last_automatic_attempt") @db.Timestamptz()
+  lastAutomaticSuccess DateTime? @map("last_automatic_success") @db.Timestamptz()
+  source               String?
+  total                Int?
+  matched              Int?
+  error                String?
+
+  @@map("community_bgg_sync")
+}

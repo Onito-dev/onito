@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { maxBggUpload } from './community/bgg-ranks';
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, NestFastifyApplication } from "@nestjs/platform-fastify";
 import cookie from "@fastify/cookie";
@@ -41,6 +42,12 @@ async function bootstrap() {
   );
 
   raw.addContentTypeParser(/^audio\//, { parseAs: "buffer", bodyLimit: 80 * 1024 * 1024 }, (_request, body, done) => done(null, body as Buffer));
+
+  raw.addContentTypeParser(
+    'application/vnd.onito.bgg-ranks',
+    { parseAs: 'buffer', bodyLimit: maxBggUpload },
+    (_request, body, done) => done(null, body)
+  );
 
   // High-performance HTTP request logging via Fastify lifecycle hook
   raw.addHook("onResponse", (request, reply, done) => {

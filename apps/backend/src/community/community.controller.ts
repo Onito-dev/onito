@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { moderateMusicBodySchema, type ModerateMusicBody } from '@onito/shared-types';
 import { z } from 'zod';
@@ -11,16 +11,32 @@ import { MusicService } from '../music/music.service';
 import { musicRange } from '../music/music-audio';
 import { CommunityService } from './community.service';
 import { CommunityGuard } from './community.guard';
+import { CommunityBggService } from './community-bgg.service';
 const moderation = z.object({ requestId:z.string().uuid(),updatedAt:z.string().datetime(),decision:moderateMusicBodySchema }).strict();
 @Controller('v1/community/admin') @UseGuards(AuthGuard,CommunityGuard,PermissionsGuard)
 export class CommunityController {
- constructor(private readonly community:CommunityService,private readonly music:MusicService){}
+ constructor(private readonly community:CommunityService,private readonly music:MusicService,private readonly bgg:CommunityBggService){}
  @Get('dashboard') @Permissions('music.moderate','community.games.read','community.articles.read','community.sessions.read','community.shelf.read','community.audit.read','community.scoring.write')
  dashboard(@CurrentUser() u:AuthUser){return this.community.dashboard(u).then(data=>({success:true,data}));}
  @Get('documents/:kind') list(@Param('kind') kind:string,@Query() q:unknown,@CurrentUser() u:AuthUser){return this.community.list(kind,q,u).then(data=>({success:true,data}));}
  @Get('documents/:kind/:id') get(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.document(k,id,u).then(data=>({success:true,data}));}
  @Get('documents/:kind/:id/history') history(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.history(k,id,u).then(data=>({success:true,data}));}
  @Post('documents/:kind/:id') save(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.save(k,id,b,u).then(data=>({success:true,data}));}
+ @Post('games/import') @Permissions('community.games.write')
+ async importGames(@Body() body: unknown, @CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.community.importGames(body, user) };
+ }
+ @Get('bgg') @Permissions('community.bgg.manage')
+ async bggStatus() { return { success: true, data: await this.bgg.status() }; }
+ @Post('bgg/download') @Permissions('community.bgg.manage')
+ async bggDownload(@CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.bgg.sync('download', user) };
+ }
+ @Post('bgg/upload') @Permissions('community.bgg.manage')
+ async bggUpload(@Body() file: unknown, @CurrentUser() user: AuthUser) {
+  if (!Buffer.isBuffer(file)) throw new BadRequestException('فایل CSV یا ZIP را بارگذاری کنید.');
+  return { success: true, data: await this.bgg.sync('upload', user, file) };
+ }
  @Post('games/:id/links') @Permissions('community.games.write') links(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.links(id,b,u).then(data=>({success:true,data}));}
  @Get('music') @Permissions('music.moderate') tracks(@Query() q:unknown){return this.community.music(q).then(data=>({success:true,data}));}
  @Patch('music/:id') @Permissions('music.moderate') editMusic(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.editMusic(id,b,u).then(data=>({success:true,data}));}

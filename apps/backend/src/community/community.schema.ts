@@ -27,6 +27,10 @@ export const gameDraftSchema=gameSchema.partial().extend({
  cover:z.union([image,z.literal('')]).optional(),source:z.object({label:text(),url:z.union([url,z.literal('')])}).strict().optional(),
 });
 export const articleDraftSchema=articleSchema.partial().extend({slug,title:text().min(1),image:z.union([image,z.literal('')]).optional(),minutes:nullableNumber(1,1000).optional()});
+export const gameImportSchema = z.object({
+ requestId: z.string().uuid(),
+ games: z.array(gameDraftSchema).min(1).max(1000),
+}).strict();
 export const querySchema = z.object({
  page: z.coerce.number().int().min(1).max(100000).default(1), q: text(120).default(''), status: text(30).default(''), gameSlug: slug.optional(),
  from: z.string().datetime().optional(), to: z.string().datetime().optional(),
