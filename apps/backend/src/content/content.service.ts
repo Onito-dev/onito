@@ -388,7 +388,8 @@ export class ContentService {
     const row = await this.prisma.setting.findUnique({ where: { key: STOREFRONT_MAINTENANCE_KEY } });
     const setting = row ? storefrontMaintenanceSchema.parse(row.value) : null;
     if (!setting?.enabled) return { enabled: false, allowed: true };
-    if (!user || !setting.allowedPhones.length) return { enabled: true, allowed: false };
+    const notice = { enabled: true, reason: setting.reason };
+    if (!user || !setting.allowedPhones.length) return { ...notice, allowed: false };
 
     const account = await this.prisma.user.findUnique({
       where: { id: user.id },
@@ -396,7 +397,7 @@ export class ContentService {
     });
     const allowed = Boolean(account?.status === "active" && account.phone &&
       setting.allowedPhones.includes(normalizeIranianPhone(account.phone)));
-    return { enabled: true, allowed };
+    return { ...notice, allowed };
   }
 
   private requireSettingAccess(key: string, user?: AuthUser) {

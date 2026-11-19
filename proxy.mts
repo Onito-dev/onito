@@ -24,6 +24,7 @@ const authNoStore = { 'Cache-Control': 'private, no-store' };
 interface MaintenanceAccess {
   enabled: boolean;
   allowed: boolean;
+  reason?: string;
 }
 
 async function readAccess(token?: string) {
@@ -57,8 +58,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  let access: MaintenanceAccess | undefined;
   try {
-    const access = await readPublicAccess();
+    access = await readPublicAccess();
     if (access.allowed) return NextResponse.next({ headers: authNoStore });
 
     const authorization = pathname.startsWith('/api/') ? request.headers.get('authorization') : null;
@@ -73,13 +75,13 @@ export async function proxy(request: NextRequest) {
     }
   } catch {
     // The local storefront can run against its demo catalog without a backend.
-    if (process.env.NODE_ENV === 'development' && !process.env.BACKEND_URL) {
+    if (!access && process.env.NODE_ENV === 'development' && !process.env.BACKEND_URL) {
       return NextResponse.next({ headers: authNoStore });
     }
     // A backend outage must not make a restricted storefront public.
   }
 
-  return maintenanceResponse(method, pathname);
+  return maintenanceResponse(method, pathname, typeof access?.reason === 'string' ? access.reason : '');
 }
 
 export const config = {

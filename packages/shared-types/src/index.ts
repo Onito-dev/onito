@@ -2371,8 +2371,12 @@ export const settingValueBodySchema = z.object({
 export type SettingValueBody = z.infer<typeof settingValueBodySchema>;
 
 export const STOREFRONT_MAINTENANCE_KEY = "storefront_maintenance";
+export const STOREFRONT_MAINTENANCE_REASON_MAX_LENGTH = 360;
 export const storefrontMaintenanceSchema = z.object({
   enabled: z.boolean(),
+  reason: z.string().trim()
+    .max(STOREFRONT_MAINTENANCE_REASON_MAX_LENGTH, "دلیل به‌روزرسانی حداکثر ۳۶۰ نویسه باشد.")
+    .default(""),
   allowedPhones: z.array(phoneField()).max(100, "حداکثر ۱۰۰ شمارهٔ موبایل وارد کنید.")
     .transform((phones) => [...new Set(phones)]),
 });

@@ -6,6 +6,7 @@ import { OnitoApiError } from "@onito/api-client";
 import {
   normalizeIranianPhone,
   STOREFRONT_MAINTENANCE_KEY,
+  STOREFRONT_MAINTENANCE_REASON_MAX_LENGTH,
   storefrontMaintenanceSchema,
 } from "@onito/shared-types";
 import { useAuth } from "@/context/AuthContext";
@@ -18,6 +19,7 @@ export default function StorefrontMaintenanceCard() {
   const [savedEnabled, setSavedEnabled] = useState<boolean | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [phones, setPhones] = useState("");
+  const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -31,6 +33,7 @@ export default function StorefrontMaintenanceCard() {
       const settings = storefrontMaintenanceSchema.parse(value);
       setSavedEnabled(settings.enabled);
       setEnabled(settings.enabled);
+      setReason(settings.reason);
       setPhones(settings.allowedPhones.join("\n"));
     }).catch((err: unknown) => {
       if (cancelled) return;
@@ -52,7 +55,7 @@ export default function StorefrontMaintenanceCard() {
     event.preventDefault();
     setSaved(false);
     setError("");
-    const parsed = storefrontMaintenanceSchema.safeParse({ enabled, allowedPhones: splitPhones(phones) });
+    const parsed = storefrontMaintenanceSchema.safeParse({ enabled, reason, allowedPhones: splitPhones(phones) });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || "تنظیمات فروشگاه را بررسی کنید.");
       return;
@@ -61,6 +64,7 @@ export default function StorefrontMaintenanceCard() {
     try {
       await api.content.settings.set(STOREFRONT_MAINTENANCE_KEY, parsed.data);
       setSavedEnabled(parsed.data.enabled);
+      setReason(parsed.data.reason);
       setPhones(parsed.data.allowedPhones.join("\n"));
       setSaved(true);
     } catch (err) {
@@ -99,6 +103,22 @@ export default function StorefrontMaintenanceCard() {
               <input type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); setSaved(false); }} className="h-5 w-5 accent-indigo-600" />
               فعال‌سازی حالت به‌روزرسانی
             </label>
+            <div>
+              <label htmlFor="maintenance-reason" className="block text-sm font-semibold text-slate-800">دلیل به‌روزرسانی</label>
+              <p id="maintenance-reason-hint" className="mt-1 text-xs leading-6 text-slate-600">
+                اختیاری است. این متن در صفحهٔ به‌روزرسانی به بازدیدکنندگان نمایش داده می‌شود.
+              </p>
+              <textarea
+                id="maintenance-reason"
+                aria-describedby="maintenance-reason-hint"
+                rows={3}
+                maxLength={STOREFRONT_MAINTENANCE_REASON_MAX_LENGTH}
+                value={reason}
+                onChange={(event) => { setReason(event.target.value); setSaved(false); }}
+                placeholder="مثلاً در حال بهبود فرایند ثبت سفارش هستیم."
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-6 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              />
+            </div>
             <div>
               <label htmlFor="maintenance-phones" className="block text-sm font-semibold text-slate-800">شماره موبایل حساب‌های مجاز</label>
               <p id="maintenance-phones-hint" className="mt-1 text-xs leading-6 text-slate-600">
