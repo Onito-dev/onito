@@ -30,8 +30,19 @@ try {
     assert.equal(shipping.normalizeTrackingNumber('۱۲۳۴۵'), '12345');
     assert.ok(requireRuntime('@onito/shared-types/seo'));
     requireRuntime('@onito/logger').createLogger({ app: 'backend', enableConsole: false }).info('runtime ready');
-    assert.equal(typeof requireRuntime('./apps/backend/dist/app.module.js').AppModule, 'function');
-    console.log('PASS: backend modules and workspace exports load in plain Node.js without TypeScript support.');
+    const { AppModule } = requireRuntime('./apps/backend/dist/app.module.js');
+    const { NestFactory } = requireRuntime('@nestjs/core');
+    const { FastifyAdapter } = requireRuntime('@nestjs/platform-fastify');
+    // Resolve the full provider graph without running database or gateway init hooks.
+    NestFactory.create(AppModule, new FastifyAdapter(), { logger: false, abortOnError: false })
+      .then(async (app) => {
+        await app.close();
+        console.log('PASS: backend dependencies resolve in plain Node.js without TypeScript support.');
+      })
+      .catch((error) => {
+        console.error(error);
+        process.exitCode = 1;
+      });
   `], {
     cwd: temporary,
     env: { ...process.env, NODE_ENV: 'test', NODE_PATH: dependencies },

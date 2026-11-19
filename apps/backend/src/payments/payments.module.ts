@@ -19,7 +19,7 @@ import { WalletService } from "./wallet.service";
  * payment's cashback when that payment is refunded.
  */
 @Module({
-  imports: [NotificationsModule, CashbackModule, InventoryModule, TorobPayModule],
+  imports: [NotificationsModule, CashbackModule, InventoryModule, TorobPayModule, DigipayModule],
   controllers: [PaymentsController, WalletController],
   providers: [PaymentsService, WalletService],
 })
