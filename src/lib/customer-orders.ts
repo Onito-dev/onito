@@ -5,7 +5,7 @@ export function isCustomerOrderVisible(order: Pick<Order, "orderStatus">): boole
   return order.orderStatus !== "cancelled";
 }
 
-export function canPayOrder(order: Pick<Order, "orderStatus" | "paymentStatus">): boolean {
-  return isCustomerOrderVisible(order) &&
+export function canPayOrder(order: Pick<Order, "orderStatus" | "paymentStatus"> & Partial<Pick<Order, "paymentMethod">>): boolean {
+  return !['torob_pay', 'digipay'].includes(order.paymentMethod ?? '') && isCustomerOrderVisible(order) &&
     order.orderStatus !== "refunded" && order.paymentStatus !== "refunded";
 }

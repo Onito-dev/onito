@@ -462,9 +462,10 @@ export interface Order {
    */
   savedPercent?: number;
 
-  paymentMethod: 'online_gateway' | 'card_to_card' | 'installments' | 'wallet';
+  paymentMethod: 'online_gateway' | 'card_to_card' | 'installments' | 'wallet' | 'torob_pay' | 'digipay';
+  gatewayFeeToman?: number;
   shippingMethodId?: string;
-  paymentStatus: 'pending' | 'pending_receipt' | 'receipt_uploaded' | 'verified_paid' | 'paid' | 'rejected' | 'installments_active' | 'under_review' | 'refunded';
+  paymentStatus: 'pending' | 'pending_receipt' | 'receipt_uploaded' | 'verified_paid' | 'paid' | 'rejected' | 'installments_active' | 'under_review' | 'refunded' | 'refund_pending';
   orderStatus: 'in_review' | 'processing' | 'production' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
   status?: string;
 

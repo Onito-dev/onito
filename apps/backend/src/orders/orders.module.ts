@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { DigipayModule } from '../digipay/digipay.module';
+import { TorobPayModule } from '../torob-pay/torob-pay.module';
 import { OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
 import { InstallmentsModule } from "../installments/installments.module";
@@ -19,6 +21,7 @@ import { InventoryModule } from "../inventory/inventory.module";
  */
 @Module({
   imports: [
+    TorobPayModule, DigipayModule,
     InstallmentsModule,
     CouponsModule,
     ShippingModule,

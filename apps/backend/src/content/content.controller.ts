@@ -237,8 +237,8 @@ export class ContentController {
 
   @Get("settings/:key")
   @Permissions("content.read")
-  async getSetting(@Param("key") key: string) {
-    return { success: true, data: await this.content.getSetting(key) };
+  async getSetting(@Param("key") key: string, @CurrentUser() user: AuthUser) {
+    return { success: true, data: await this.content.getSetting(key, user) };
   }
 
   /** The value is replaced wholesale — a settings key is one JSON document. */

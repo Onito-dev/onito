@@ -98,7 +98,8 @@ export async function POST(request: Request) {
       recipientPhone: body.user?.phone || body.recipientPhone,
       addressId: body.user?.address?.id || body.addressId,
       customerNotes: body.notes || body.customerNotes,
-      paymentMethod: body.paymentMethod === "wallet" ? "wallet" : "card_to_card",
+      paymentMethod: body.paymentMethod === 'digipay' ? 'digipay' : body.paymentMethod === 'torob_pay' ? 'torob_pay' : body.paymentMethod === "wallet" ? "wallet" : "card_to_card",
+      expectedPayableToman: body.expectedPayableToman,
       // Wallet paying the FIRST installment of an installment order. This
       // whitelist silently dropped the flag, so the order was created with
       // every installment pending and no wallet debit — the customer saw

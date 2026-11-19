@@ -2,6 +2,8 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Keep the storefront proxy out of the panel builds in this workspace.
+  pageExtensions: ['tsx', 'ts', 'jsx', 'js', 'mts'],
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'api.onito.ir', pathname: '/api/v1/uploads/**' },

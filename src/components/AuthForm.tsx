@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   Smartphone,
   ShieldCheck,
@@ -45,8 +45,10 @@ function isValidPhone(phone: string): boolean {
   return /^09\d{9}$/.test(phone);
 }
 
-export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) => {
+export const AuthForm: React.FC<{ onSuccess?: () => void; loginOnly?: boolean }> = ({ onSuccess, loginOnly = false }) => {
   const { login, requestOtp, loginWithOtp, registerWithOtp } = useAuth();
+  const phoneInputId = useId();
+  const otpInputId = useId();
 
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [phone, setPhone] = useState('');
@@ -90,6 +92,10 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
         return;
       }
       const result = await requestOtp(normalized);
+      if (loginOnly && result.needsRegister) {
+        setError('برای ورود در زمان به‌روزرسانی، از شمارهٔ حساب موجود خود استفاده کنید.');
+        return;
+      }
       setNeedsRegister(result.needsRegister);
       setOtp('');
       setStep('code');
@@ -140,14 +146,14 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                   {needsRegister ? 'ثبت‌نام در اونیتو' : 'ورود به حساب اونیتو'}
                 </h1>
                 <p className="text-xs text-[var(--cs-text-muted)] mt-0.5">
-                  {passwordMode ? 'ورود با شماره موبایل و رمز عبور حساب ناشر' : 'ورود سریع با کد تایید پیامکی'}
+                  {passwordMode ? 'ورود با شماره موبایل و رمز عبور' : 'ورود سریع با کد تایید پیامکی'}
                 </p>
               </div>
             </div>
 
             {/* Error */}
             {error && (
-              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold px-4 py-3 rounded-2xl flex items-center gap-2">
+              <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold px-4 py-3 rounded-2xl flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -157,13 +163,15 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
             {step === 'phone' && (
               <form onSubmit={handleRequestCode} className="space-y-4">
                 <div>
-                  <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
+                  <label htmlFor={phoneInputId} className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
                     شماره موبایل
                   </label>
                   <div className="relative">
                     <Smartphone className="w-4 h-4 text-purple-600 dark:text-purple-400 absolute right-3.5 top-3.5" />
                     <input
+                      id={phoneInputId}
                       type="tel"
+                      autoComplete="tel"
                       dir="ltr"
                       inputMode="numeric"
                       value={phone}
@@ -173,7 +181,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                     />
                   </div>
                   <p className="text-[11px] text-[var(--cs-text-muted)] mt-1.5">
-                    {passwordMode ? 'همان شمارهٔ حساب ناشر را وارد کنید.' : 'کد تایید به این شماره پیامک می‌شود'}
+                    {passwordMode ? 'شمارهٔ حساب خود را وارد کنید.' : 'کد تایید به این شماره پیامک می‌شود'}
                   </p>
                 </div>
 
@@ -197,7 +205,7 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
               </form>
             )}
 
-            <button type="button" disabled={loading} className="min-h-11 text-sm font-bold text-violet-600 dark:text-violet-300" onClick={() => { setPasswordMode(v => !v); setStep('phone'); setOtp(''); setPassword(''); setShowPassword(false); setError(null); }}>{passwordMode ? 'ورود با کد پیامکی' : 'ناشر هستید؟ ورود با رمز عبور'}</button>
+            <button type="button" disabled={loading} className="min-h-11 text-sm font-bold text-violet-600 dark:text-violet-300" onClick={() => { setPasswordMode(v => !v); setStep('phone'); setOtp(''); setPassword(''); setShowPassword(false); setError(null); }}>{passwordMode ? 'ورود با کد پیامکی' : loginOnly ? 'ورود با رمز عبور' : 'ناشر هستید؟ ورود با رمز عبور'}</button>
 
             {/* STEP 2: OTP code */}
             {step === 'code' && (
@@ -241,15 +249,17 @@ export const AuthForm: React.FC<{ onSuccess?: () => void }> = ({ onSuccess }) =>
                 )}
 
                 <div>
-                  <label className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
+                  <label htmlFor={otpInputId} className="text-xs font-bold text-[var(--cs-text)] block mb-1.5">
                     کد تایید ۵ رقمی
                   </label>
                   <div className="relative">
                     <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400 absolute right-3.5 top-3.5" />
                     <input
+                      id={otpInputId}
                       type="text"
                       dir="ltr"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={OTP_LENGTH}
                       value={otp}
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}

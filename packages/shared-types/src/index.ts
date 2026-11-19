@@ -112,6 +112,7 @@ export const campaignStatusEnum = z.enum([
 export type CampaignStatus = z.infer<typeof campaignStatusEnum>;
 
 export const paymentStatusEnum = z.enum([
+  "refund_pending",
   "pending",
   "under_review",
   "succeeded",
@@ -123,6 +124,7 @@ export const paymentStatusEnum = z.enum([
 export type PaymentStatus = z.infer<typeof paymentStatusEnum>;
 
 export const orderPaymentStatusEnum = z.enum([
+  "refund_pending",
   "pending",
   "pending_receipt",
   "receipt_uploaded",
@@ -153,6 +155,8 @@ export const orderStatusEnum = z.enum([
 export type OrderStatus = z.infer<typeof orderStatusEnum>;
 
 export const paymentMethodEnum = z.enum([
+  "torob_pay",
+  "digipay",
   "online_gateway",
   "card_to_card",
   "wallet",
@@ -928,7 +932,8 @@ export type Order = z.infer<typeof orderSchema>;
 // campaign tier / installment plan) and how many.
 export const createOrderBodySchema = z.object({
   torobAttribution: z.string().max(1500).optional(),
-  paymentMethod: z.enum(["card_to_card", "wallet"]).default("card_to_card"),
+  paymentMethod: z.enum(["card_to_card", "wallet", "torob_pay", "digipay"]).default("card_to_card"),
+  expectedPayableToman: z.number().int().nonnegative().safe().optional(),
   /**
    * Settle the FIRST installment («پیش‌پرداخت») of every plan line from the
    * wallet balance instead of a card-to-card receipt. Later installments are
@@ -2364,6 +2369,14 @@ export const settingValueBodySchema = z.object({
   value: z.any(),
 });
 export type SettingValueBody = z.infer<typeof settingValueBodySchema>;
+
+export const STOREFRONT_MAINTENANCE_KEY = "storefront_maintenance";
+export const storefrontMaintenanceSchema = z.object({
+  enabled: z.boolean(),
+  allowedPhones: z.array(phoneField()).max(100, "حداکثر ۱۰۰ شمارهٔ موبایل وارد کنید.")
+    .transform((phones) => [...new Set(phones)]),
+});
+export type StorefrontMaintenanceSettings = z.infer<typeof storefrontMaintenanceSchema>;
 
 // ─── Approvals (تأیید تغییرات حساس ناشران) ───────────────────────────────
 

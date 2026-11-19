@@ -15,6 +15,8 @@ import {
 import { InventoryService } from "../inventory/inventory.service";
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
+import { DigipayService } from '../digipay/digipay.service';
+import { TorobPayService } from '../torob-pay/torob-pay.service';
 
 const PAYMENT_LIST_INCLUDE = {
   order: {
@@ -71,7 +73,9 @@ export class PaymentsService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly cashback: CashbackService,
-    private readonly inventory: InventoryService
+    private readonly inventory: InventoryService,
+    private readonly torobPay: TorobPayService,
+    private readonly digipay: DigipayService,
   ) {}
 
   async list(query: Record<string, unknown>, user: AuthUser) {
@@ -137,11 +141,20 @@ export class PaymentsService {
       include: { order: { select: { id: true, paymentStatus: true } } },
     });
     if (!payment) throw new NotFoundException("پرداخت یافت نشد.");
+    if (payment.method === 'digipay') {
+      const result = await this.digipay.requestRefund(id, actor);
+      await this.audit.write({ actor, ip, action: 'REQUEST_DIGIPAY_REFUND', entityKind: 'Payment', entityId: id, newValue: { status: result.status } });
+      return result;
+    }
     if (payment.status !== "succeeded") {
       throw new BadRequestException("فقط پرداخت‌های موفق قابل استرداد هستند.");
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const completeRefund = async (tx: Prisma.TransactionClient) => {
+      if (payment.method === 'torob_pay') {
+        const fresh = await tx.payment.findUniqueOrThrow({ where: { id } });
+        if (fresh.status !== 'succeeded') throw new BadRequestException('این پرداخت قبلاً مسترد شده است.');
+      }
       const updated = await tx.payment.update({
         where: { id },
         data: { status: "refunded", reviewedBy: actor.id, reviewedAt: new Date() },
@@ -194,7 +207,7 @@ export class PaymentsService {
       if (remaining === 0) {
         const order = await tx.order.update({
           where: { id: payment.orderId },
-          data: { paymentStatus: "refunded" },
+          data: { paymentStatus: "refunded", ...(payment.method === 'torob_pay' ? { orderStatus: 'refunded' } : {}) },
           select: { paymentStatus: true },
         });
         orderStatus = order.paymentStatus;
@@ -213,7 +226,10 @@ export class PaymentsService {
       });
 
       return { updated, orderPaymentStatus: orderStatus, walletBalanceToman };
-    });
+    };
+    const result = payment.method === 'torob_pay'
+      ? await this.torobPay.refund(payment.orderId, completeRefund)
+      : await this.prisma.$transaction(completeRefund);
 
     await this.audit.write({
       actor,

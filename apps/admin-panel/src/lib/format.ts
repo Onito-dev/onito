@@ -25,6 +25,7 @@ interface StatusMeta {
 }
 
 export const PAYMENT_STATUS: Record<string, StatusMeta> = {
+  refund_pending: { label: "استرداد در حال بررسی", tone: "amber" },
   pending: { label: "در انتظار پرداخت", tone: "amber" },
   pending_receipt: { label: "در انتظار رسید", tone: "amber" },
   receipt_uploaded: { label: "رسید ثبت شد", tone: "blue" },
@@ -87,6 +88,8 @@ export const CONTENT_STATUS: Record<string, StatusMeta> = {
 // NOTE: there is no SETTLEMENT_STATUS map — Onito has no publisher payout
 // flow, so no panel renders a settlement lifecycle.
 export const PAYMENT_METHOD: Record<string, string> = {
+  digipay: "دیجی‌پی",
+  torob_pay: "اقساطی ترب‌پی",
   online_gateway: "درگاه آنلاین",
   card_to_card: "کارت‌به‌کارت",
   wallet: "کیف پول",

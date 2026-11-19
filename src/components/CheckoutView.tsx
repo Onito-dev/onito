@@ -1,3 +1,5 @@
+import { usePathname } from 'next/navigation';
+import { PaymentGatewayPicker } from './PaymentGatewayPicker';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -41,6 +43,7 @@ interface CheckoutViewProps {
   items: CartItem[];
   user: User;
   onBack: () => void;
+  onGatewayStarted?: () => void;
   /** Real installment plans from the backend (see lib/payment-plans.ts). */
   paymentPlans?: PublicPaymentPlan[];
   onOrderSuccess: (order: Order) => void;
@@ -121,7 +124,7 @@ function CheckoutSection({ icon, title, description, action, children, className
   );
 }
 
-export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuccess }: CheckoutViewProps) {
+export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuccess, onGatewayStarted }: CheckoutViewProps) {
   // Default address first (the backend orders the list that way too).
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
     () => (user.addresses.find(address => address.isDefault) ?? user.addresses[0])?.id || ''
@@ -169,6 +172,18 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   const { wallet, refresh: refreshWallet } = useWallet();
   const walletBalance = wallet.balanceToman;
   const [payWithWallet, setPayWithWallet] = useState(false);
+  const [paymentGateway, setPaymentGateway] = useState<'card_to_card' | 'torob_pay' | 'digipay'>('card_to_card');
+  const isTorobPay = paymentGateway === 'torob_pay';
+  const isDigipay = paymentGateway === 'digipay';
+  const isOnlineGateway = isTorobPay || isDigipay;
+  const gatewayName = isDigipay ? 'دیجی‌پی' : 'ترب‌پی';
+  const [torobOffer, setTorobOffer] = useState<{ key: string; eligible: boolean; totalToman: number; feeToman: number; priceIncreasePercent: number; title?: string; description?: string } | null>(null);
+  const [digiOffer, setDigiOffer] = useState<typeof torobOffer>(null);
+  const [digiLoading, setDigiLoading] = useState(false);
+  const [torobLoading, setTorobLoading] = useState(false);
+  const [torobQuoteRevision, setTorobQuoteRevision] = useState(0);
+  const [gatewayPendingOrderId, setGatewayPendingOrderId] = useState<string | null>(null);
+  const checkoutPath = usePathname();
   const { tokens, isAuthenticated, addAddress } = useAuth();
 
   const cartIdentity = JSON.stringify(items);
@@ -176,6 +191,8 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   const couponContextRef = useRef(couponContext);
   couponContextRef.current = couponContext;
   useEffect(() => {
+    setPaymentGateway('card_to_card');
+    setGatewayPendingOrderId(null);
     setAppliedCoupon(null);
     setCouponInput('');
     setCouponMessage(null);
@@ -446,9 +463,9 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   const cardPayable = totals.payableTodayToman;
   const advanceToman = totals.advanceToman;
   const walletCoversAll =
-    !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
+    !isOnlineGateway && !hasInstallmentItems && walletBalance > 0 && walletBalance >= cardPayable;
   const walletCoversAdvance =
-    hasInstallmentItems && advanceToman > 0 && walletBalance >= advanceToman;
+    !isOnlineGateway && hasInstallmentItems && advanceToman > 0 && walletBalance >= advanceToman;
   const walletApplied = payWithWallet
     ? walletCoversAll
       ? cardPayable
@@ -459,7 +476,51 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   // The wallet is paying the advance, not the whole order: the rest of the
   // first installment… and every later one is still card-to-card with a receipt.
   const walletPaysAdvance = walletApplied > 0 && !walletCoversAll;
-  const finalPayable = Math.max(0, cardPayable - walletApplied);
+  const torobQuoteKey = JSON.stringify([cartIdentity, itemsTotal, shippingFee, discountAmount, checkoutPath]);
+  const torobQuote = torobOffer?.key === torobQuoteKey ? torobOffer : null;
+  const digiQuote = digiOffer?.key === torobQuoteKey ? digiOffer : null;
+  const gatewayQuote = isDigipay ? digiQuote : torobQuote;
+  const gatewayLoading = isDigipay ? digiLoading : torobLoading;
+  const gatewayFeeToman = isOnlineGateway ? gatewayQuote?.feeToman ?? 0 : 0;
+  const finalPayable = isOnlineGateway ? gatewayQuote?.totalToman ?? cardPayable : Math.max(0, cardPayable - walletApplied);
+  useEffect(() => {
+    if (gatewayPendingOrderId) { setTorobLoading(false); return; }
+    if (!items.length || hasInstallmentItems || !checkoutPath.includes('checkout')) { setTorobOffer(null); setTorobLoading(false); return; }
+    const controller = new AbortController();
+    setTorobLoading(true);
+    const check = async () => {
+      try {
+        const response = await fetch('/api/payments/torob-pay/eligible', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal, body: JSON.stringify({ goodsToman: itemsTotal, shippingToman: shippingFee, discountToman: discountAmount }) });
+        const body = await response.json();
+        if (!controller.signal.aborted) {
+          setTorobOffer(body.success && body.data ? { ...body.data, key: torobQuoteKey } : null);
+          if (!body.data?.eligible && !gatewayPendingOrderId) setPaymentGateway(current => current === 'torob_pay' ? 'card_to_card' : current);
+        }
+      } catch { if (!controller.signal.aborted) { setTorobOffer(null); if (!gatewayPendingOrderId) setPaymentGateway(current => current === 'torob_pay' ? 'card_to_card' : current); } }
+      finally { if (!controller.signal.aborted) setTorobLoading(false); }
+    };
+    void check();
+    return () => controller.abort();
+  }, [torobQuoteKey, hasInstallmentItems, gatewayPendingOrderId, torobQuoteRevision]);
+  useEffect(() => {
+    if (gatewayPendingOrderId) { setDigiLoading(false); return; }
+    if (!items.length || hasInstallmentItems || !checkoutPath.includes('checkout')) { setDigiOffer(null); setDigiLoading(false); return; }
+    const controller = new AbortController();
+    setDigiLoading(true);
+    const check = async () => {
+      try {
+        const response = await fetch('/api/payments/digipay/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal, body: JSON.stringify({ goodsToman: itemsTotal, shippingToman: shippingFee, discountToman: discountAmount }) });
+        const body = await response.json();
+        if (!controller.signal.aborted) {
+          setDigiOffer(body.success && body.data ? { ...body.data, key: torobQuoteKey } : null);
+          if (!body.data?.eligible && !gatewayPendingOrderId) setPaymentGateway(current => current === 'digipay' ? 'card_to_card' : current);
+        }
+      } catch { if (!controller.signal.aborted) { setDigiOffer(null); if (!gatewayPendingOrderId) setPaymentGateway(current => current === 'digipay' ? 'card_to_card' : current); } }
+      finally { if (!controller.signal.aborted) setDigiLoading(false); }
+    };
+    void check();
+    return () => controller.abort();
+  }, [torobQuoteKey, hasInstallmentItems, gatewayPendingOrderId, torobQuoteRevision]);
   // The wallet covers everything due TODAY (a cash order in full, or the first
   // installment of an installment order). Nothing is transferred card-to-card
   // now, so the receipt prompts must not pretend otherwise — only the LATER
@@ -468,7 +529,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   const nothingDueToday = finalPayable === 0;
   const fullyCoveredByWallet = nothingDueToday && walletApplied > 0;
   // The button names what pressing it actually does.
-  const submitLabel = nothingDueToday
+  const submitLabel = isOnlineGateway ? (gatewayPendingOrderId ? `ادامه پرداخت با ${gatewayName}` : `ثبت سفارش و پرداخت با ${gatewayName}`) : nothingDueToday
     ? walletPaysAdvance
       ? 'ثبت سفارش و پرداخت قسط اول از کیف پول'
       : fullyCoveredByWallet
@@ -578,7 +639,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
 
     // Nothing to transfer into means the publisher could never confirm this
     // order — block it instead of creating an unpayable one.
-    if (finalPayable > 0 && !hasPayeeCard) {
+    if (!isOnlineGateway && finalPayable > 0 && !hasPayeeCard) {
       setSubmitError(
         'اطلاعات کارت ناشر در دسترس نیست، بنابراین امکان انتقال وجه وجود ندارد. لطفاً بعداً تلاش کنید یا با پشتیبانی تماس بگیرید.'
       );
@@ -586,11 +647,14 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
       return;
     }
 
-    if (walletApplied < cardPayable && !receiptImage) {
+    if (!isOnlineGateway && walletApplied < cardPayable && !receiptImage) {
       alert('برای مبلغ باقی‌مانده، آپلود تصویر رسید کارت‌به‌کارت الزامی است.');
       return;
     }
 
+    if (isOnlineGateway && !gatewayPendingOrderId && (!gatewayQuote?.eligible || gatewayLoading || hasInstallmentItems)) {
+      setSubmitError(`امکان پرداخت با ${gatewayName} برای مبلغ فعلی تأیید نشده است.`); return;
+    }
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -600,7 +664,15 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
       ...(tokens?.accessToken ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
     };
 
+    const startGateway = async (orderId: string) => {
+      const response = await fetch(`/api/payments/${isDigipay ? 'digipay' : 'torob-pay'}/${orderId}/start`, { method: 'POST', headers: authHeaders });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.data?.paymentPageUrl) throw new Error(result.data?.error || result.message || `شروع پرداخت ${gatewayName} ناموفق بود.`);
+      onGatewayStarted?.();
+      window.location.assign(result.data.paymentPageUrl);
+    };
     try {
+      if (isOnlineGateway && gatewayPendingOrderId) { await startGateway(gatewayPendingOrderId); return; }
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: authHeaders,
@@ -627,7 +699,8 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
           // advance), so comparing those two numbers sent `'wallet'` and the
           // order was refused with "full wallet payment is not available for
           // installment orders". The flag below is the honest test.
-          paymentMethod: walletCoversAll && walletApplied > 0 ? 'wallet' : 'card_to_card',
+          paymentMethod: isOnlineGateway ? paymentGateway : walletCoversAll && walletApplied > 0 ? 'wallet' : 'card_to_card',
+          expectedPayableToman: isOnlineGateway ? finalPayable : undefined,
           // The wallet pays the advance of an installment order; the server
           // settles exactly the first installment of each plan line (never a
           // later one) and computes the amount itself.
@@ -640,7 +713,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
           addressId: currentAddress.id,
           customerNotes: orderNotes,
           depositTime,
-          receiptImageUrl: receiptImage,
+          receiptImageUrl: isOnlineGateway ? undefined : receiptImage,
         }),
       });
 
@@ -654,11 +727,17 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
         // order used to show a "registered" order that the backend never had,
         // with a receipt nobody could match to it.
         setSubmitError(result?.message || `ثبت سفارش ناموفق بود (کد ${response.status}).`);
+        if (isOnlineGateway) setTorobQuoteRevision(value => value + 1);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
 
       const created = result.data as Order;
+      if (isOnlineGateway) {
+        setGatewayPendingOrderId(created.id);
+        await startGateway(created.id);
+        return;
+      }
 
       // Attach the receipt the buyer uploaded here — it used to be dropped for
       // cash orders and never reached the installment rows either.
@@ -717,20 +796,21 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
       onOrderSuccess(created);
     } catch (error) {
       console.warn('Order API unavailable.', error);
-      setSubmitError('ارتباط با سرور برقرار نشد. لطفاً چند لحظه بعد دوباره تلاش کنید.');
+      setSubmitError(error instanceof Error ? error.message : 'ارتباط با سرور برقرار نشد. لطفاً چند لحظه بعد دوباره تلاش کنید.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder };
+  return { isDigipay, isOnlineGateway, gatewayName, gatewayQuote, gatewayLoading, digiQuote, digiLoading, paymentGateway, setPaymentGateway, isTorobPay, torobQuote, torobLoading, gatewayFeeToman, gatewayPendingOrderId, items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder };
 }
 
 export type CheckoutModel = ReturnType<typeof useCheckout>;
 
 export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
-  const { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder } = useCheckout(props);
+  const model = useCheckout(props);
+  const { items, user, onBack, paymentPlans, onOrderSuccess, selectedAddressId, setSelectedAddressId, addressFormOpen, setAddressFormOpen, addressBusy, setAddressBusy, addressError, setAddressError, addressNotice, setAddressNotice, addressForm, setAddressForm, depositTime, setDepositTime, receiptImage, setReceiptImage, orderNotes, setOrderNotes, isSubmitting, setIsSubmitting, submitError, setSubmitError, authRequired, setAuthRequired, copiedCard, setCopiedCard, couponInput, setCouponInput, appliedCoupon, setAppliedCoupon, couponMessage, setCouponMessage, couponLoading, setCouponLoading, discountAmount, couponCode, shippingMethods, setShippingMethods, shippingLoading, setShippingLoading, shippingError, setShippingError, shippingRetry, setShippingRetry, shippingMethodByGroup, setShippingMethodByGroup, wallet, refreshWallet, walletBalance, payWithWallet, setPayWithWallet, tokens, isAuthenticated, addAddress, pendingAddressIdRef, handleSaveAddress, resolvePlan, unresolvedInstallmentLines, shippingProductIds, lines, itemLines, shippingByGroup, shippingFee, allShippingSelected, totals, payableTodayBeforeCoupon, todayCouponToman, deferredCouponToman, checkoutCashback, checkoutSavedToman, itemsTotal, hasInstallmentItems, installmentCommitment, totalInterest, handleApplyCoupon, handleRemoveCoupon, cardPayable, advanceToman, walletCoversAll, walletCoversAdvance, walletApplied, walletPaysAdvance, finalPayable, nothingDueToday, fullyCoveredByWallet, submitLabel, currentAddress, checkoutSteps, primaryVendorId, vendorName, vendor, setVendor, vendorLookupDone, setVendorLookupDone, payee, hasPayeeCard, payeeCardNumber, handleCopyCard, handleSubmitOrder } = model;
 
   // Direct /checkout visits (or a cart cleared in another tab) should not show
   // a full payment form for nothing. Keep this after every hook, before the
@@ -987,6 +1067,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
           >
             {/* Wallet credit: the WHOLE order (cash carts), or the first
                 installment (قسط اول / پیش‌پرداخت) of an installment order. */}
+            <PaymentGatewayPicker model={model} />
             {walletCoversAll && (
               <label className="mb-3 flex cursor-pointer items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300">
                 <input
@@ -1173,8 +1254,8 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
             )}
           </CheckoutSection>
 
-          {/* Card-to-card with receipt — the only payment method (the backend
-              has no wallet module, so a wallet option would be fake). */}
+          {!model.isOnlineGateway && <>
+          {/* Receipt fields belong to the manual payment method. */}
           <CheckoutSection
             icon={<Building2 className="h-5 w-5" />}
             title={
@@ -1277,6 +1358,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
               </div>
             )}
           </CheckoutSection>
+          </>}
 
           <div className="rounded-3xl border border-[var(--cs-border-subtle)] bg-[var(--cs-surface)] p-4 shadow-sm sm:p-6">
             <label className="block">
@@ -1468,6 +1550,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
                 </div>
               )}
 
+              {model.gatewayFeeToman > 0 && <div className="flex justify-between gap-3"><span>افزایش قیمت {model.gatewayName}</span><span>{formatToman(model.gatewayFeeToman)}</span></div>}
               {walletApplied > 0 && (
                 <div className="flex items-center justify-between gap-3 font-bold text-emerald-700 dark:text-emerald-300">
                   <span>{walletPaysAdvance ? 'قسط اول از کیف پول' : 'پرداخت از کیف پول'}</span>
@@ -1479,7 +1562,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
             <div className="mt-4 rounded-2xl border border-violet-500/25 bg-violet-500/10 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="block text-xs font-bold text-[var(--cs-text-secondary)]">مبلغ قابل پرداخت امروز</span>
+                  <span className="block text-xs font-bold text-[var(--cs-text-secondary)]">{model.isOnlineGateway ? `مبلغ کل در ${model.gatewayName}` : 'مبلغ قابل پرداخت امروز'}</span>
                   <span className="mt-1 block text-xs leading-relaxed text-[var(--cs-text-muted)]">
                     {walletApplied > 0
                       ? 'پس از کسر اعتبار کیف پول'
@@ -1564,7 +1647,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = (props) => {
             <button
               type="submit"
               id="confirm-checkout-btn"
-              disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !allShippingSelected || (walletApplied < cardPayable && !receiptImage)}
+              disabled={isSubmitting || unresolvedInstallmentLines.length > 0 || !allShippingSelected || (model.isOnlineGateway ? !model.gatewayQuote?.eligible || model.gatewayLoading : walletApplied < cardPayable && !receiptImage)}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-4 text-sm font-black text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-purple-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (

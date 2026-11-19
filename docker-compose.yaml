@@ -23,6 +23,16 @@ services:
       OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-}'
       OTP_GATEWAY_API_KEY: '${OTP_GATEWAY_API_KEY:-}'
       OTP_GATEWAY_API_SECRET: '${OTP_GATEWAY_API_SECRET:-}'
+      DIGIPAY_CLIENT_ID: '${DIGIPAY_CLIENT_ID:-}'
+      DIGIPAY_CLIENT_SECRET: '${DIGIPAY_CLIENT_SECRET:-}'
+      DIGIPAY_USERNAME: '${DIGIPAY_USERNAME:-}'
+      DIGIPAY_PASSWORD: '${DIGIPAY_PASSWORD:-}'
+      DIGIPAY_RETURN_URL: '${DIGIPAY_RETURN_URL:-https://onito.ir/api/payments/digipay/callback}'
+      TOROB_PAY_CLIENT_ID: '${TOROB_PAY_CLIENT_ID:-}'
+      TOROB_PAY_CLIENT_SECRET: '${TOROB_PAY_CLIENT_SECRET:-}'
+      TOROB_PAY_USERNAME: '${TOROB_PAY_USERNAME:-}'
+      TOROB_PAY_PASSWORD: '${TOROB_PAY_PASSWORD:-}'
+      TOROB_PAY_RETURN_URL: '${TOROB_PAY_RETURN_URL:-https://onito.ir/api/payments/torob-pay/callback}'
       # The backend runs `prisma migrate deploy` on startup so an image never
       # boots against a stale schema. Set RUN_MIGRATIONS=false when a separate
       # release job owns migrations (see docs/deploy-docker.md).
@@ -83,7 +93,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - 'node -e "fetch(''http://127.0.0.1:3000/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+        - 'node -e "fetch(''http://127.0.0.1:3000/api/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
       interval: 30s
       timeout: 5s
       retries: 3

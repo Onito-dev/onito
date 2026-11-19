@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { backendFetch, authHeader } from "@/src/lib/backend-proxy";
+import { setStorefrontSession } from "@/src/lib/storefront-session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     const result = await backendFetch("/api/v1/me", {
       headers: authHeader(token),
     });
-    return NextResponse.json(result);
+    return setStorefrontSession(NextResponse.json(result), token);
   } catch (err: unknown) {
     const status = (err as { status?: number }).status ?? 500;
     return NextResponse.json(

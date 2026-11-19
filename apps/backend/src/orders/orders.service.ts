@@ -29,6 +29,10 @@ import {
 import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 import { assertOrderAcceptsPayment } from "../common/utils/order-payment";
+import { DigipayService } from '../digipay/digipay.service';
+import { digipayFee } from '../digipay/digipay.pricing';
+import { TorobPayService } from '../torob-pay/torob-pay.service';
+import { torobPayFee } from '../torob-pay/torob-pay.pricing';
 
 /** True when the caller is a publisher role bound to a publisher account. */
 function isPublisher(user: AuthUser): boolean {
@@ -93,7 +97,9 @@ export class OrdersService {
     private readonly shipping: ShippingService,
     private readonly notifications: NotificationsService,
     private readonly cashback: CashbackService,
-    private readonly inventory: InventoryService
+    private readonly inventory: InventoryService,
+    private readonly torobPay: TorobPayService,
+    private readonly digipay: DigipayService,
   ) {}
 
   // ── Addon resolution (server-side pricing) ─────────────────────────
@@ -165,6 +171,8 @@ export class OrdersService {
           id: true,
           orderNumber: true,
           finalPayableToman: true,
+          paymentMethod: true,
+          gatewayFeeToman: true,
           paymentStatus: true,
           orderStatus: true,
           createdAt: true,
@@ -251,6 +259,8 @@ export class OrdersService {
           id: true,
           orderNumber: true,
           finalPayableToman: true,
+          paymentMethod: true,
+          gatewayFeeToman: true,
           paymentStatus: true,
           orderStatus: true,
           createdAt: true,
@@ -379,6 +389,8 @@ export class OrdersService {
               id: true,
               orderNumber: true,
               finalPayableToman: true,
+          paymentMethod: true,
+          gatewayFeeToman: true,
               paymentStatus: true,
               orderStatus: true,
               createdAt: true,
@@ -558,6 +570,7 @@ export class OrdersService {
     const approve = dto.action === "approve";
 
     if (approve) assertOrderAcceptsPayment(order);
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('پرداخت درگاه با رسید کارت‌به‌کارت قابل ثبت یا تأیید نیست.');
 
     const result = await this.prisma.$transaction(async (tx) => {
       // Order-level receipts ONLY. A payment referenced by a payment_installment
@@ -729,6 +742,8 @@ export class OrdersService {
           discountToman: true,
           shippingFeeToman: true,
           finalPayableToman: true,
+          paymentMethod: true,
+          gatewayFeeToman: true,
           paymentStatus: true,
           orderStatus: true,
           couponCode: true,
@@ -882,6 +897,14 @@ export class OrdersService {
     ip?: string,
     ctx: CreateOrderContext = {}
   ) {
+    const isDigipay = body.paymentMethod === 'digipay';
+    const digiPolicy = isDigipay ? await this.digipay.policy() : null;
+    if (isDigipay && (!digiPolicy?.enabled || !this.digipay.configured() || ctx.onBehalf || body.walletFirstInstallment || body.markAsPaid || body.receiptImageUrl || body.items.some(i => i.installmentPlanId))) throw new BadRequestException('دیجی‌پی فقط برای پرداخت کامل، بدون اقساط داخلی، کیف پول یا رسید قابل انتخاب است.');
+    const isTorobPay = body.paymentMethod === 'torob_pay';
+    const torobPolicy = isTorobPay ? await this.torobPay.policy() : null;
+    if (isTorobPay && (!torobPolicy?.enabled || !this.torobPay.configured() || ctx.onBehalf || body.walletFirstInstallment || body.markAsPaid || body.receiptImageUrl || body.items.some(i => i.installmentPlanId))) {
+      throw new BadRequestException('ترب‌پی فقط برای پرداخت کامل سفارش، بدون طرح اقساط داخلی یا کیف پول قابل انتخاب است.');
+    }
     // Manual override: only a panel operator (on-behalf order) may add products
     // that are normally not sellable (out_of_stock / coming_soon). A storefront
     // cart carries no such flag, so its contract is unchanged.
@@ -1308,7 +1331,15 @@ export class OrdersService {
           shipFee += lineFee;
         }
       }
-      const finalPayable = totalItemsToman + shipFee - discount;
+      const gatewayFeeToman = isTorobPay ? torobPayFee(totalItemsToman, discount, torobPolicy!.priceIncreasePercent) : isDigipay ? digipayFee(totalItemsToman, discount, digiPolicy!.priceIncreasePercent) : 0n;
+      const finalPayable = totalItemsToman + shipFee - discount + gatewayFeeToman;
+      if ((isTorobPay || isDigipay) && (body.expectedPayableToman === undefined || BigInt(body.expectedPayableToman) !== finalPayable)) {
+        throw new BadRequestException('قیمت سفارش تغییر کرده است؛ مبلغ جدید را بررسی و دوباره اقدام کنید.');
+      }
+      if (isDigipay && (finalPayable <= 0n || !addressId)) throw new BadRequestException('مبلغ و نشانی سفارش دیجی‌پی معتبر نیست.');
+      if (isTorobPay && (finalPayable < 20000n || finalPayable > 100000000n || !addressId)) {
+        throw new BadRequestException('مبلغ یا نشانی سفارش برای ترب‌پی معتبر نیست.');
+      }
       const paymentMethod = body.paymentMethod ?? "card_to_card";
       // `markAsPaid` (a panel counter/phone sale) settles the order immediately
       // with a recorded `manual` payment, exactly like a wallet settlement — but
@@ -1368,6 +1399,10 @@ export class OrdersService {
       const o = await tx.order.create({
         data: {
           torobClid: ctx.onBehalf ? null : readAttribution(body.torobAttribution),
+          paymentMethod: body.paymentMethod,
+          gatewayFeeToman,
+          ...(isDigipay ? { digipay: { create: { amountToman: finalPayable, callbackNonce: this.digipay.newNonce() } } } : {}),
+          ...(isTorobPay ? { torobPay: { create: { amountToman: finalPayable } } } : {}),
           orderNumber,
           allowUnavailable,
           customerId: customer.id,
@@ -1834,6 +1869,7 @@ export class OrdersService {
       throw new ForbiddenException("فقط مالک سفارش می‌تواند رسید بارگذاری کند.");
     }
     assertOrderAcceptsPayment(order);
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('پرداخت درگاه با رسید کارت‌به‌کارت قابل ثبت یا تأیید نیست.');
     // Pending = nothing uploaded yet; rejected = the previous receipt was
     // declined and the customer may send a corrected one. Anything else
     // (receipt_uploaded, paid, verified_paid, refunded) must not take a new
@@ -1978,6 +2014,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
@@ -2237,6 +2274,7 @@ export class OrdersService {
     if (isPublisher(user) && item.product.publisherId !== user.publisherId) {
       throw new ForbiddenException("فقط می‌توانید به خط محصول خودتان آیتم اضافه کنید.");
     }
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "افزودن آیتم به سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
@@ -2378,6 +2416,7 @@ export class OrdersService {
     if (isPublisher(user) && item.product.publisherId !== user.publisherId) {
       throw new ForbiddenException("فقط می‌توانید از خط محصول خودتان آیتم حذف کنید.");
     }
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "حذف آیتم از سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
@@ -2544,6 +2583,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
@@ -2665,6 +2705,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
         "ویرایش سفارش فقط پیش از تسویهٔ کامل امکان‌پذیر است."
@@ -2928,6 +2969,7 @@ export class OrdersService {
       }
     }
 
+    if (['torob_pay', 'digipay'].includes(order.paymentMethod) && (body.paymentStatus || ['cancelled', 'refunded'].includes(body.orderStatus ?? '') || (body.orderStatus && order.paymentStatus !== 'paid'))) throw new BadRequestException('وضعیت پرداخت درگاه خودکار تعیین می‌شود؛ برای لغو از استرداد پرداخت استفاده کنید.');
     const nextOrderStatus = body.orderStatus;
     const nextPaymentStatus = body.paymentStatus;
     if (!nextOrderStatus && !nextPaymentStatus && !body.internalNote) {
@@ -2935,10 +2977,16 @@ export class OrdersService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      if (order.paymentMethod === 'digipay') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`digipay:${id}`}, 0))`;
+        const current = await tx.order.findUniqueOrThrow({ where: { id }, select: { paymentStatus: true } });
+        if (nextOrderStatus && current.paymentStatus !== 'paid') throw new BadRequestException('تا پایان بررسی پرداخت یا استرداد، وضعیت سفارش دیجی‌پی قابل تغییر نیست.');
+      }
       const o = await tx.order.update({
         where: { id },
         data: {
           ...(nextOrderStatus ? { orderStatus: nextOrderStatus } : {}),
+          ...(order.paymentMethod === 'digipay' && ['delivered', 'completed'].includes(nextOrderStatus ?? '') ? { digipay: { update: { deliveryDate: new Date() } } } : {}),
           ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
         },
       });
@@ -3016,6 +3064,7 @@ export class OrdersService {
       }
     }
 
+    if (['torob_pay', 'digipay'].includes(existing.paymentMethod)) throw new BadRequestException('ویرایش سفارش درگاه ممکن نیست؛ برای لغو از استرداد پرداخت استفاده کنید.');
     const data: Prisma.OrderUpdateInput = {};
     if (body.recipientName !== undefined) data.recipientName = body.recipientName;
     if (body.recipientPhone !== undefined) data.recipientPhone = body.recipientPhone;
@@ -3106,6 +3155,11 @@ export class OrdersService {
       throw new ForbiddenException("فقط مدیران سیستم مجاز به حذف سفارش هستند.");
     }
 
+    if (['torob_pay', 'digipay'].includes(existing.paymentMethod)) {
+      const result = existing.paymentMethod === 'digipay' ? await this.digipay.cancelUnpaid(id, actor.id) : await this.torobPay.cancelUnpaid(id, actor.id);
+      await this.audit.write({ actor, ip, action: 'CANCEL_ORDER', entityKind: 'Order', entityId: id, newValue: { orderStatus: 'cancelled', gateway: existing.paymentMethod } });
+      return result;
+    }
     const hasPaidPayments = existing.payments.some((p) => ["succeeded", "verified", "paid"].includes(p.status));
 
     if (hasPaidPayments || existing.shipments.length > 0) {

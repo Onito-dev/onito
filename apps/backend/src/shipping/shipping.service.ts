@@ -319,6 +319,8 @@ export class ShippingService {
           select: {
             id: true,
             orderStatus: true,
+            paymentStatus: true,
+            paymentMethod: true,
             items: { select: { product: { select: { publisherId: true } } } },
           },
         },
@@ -329,6 +331,8 @@ export class ShippingService {
     if (["cancelled", "refunded"].includes(shipment.order.orderStatus)) {
       throw new BadRequestException("مرسوله سفارش لغو یا مسترد شده قابل تغییر نیست.");
     }
+
+    if (shipment.order.paymentMethod === 'digipay' && shipment.order.paymentStatus !== 'paid') throw new BadRequestException('ارسال سفارش دیجی‌پی نیازمند پرداخت تأییدشده و بدون استرداد در انتظار است.');
 
     // A panel may submit the current status while correcting its tracking code.
     const status = body.status !== shipment.status ? body.status : undefined;
@@ -341,6 +345,11 @@ export class ShippingService {
 
     const now = new Date();
     const result = await this.prisma.$transaction(async (tx) => {
+      if (shipment.order.paymentMethod === 'digipay') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`digipay:${shipment.orderId}`}, 0))`;
+        const current = await tx.order.findUniqueOrThrow({ where: { id: shipment.orderId }, select: { paymentStatus: true, orderStatus: true } });
+        if (current.paymentStatus !== 'paid' || ['cancelled', 'refunded'].includes(current.orderStatus)) throw new BadRequestException('پرداخت یا استرداد سفارش دیجی‌پی هنوز تعیین تکلیف نشده است.');
+      }
       const updated = await tx.shipment.update({
         where: { id },
         data: {
@@ -384,7 +393,7 @@ export class ShippingService {
         if (nextOrderStatus && remainingUndelivered === 0) {
           await tx.order.update({
             where: { id: shipment.orderId },
-            data: { orderStatus: nextOrderStatus },
+            data: { orderStatus: nextOrderStatus, ...(shipment.order.paymentMethod === 'digipay' && nextOrderStatus === 'delivered' ? { digipay: { update: { deliveryDate: now } } } : {}) },
           });
           await tx.orderEvent.create({
             data: {

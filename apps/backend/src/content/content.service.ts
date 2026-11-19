@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type {
   BannerBody,
@@ -6,6 +6,11 @@ import type {
   BlogPostUpdateBody,
   FaqBody,
   PageBody,
+} from "@onito/shared-types";
+import {
+  normalizeIranianPhone,
+  STOREFRONT_MAINTENANCE_KEY,
+  storefrontMaintenanceSchema,
 } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -15,7 +20,7 @@ import { withUniqueConflict } from "../common/utils/prisma-errors";
 
 /** Slugs are unique per resource; a duplicate is a 409, not a 500. */
 const DUPLICATE_SLUG = "این slug قبلاً استفاده شده است.";
-const RESERVED_PAGES = new Set(['api', 'admin', 'shop', 'games', 'vendors', 'kickstarter', 'profile', 'checkout', 'orders', 'blog', 'pages', 'categories']);
+const RESERVED_PAGES = new Set(['api', 'admin', 'shop', 'games', 'vendors', 'kickstarter', 'profile', 'checkout', 'orders', 'blog', 'pages', 'categories', 'maintenance-login']);
 
 function validatePageSlug(slug?: string) {
   if (slug && RESERVED_PAGES.has(slug)) throw new BadRequestException('این آدرس برای بخش‌های اصلی فروشگاه رزرو شده است.');
@@ -379,18 +384,64 @@ export class ContentService {
 
   // ── Settings (key/value JSON) ───────────────────────────────────────────
 
+  async storefrontMaintenanceAccess(user?: AuthUser) {
+    const row = await this.prisma.setting.findUnique({ where: { key: STOREFRONT_MAINTENANCE_KEY } });
+    const setting = row ? storefrontMaintenanceSchema.parse(row.value) : null;
+    if (!setting?.enabled) return { enabled: false, allowed: true };
+    if (!user || !setting.allowedPhones.length) return { enabled: true, allowed: false };
+
+    const account = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { phone: true, status: true },
+    });
+    const allowed = Boolean(account?.status === "active" && account.phone &&
+      setting.allowedPhones.includes(normalizeIranianPhone(account.phone)));
+    return { enabled: true, allowed };
+  }
+
+  private requireSettingAccess(key: string, user?: AuthUser) {
+    if (key === STOREFRONT_MAINTENANCE_KEY &&
+      !user?.roles.some((role) => role === "admin" || role === "super_admin")) {
+      throw new ForbiddenException("تنظیم حالت به‌روزرسانی فقط در دسترس مدیران است.");
+    }
+  }
+
   async listSettings() {
-    const rows = await this.prisma.setting.findMany({ orderBy: { key: "asc" } });
+    const rows = await this.prisma.setting.findMany({
+      where: { key: { not: STOREFRONT_MAINTENANCE_KEY } },
+      orderBy: { key: "asc" },
+    });
     return rows;
   }
 
-  async getSetting(key: string) {
+  async getSetting(key: string, user?: AuthUser) {
+    this.requireSettingAccess(key, user);
     const row = await this.prisma.setting.findUnique({ where: { key } });
     if (!row) throw new NotFoundException("تنظیم یافت نشد.");
     return row;
   }
 
   async setSetting(key: string, value: unknown, user: AuthUser, ip?: string) {
+    this.requireSettingAccess(key, user);
+    if (key === STOREFRONT_MAINTENANCE_KEY) {
+      const parsed = storefrontMaintenanceSchema.safeParse(value);
+      if (!parsed.success) {
+        throw new BadRequestException(parsed.error.issues[0]?.message || "تنظیم حالت به‌روزرسانی نامعتبر است.");
+      }
+      value = parsed.data;
+    }
+    if (key === 'digipay') {
+      const { digipaySettingsSchema } = await import('../digipay/digipay.pricing');
+      const parsed = digipaySettingsSchema.safeParse(value);
+      if (!parsed.success) throw new BadRequestException('درصد افزایش قیمت دیجی‌پی باید بین صفر تا صد و حداکثر دو رقم اعشار باشد.');
+      value = parsed.data;
+    }
+    if (key === 'torob_pay') {
+      const { torobPaySettingsSchema } = await import('../torob-pay/torob-pay.pricing');
+      const parsed = torobPaySettingsSchema.safeParse(value);
+      if (!parsed.success) throw new BadRequestException('درصد افزایش قیمت ترب‌پی باید بین صفر تا صد و حداکثر دو رقم اعشار باشد.');
+      value = parsed.data;
+    }
     if (!key.trim() || key.length > 100) {
       throw new BadRequestException("کلید تنظیم نامعتبر است.");
     }
@@ -414,7 +465,7 @@ export class ContentService {
   }
 
   async deleteSetting(key: string, user: AuthUser, ip?: string) {
-    const row = await this.getSetting(key);
+    const row = await this.getSetting(key, user);
     await this.prisma.setting.delete({ where: { key } });
     await this.audit.write({
       actor: user,

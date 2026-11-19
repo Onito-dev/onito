@@ -121,6 +121,8 @@ function mapPaymentStatus(status: string): Order['paymentStatus'] {
       return 'installments_active';
     case 'paid':
       return 'paid';
+    case 'refund_pending':
+      return 'refund_pending';
     case 'refunded':
       return 'refunded';
     default:
@@ -385,7 +387,9 @@ export function mapBackendOrder(raw: JsonObject): Order {
   // paymentMethod isn't stored on the order — infer it from the payment record.
   const method = latestPayment?.method ? String(latestPayment.method) : '';
   let paymentMethod: Order['paymentMethod'];
-  if (method === 'wallet') paymentMethod = 'wallet';
+  if (raw.paymentMethod === 'digipay' || method === 'digipay') paymentMethod = 'digipay';
+  else if (raw.paymentMethod === 'torob_pay' || method === 'torob_pay') paymentMethod = 'torob_pay';
+  else if (method === 'wallet') paymentMethod = 'wallet';
   else if (method === 'online_gateway' || method === 'gateway') paymentMethod = 'online_gateway';
   else if (installments.length > 0) paymentMethod = 'installments';
   else paymentMethod = 'card_to_card';
@@ -441,6 +445,7 @@ export function mapBackendOrder(raw: JsonObject): Order {
       return savedToman > 0 ? { savedToman, savedPercent } : {};
     })(),
     paymentMethod,
+    gatewayFeeToman: toNumber(raw.gatewayFeeToman),
     paymentStatus: mapPaymentStatus(String(raw.paymentStatus ?? 'pending')),
     orderStatus: mapOrderStatus(String(raw.orderStatus ?? '')),
     status: raw.paymentStatus ? String(raw.paymentStatus) : undefined,

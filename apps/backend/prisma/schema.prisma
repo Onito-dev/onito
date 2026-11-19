@@ -638,6 +638,10 @@ model CampaignFaq {
 // ═════════════════════════════════════════════════════════════════════════
 
 model Order {
+  paymentMethod    String   @default("card_to_card") @map("payment_method")
+  gatewayFeeToman  BigInt   @default(0) @map("gateway_fee_toman")
+  torobPay         TorobPayTransaction?
+  digipay          DigipayTransaction?
   torobClid         String?  @map("torob_clid") @db.VarChar(200)
   id                String   @id @default(uuid()) @db.Uuid
   orderNumber       String   @unique @map("order_number")
@@ -804,6 +808,62 @@ model Payment {
   @@index([customerId])
   @@index([status])
   @@map("payments")
+}
+
+// One immutable gateway purchase per order. Tokens never travel in order APIs.
+model TorobPayTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @unique @map("order_id") @db.Uuid
+  amountToman    BigInt   @map("amount_toman")
+  paymentToken   String?  @map("payment_token")
+  paymentPageUrl String?  @map("payment_page_url")
+  status         String   @default("created")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([status, updatedAt])
+  @@map("torob_pay_transactions")
+}
+
+model DigipayTransaction {
+  id                 String   @id @default(uuid()) @db.Uuid
+  orderId            String   @unique @map("order_id") @db.Uuid
+  amountToman        BigInt   @map("amount_toman")
+  callbackNonce      String   @map("callback_nonce")
+  ticket             String?
+  redirectUrl        String?  @map("redirect_url")
+  trackingCode       String?  @unique @map("tracking_code")
+  purchaseType       Int?     @map("purchase_type")
+  status             String   @default("created")
+  deliveryDate       DateTime? @map("delivery_date") @db.Timestamptz()
+  deliveryReportedAt DateTime? @map("delivery_reported_at") @db.Timestamptz()
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  order              Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds            DigipayRefund[]
+
+  @@index([status, updatedAt])
+  @@map("digipay_transactions")
+}
+
+model DigipayRefund {
+  id            String @id @default(uuid()) @db.Uuid
+  purchaseId    String @map("purchase_id") @db.Uuid
+  paymentId     String @map("payment_id") @db.Uuid
+  amountToman   BigInt @map("amount_toman")
+  refundType    Int @map("refund_type")
+  trackingCode  String? @map("tracking_code")
+  status        String @default("created")
+  resultCode    Int? @map("result_code")
+  requestedBy   String @map("requested_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+  purchase      DigipayTransaction @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId, createdAt])
+  @@index([status, updatedAt])
+  @@map("digipay_refunds")
 }
 
 model PaymentInstallment {

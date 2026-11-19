@@ -36,9 +36,10 @@ const STATUS_OPTIONS = [
   "succeeded",
   "failed",
   "refunded",
+  "refund_pending",
   "rejected",
 ];
-const METHOD_OPTIONS = ["", "online_gateway", "card_to_card", "wallet", "manual"];
+const METHOD_OPTIONS = ["", "torob_pay", "digipay", "online_gateway", "card_to_card", "wallet", "manual"];
 
 const PAGE_SIZE = 10;
 

@@ -574,16 +574,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     sessionStorage.removeItem(DEMO_STORAGE_KEY);
     setIsDemo(false);
-    // Fire-and-forget: revoke the refresh token server-side (no proxy route
-    // needed — the backend still rotates it on the next refresh attempt).
+    // Clear the browser's storefront session and revoke the refresh token.
     const latest = loadTokens();
-    if (latest?.refreshToken) {
-      fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: latest.refreshToken }),
-      }).catch(() => {});
-    }
+    fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: latest?.refreshToken }),
+      keepalive: true,
+    }).catch(() => {});
     setUser(null);
     setTokens(null);
     saveTokens(null);

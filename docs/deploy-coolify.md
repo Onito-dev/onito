@@ -47,6 +47,7 @@ package.json
 package-lock.json
 tsconfig.json
 next.config.ts
+proxy.mts
 postcss.config.mjs
 next-env.d.ts
 docker/store.Dockerfile
@@ -69,6 +70,19 @@ docker/compile-workspace-runtime.cjs
 For either panel, watch its own `apps/<panel>/**`, `packages/**`, the root
 `package.json` and `package-lock.json`, its Dockerfile and `.dockerignore`.
 Test the filters with a documentation-only commit before relying on them.
+
+## Storefront maintenance mode
+
+For the first rollout, deploy the backend before the storefront and admin
+panel. Set the storefront's HTTP health check path in Coolify to `/api/health`.
+The storefront returns HTTP 503 to visitors during maintenance and whenever
+it cannot verify access with the backend, so checking `/` would mark the
+service unhealthy during a planned update.
+
+In the admin panel, open **تنظیمات → حالت به‌روزرسانی فروشگاه**. Add the
+mobile numbers for the storefront accounts that need access, then enable and
+save the setting before deploying. Those users sign in to the storefront with
+their own accounts. After verifying the release, disable the setting and save.
 
 ## Interpreting the supplied 2026-10-28 logs
 

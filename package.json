@@ -51,6 +51,10 @@
     "db:generate": "npm run db:generate -w apps/backend",
     "db:studio": "npm run db:studio -w apps/backend",
     "test:rich-text": "node scripts/test-rich-text.cjs",
+    "test:digipay": "node scripts/test-digipay.cjs",
+    "test:digipay:database": "node scripts/test-digipay.cjs --database",
+    "test:torob-pay": "node scripts/test-torob-pay.cjs",
+    "test:torob-pay:database": "node scripts/test-torob-pay.cjs --database",
     "test:torob": "node scripts/test-torob.cjs",
     "test:torob:database": "node scripts/test-torob-database.cjs"
   },

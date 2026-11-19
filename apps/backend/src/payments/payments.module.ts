@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { DigipayModule } from '../digipay/digipay.module';
+import { TorobPayModule } from '../torob-pay/torob-pay.module';
 import { NotificationsModule } from "../notifications/notifications.module";
 import { CashbackModule } from "../cashback/cashback.module";
 import { InventoryModule } from "../inventory/inventory.module";
@@ -17,7 +19,7 @@ import { WalletService } from "./wallet.service";
  * payment's cashback when that payment is refunded.
  */
 @Module({
-  imports: [NotificationsModule, CashbackModule, InventoryModule],
+  imports: [NotificationsModule, CashbackModule, InventoryModule, TorobPayModule],
   controllers: [PaymentsController, WalletController],
   providers: [PaymentsService, WalletService],
 })
