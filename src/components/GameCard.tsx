@@ -74,8 +74,6 @@ export const GameCard: React.FC<GameCardProps> = ({
               به‌زودی
             </span>
           ) : !game.inStock ? (
-            // Sold-out: card stays listed, only the badge changes. Cover is
-            // dimmed (see the img overlay) so the state reads at a glance.
             <span className="bg-zinc-900/90 text-zinc-200 text-[10px] font-bold px-2 sm:px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 whitespace-nowrap">
               <PackageX className="w-3 h-3 shrink-0" />
               ناموجود
@@ -174,10 +172,10 @@ export const GameCard: React.FC<GameCardProps> = ({
                 : 'bg-[var(--cs-surface-deep)] text-[var(--cs-text-muted)] cursor-not-allowed border border-[var(--cs-border-subtle)]'
             }`}
             title={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : 'ناموجود'}
-            aria-label={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : 'ناموجود'}
+            aria-label={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : undefined}
             aria-disabled={!canOrder}
           >
-            {canOrder ? <ShoppingCart className="w-4 h-4" /> : isComingSoon ? <Clock className="w-4 h-4" /> : <PackageX className="w-4 h-4" />}
+            {canOrder ? <ShoppingCart className="w-4 h-4" /> : isComingSoon ? <Clock className="w-4 h-4" /> : <span className="text-xs whitespace-nowrap">ناموجود</span>}
           </button>
         </div>
 

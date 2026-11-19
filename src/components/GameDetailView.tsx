@@ -243,9 +243,12 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // A «به‌زودی» product is announced, not released: its page stays reachable
   // so the game can be discovered, but ordering must stay disabled.
   const isComingSoon = Boolean(game.isComingSoon);
+  const isOutOfStock = !game.inStock || selectedEdition?.inStock === false;
+  const canBuy = !isOutOfStock && !isPreorder && !isComingSoon;
+  const grayscaleCover = !game.inStock ? game.images.cover : undefined;
 
   const handleBuy = () => {
-    if (!game.inStock || (selectedEdition && !selectedEdition.inStock) || isPreorder || isComingSoon) return;
+    if (!canBuy) return;
     onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
   };
 
@@ -253,7 +256,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // simply "available", which is not the same as a tracked "0".
   const stockLabel = isComingSoon
     ? 'به‌زودی'
-    : !game.inStock
+    : isOutOfStock
       ? 'ناموجود'
       : game.stockCount == null
         ? 'موجود'
@@ -269,6 +272,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
         images={galleryImages}
         initialIndex={selectedImageIndex}
         title={game.titleFa}
+        grayscaleImage={grayscaleCover}
       />
 
       {/* Top Breadcrumb */}
@@ -330,7 +334,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               fetchPriority="high"
               srcSet={imageSrcSet(activeImage, [480, 640, 800])}
               sizes="(min-width: 1024px) 42vw, 100vw"
-              className="max-h-full max-w-full object-contain drop-shadow-2xl rounded-xl group-hover:scale-105 transition-all duration-300"
+              className={`max-h-full max-w-full object-contain drop-shadow-2xl rounded-xl group-hover:scale-105 transition-all duration-300 ${!game.inStock && activeImage === game.images.cover ? 'grayscale' : ''}`}
             />
 
             {/* Zoom Badge */}
@@ -379,7 +383,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                     height={160}
                     srcSet={imageSrcSet(img, [160, 320])}
                     sizes="80px"
-                    className="w-full h-full object-cover"
+                    className={`w-full h-full object-cover ${grayscaleCover === img ? 'grayscale' : ''}`}
                   />
                 </button>
               ))}
@@ -636,9 +640,9 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                   className={
                     isComingSoon
                       ? 'text-amber-600 dark:text-amber-400 font-bold'
-                      : game.inStock
-                        ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                        : 'text-rose-600 dark:text-rose-400 font-bold'
+                      : isOutOfStock
+                        ? 'text-rose-600 dark:text-rose-400 font-bold'
+                        : 'text-emerald-600 dark:text-emerald-400 font-bold'
                   }
                 >
                   {stockLabel}
@@ -681,22 +685,22 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
               <button data-store-ui="primary"
                 id="add-game-to-cart-btn"
                 onClick={handleBuy}
-                disabled={!game.inStock || (selectedEdition && !selectedEdition.inStock) || isPreorder || isComingSoon}
+                disabled={!canBuy}
                 className={
-                  game.inStock && !isPreorder && !isComingSoon
+                  canBuy
                     ? "w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-500 hover:to-violet-500 text-white font-black py-3.5 px-6 rounded-2xl shadow-xl shadow-purple-900/25 text-sm transition-transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                     : "w-full bg-[var(--cs-surface-raised)] text-[var(--cs-text-muted)] font-black py-3.5 px-6 rounded-2xl border border-[var(--cs-border-subtle)] text-sm flex items-center justify-center gap-2 cursor-not-allowed"
                 }
               >
-                <ShoppingCart className="w-4 h-4" />
+                <ShoppingCart className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {isPreorder
                     ? 'در حال پیش‌خرید — از صفحهٔ کمپین سفارش دهید'
                     : isComingSoon
                       ? 'به‌زودی — فعلاً قابل سفارش نیست'
-                      : game.inStock
-                        ? 'افزودن به سبد خرید'
-                        : 'ناموجود — فعلاً قابل سفارش نیست'}
+                      : isOutOfStock
+                        ? 'ناموجود'
+                        : 'افزودن به سبد خرید'}
                 </span>
               </button>
 

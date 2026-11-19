@@ -9,6 +9,7 @@ interface ImageLightboxModalProps {
   images: string[];
   initialIndex?: number;
   title?: string;
+  grayscaleImage?: string;
 }
 
 export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
@@ -16,7 +17,8 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
   onClose,
   images,
   initialIndex = 0,
-  title
+  title,
+  grayscaleImage,
 }) => {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -149,7 +151,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
         <img
           src={currentImage}
           alt={title || 'تصویر بزرگ‌شده'}
-          className="max-h-[85vh] max-w-[90vw] object-contain rounded-xl shadow-2xl transition-transform duration-300 ease-out"
+          className={`max-h-[85vh] max-w-[90vw] object-contain rounded-xl shadow-2xl transition-transform duration-300 ease-out ${grayscaleImage === currentImage ? 'grayscale' : ''}`}
           style={{ transform: `scale(${zoomLevel})` }}
           draggable={false}
         />
@@ -212,7 +214,7 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
                 height={112}
                 srcSet={imageSrcSet(img, [112, 224])}
                 sizes="56px"
-                className="w-full h-full object-cover"
+                className={`w-full h-full object-cover ${grayscaleImage === img ? 'grayscale' : ''}`}
               />
             </button>
           ))}
