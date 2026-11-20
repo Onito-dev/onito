@@ -39,6 +39,11 @@ export const querySchema = z.object({
  from: z.string().datetime().optional(), to: z.string().datetime().optional(),
 }).strict();
 export const saveSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(0), data: z.unknown(), status: z.enum(['draft','review','scheduled','published','archived']), publishAt: z.string().datetime().nullable().optional() }).strict();
+export const gameRemovalSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1) }).strict();
+export const gamesRemovalSchema = z.object({
+ requestId: z.string().uuid(),
+ games: z.array(z.object({ id: z.string().uuid().toLowerCase(), revision: gameRemovalSchema.shape.revision }).strict()).min(1).max(20),
+}).strict().refine(({ games }) => new Set(games.map(game => game.id)).size === games.length);
 export const editionSchema = z.object({ id: z.string().uuid(), name: text().min(1), language: text(80).min(1),
  producerName: text(200).min(1).nullable().optional(), publisherId: z.string().uuid().nullable(),
  year: z.number().int().min(1000).max(2200).nullable() }).strict();

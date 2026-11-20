@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { moderateMusicBodySchema, type ModerateMusicBody } from '@onito/shared-types';
 import { z } from 'zod';
@@ -30,6 +30,14 @@ export class CommunityController {
  @Get('documents/:kind/:id') get(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.document(k,id,u).then(data=>({success:true,data}));}
  @Get('documents/:kind/:id/history') history(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@CurrentUser() u:AuthUser){return this.community.history(k,id,u).then(data=>({success:true,data}));}
  @Post('documents/:kind/:id') save(@Param('kind') k:string,@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.save(k,id,b,u).then(data=>({success:true,data}));}
+ @Delete('games/:id') @Permissions('community.games.write')
+ async removeGame(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.community.removeGame(id, body, user) };
+ }
+ @Post('games/remove') @Permissions('community.games.write')
+ async removeGames(@Body() body: unknown, @CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.community.removeGames(body, user) };
+ }
  @Post('games/import') @Permissions('community.games.write')
  async importGames(@Body() body: unknown, @CurrentUser() user: AuthUser) {
   return { success: true, data: await this.community.importGames(body, user) };

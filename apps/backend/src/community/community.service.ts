@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type CommunityDocument } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { SCORING_PACKS } from '../sessions/scoring-engine';
-import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, gameImportSchema, querySchema, saveSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
+import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, gameImportSchema, querySchema, saveSchema, gameRemovalSchema, gamesRemovalSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
 import { CommunityBggService } from './community-bgg.service';
 type Tx = Prisma.TransactionClient;
 type EditionRating = { id: string; name: string; producerName: string | null; language: string; year: number | null; averageRating: number | null; ratingCount: number; myRating: number | null };
@@ -26,7 +26,7 @@ export class CommunityService {
  private audit(tx: Tx, u: AuthUser, action: string, entityKind: string, entityId: string | null, details: unknown) {
   return tx.auditLog.create({ data: { userId: u.id, roleSlug: u.roles[0], action: `community.${action}`, entityKind, entityId, newValue: json(details) } });
  }
- private async operation(u: AuthUser, requestId: string, input: unknown, work: (tx: Tx) => Promise<unknown>) {
+ private async operation(u: AuthUser, requestId: string, input: unknown, work: (tx: Tx) => Promise<unknown>, timeout?: number) {
   const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
   try { return await this.db.$transaction(async tx => {
    // Serialize receipts per actor, before row locks; no duplicate writes on retry.
@@ -35,7 +35,7 @@ export class CommunityService {
    if (previous) { if (previous.hash !== hash) throw new ConflictException('شناسهٔ درخواست با دادهٔ دیگری استفاده شده است.'); return previous.result; }
    const result = await work(tx);
    await tx.communityOperation.create({ data: { actorId: u.id, requestId, hash, result: json(result) } }); return result;
-  }); } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('شناسه، BGG یا آدرس قبلاً ثبت شده است.'); throw e; }
+  }, timeout === undefined ? undefined : { timeout }); } catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('شناسه، BGG یا آدرس قبلاً ثبت شده است.'); throw e; }
  }
  async dashboard(u: AuthUser) {
   await this.releaseDue();
@@ -51,8 +51,9 @@ export class CommunityService {
  }
  async list(kind: string, query: unknown, u: AuthUser) {
   this.kind(kind); this.require(u, permission(kind,'read')); await this.releaseDue(); const q = this.parsed(querySchema, query);
-  if (q.status && !['draft','review','scheduled','published','archived'].includes(q.status)) throw new BadRequestException('وضعیت معتبر نیست.');
-  const where: Prisma.CommunityDocumentWhereInput = { kind, ...(q.status ? { status: q.status } : {}), ...(q.q ? { OR: [
+  if (q.status && !['draft','review','scheduled','published','archived'].includes(q.status) && !(kind === 'game' && q.status === 'current')) throw new BadRequestException('وضعیت معتبر نیست.');
+  const status = q.status && q.status !== 'current' ? q.status : kind === 'game' ? { not: 'archived' } : undefined;
+  const where: Prisma.CommunityDocumentWhereInput = { kind, ...(status ? { status } : {}), ...(q.q ? { OR: [
    { slug: { contains: q.q, mode: 'insensitive' } }, { data: { path: ['title'], string_contains: q.q } },
    ...(kind === 'game' ? [{ data: { path: ['titleEn'], string_contains: q.q, mode: 'insensitive' as const } },
     ...(/^\d{1,8}$/.test(q.q) ? [{ data: { path: ['bggId'], equals: Number(q.q) } }] : [])] : []),
@@ -108,6 +109,84 @@ export class CommunityService {
    await tx.communityRevision.create({ data: { documentId: id, revision, actorId: u.id, status: body.status, data: json(data) } });
    await this.audit(tx,u,`${kind}.save`,`community_${kind}`,id,{ revision, status: body.status, slug: data.slug }); return row;
   });
+ }
+ async removeGame(id: string, input: unknown, user: AuthUser) {
+  this.require(user, 'community.games.write');
+  const body = this.parsed(gameRemovalSchema, input);
+  return this.operation(user, body.requestId, { action: 'game.remove', id, revision: body.revision }, async tx => {
+   await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291026)::text`;
+   const game = await this.lockGameForRemoval(tx, id, body.revision);
+   if (!game) throw new NotFoundException('بازی پیدا نشد.');
+   return { status: await this.applyGameRemoval(tx, game, user) };
+  });
+ }
+
+ async removeGames(input: unknown, user: AuthUser) {
+  this.require(user, 'community.games.write');
+  const { requestId, games } = this.parsed(gamesRemovalSchema, input);
+  const selection = [...games].sort((a, b) => a.id.localeCompare(b.id));
+  return this.operation(user, requestId, { action: 'games.remove', games: selection }, async tx => {
+   await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291026)::text`;
+   const result = [];
+   for (const { id, revision } of selection) {
+    const game = await this.lockGameForRemoval(tx, id, revision);
+    if (!game) throw new ConflictException('یکی از بازی‌های انتخاب‌شده دیگر در بانک بازی‌ها نیست. دوباره انتخاب کنید.');
+    result.push({ id, status: await this.applyGameRemoval(tx, game, user) });
+   }
+   return { games: result };
+  }, 25000);
+ }
+
+ private async lockGameForRemoval(tx: Tx, id: string, revision: number) {
+  await tx.$queryRaw`SELECT id FROM community_documents WHERE id=${id}::uuid FOR UPDATE`;
+  const game = await tx.communityDocument.findUnique({ where: { id } });
+  if (!game || game.kind !== 'game') return null;
+  if (game.revision !== revision) {
+   const title = (game.data as { title?: string }).title ?? game.slug;
+   throw new ConflictException(`«${title}» تغییر کرده است. پس از تازه‌سازی فهرست دوباره انتخاب کنید.`);
+  }
+  return game;
+ }
+
+ private async hasRemovalDependencies(tx: Tx, id: string, slug: string) {
+   const dependencies = await Promise.all([
+    tx.communityRevision.findFirst({ where: { documentId: id, status: { in: ['published', 'scheduled'] } }, select: { revision: true } }),
+    tx.communityEdition.findFirst({ where: { gameId: id }, select: { id: true } }),
+    tx.communityGameProduct.findFirst({ where: { gameId: id }, select: { productId: true } }),
+    tx.communityRedirect.findFirst({ where: { documentId: id }, select: { slug: true } }),
+    tx.communityDocument.findFirst({ where: { kind: 'article', OR: [
+     { data: { path: ['relatedGames'], array_contains: [slug] } },
+     { publishedData: { path: ['relatedGames'], array_contains: [slug] } },
+    ] }, select: { id: true } }),
+    tx.gameRoom.findFirst({ where: { gameSlug: slug }, select: { id: true } }),
+    tx.musicTrack.findFirst({ where: { gameSlug: slug }, select: { id: true } }),
+    tx.communityScoringBinding.findUnique({ where: { gameSlug: slug }, select: { gameSlug: true } }),
+    tx.toolsRecord.findFirst({ where: { collection: 'shelf', deleted: false, data: { path: ['gameSlug'], equals: slug } }, select: { key: true } }),
+   ]);
+   return dependencies.some(Boolean);
+ }
+
+ private async applyGameRemoval(tx: Tx, game: CommunityDocument, user: AuthUser) {
+   const { id, slug } = game;
+   const archive = game.publishedData !== null || ['published', 'scheduled', 'archived'].includes(game.status)
+    || await this.hasRemovalDependencies(tx, id, slug);
+   const status = archive ? 'archived' : 'deleted';
+   if (archive) {
+    this.require(user, 'community.games.publish');
+    if (game.status === 'archived') return status;
+    const revision = game.revision + 1;
+    await tx.communityDocument.update({ where: { id }, data: {
+     status, revision, publishedData: Prisma.DbNull, publishAt: null,
+    } });
+    await tx.communityRevision.create({ data: {
+     documentId: id, revision, actorId: user.id, status, data: json(game.data),
+    } });
+   } else {
+    await tx.communityRevision.deleteMany({ where: { documentId: id } });
+    await tx.communityDocument.delete({ where: { id } });
+   }
+   await this.audit(tx, user, 'game.remove', 'community_game', id, { slug, revision: game.revision, status });
+   return status;
  }
  async importGames(input: unknown, user: AuthUser) {
   this.require(user, 'community.games.write');
