@@ -39,7 +39,10 @@ export const querySchema = z.object({
  from: z.string().datetime().optional(), to: z.string().datetime().optional(),
 }).strict();
 export const saveSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(0), data: z.unknown(), status: z.enum(['draft','review','scheduled','published','archived']), publishAt: z.string().datetime().nullable().optional() }).strict();
-export const editionSchema = z.object({ id: z.string().uuid(), name: text().min(1), language: text(80).min(1), publisherId: z.string().uuid().nullable(), year: z.number().int().min(1000).max(2200).nullable() }).strict();
+export const editionSchema = z.object({ id: z.string().uuid(), name: text().min(1), language: text(80).min(1),
+ producerName: text(200).min(1).nullable().optional(), publisherId: z.string().uuid().nullable(),
+ year: z.number().int().min(1000).max(2200).nullable() }).strict();
+export const editionRatingSchema = z.object({ rating: z.number().int().min(1).max(5) }).strict();
 export const linksSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1), editions: z.array(editionSchema).max(100), products: z.array(z.object({ productId: z.string().uuid(), editionId: z.string().uuid().nullable() }).strict()).max(100) }).strict();
 export const musicEditSchema = z.object({ requestId: z.string().uuid(), updatedAt: z.string().datetime(), title: text().min(1), credit: text(1000).nullable(), note: text(3000).nullable(), gameSlug: slug, duration: z.number().int().min(0).max(86400) }).strict();
 export const supportSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1), reason: text(1000).min(3) }).strict();

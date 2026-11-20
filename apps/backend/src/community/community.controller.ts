@@ -1,8 +1,9 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { moderateMusicBodySchema, type ModerateMusicBody } from '@onito/shared-types';
 import { z } from 'zod';
 import { AuthGuard } from '../common/guards/auth.guard';
+import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import { PermissionsGuard } from '../common/guards/permissions.guard';
 import { Permissions } from '../common/decorators/permissions.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
@@ -13,6 +14,7 @@ import { musicRange } from '../music/music-audio';
 import { CommunityService } from './community.service';
 import { CommunityGuard } from './community.guard';
 import { CommunityBggService } from './community-bgg.service';
+import { editionRatingSchema, slug as gameSlugSchema } from './community.schema';
 const moderation = z.object({ requestId:z.string().uuid(),updatedAt:z.string().datetime(),decision:moderateMusicBodySchema }).strict();
 const catalogSearch = z.object({
  q: z.string().trim().max(120).default(''),
@@ -74,6 +76,15 @@ export class CommunityPublicController {
  constructor(private readonly community:CommunityService){}
  @Get('redirects/article/:slug') redirect(@Param('slug') slug:string){return this.community.redirect(slug).then(data=>({success:true,data}));}
  @Get('games/:slug/products') products(@Param('slug') slug:string){return this.community.publicProducts(slug).then(data=>({success:true,data}));}
+ @Get('games/:slug/editions') @UseGuards(OptionalAuthGuard) @Header('Cache-Control','private, no-store')
+ async editions(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @CurrentUser() user?: AuthUser) {
+  return { success: true, data: await this.community.publicEditions(slug,user?.id) };
+ }
+ @Put('games/:slug/editions/:id/rating') @UseGuards(AuthGuard,CommunityGuard) @Header('Cache-Control','private, no-store')
+ async rateEdition(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @Param('id',ParseUUIDPipe) id: string,
+  @Body(new ZodValidationPipe(editionRatingSchema)) body: z.infer<typeof editionRatingSchema>, @CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.community.rateEdition(slug,id,user.id,body.rating) };
+ }
  @Get('documents/:kind') list(@Param('kind') kind:string){return this.community.publicList(kind).then(data=>({success:true,data}));}
  @Get('documents/:kind/:slug') one(@Param('kind') kind:string,@Param('slug') slug:string){return this.community.publicOne(kind,slug).then(data=>({success:true,data}));}
 }

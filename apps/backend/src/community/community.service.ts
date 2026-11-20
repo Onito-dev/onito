@@ -7,6 +7,7 @@ import { SCORING_PACKS } from '../sessions/scoring-engine';
 import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, gameImportSchema, querySchema, saveSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
 import { CommunityBggService } from './community-bgg.service';
 type Tx = Prisma.TransactionClient;
+type EditionRating = { id: string; name: string; producerName: string | null; language: string; year: number | null; averageRating: number | null; ratingCount: number; myRating: number | null };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 export const permits = (u: AuthUser, p: string) => u.roles.some(r => ['admin','super_admin'].includes(r)) || u.permissions.includes(p);
 const permission = (kind: string, operation: string) => `community.${kind === 'game' ? 'games' : 'articles'}.${operation}`;
@@ -66,7 +67,16 @@ export class CommunityService {
  async document(kind: string, id: string, u: AuthUser) {
   this.kind(kind); this.require(u, permission(kind,'read'));
   const row = await this.db.communityDocument.findUnique({ where: { id } }); if (!row || row.kind !== kind) throw new NotFoundException('محتوا پیدا نشد.');
-  return { ...row, editions: kind === 'game' ? await this.db.communityEdition.findMany({ where: { gameId: id } }) : [], products: kind === 'game' ? await this.db.communityGameProduct.findMany({ where: { gameId: id } }) : [] };
+  if (kind !== 'game') return { ...row, editions: [], products: [] };
+  const [editions, products] = await Promise.all([
+   this.db.communityEdition.findMany({
+    where: { gameId: id, removedAt: null },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    select: { id: true, name: true, producerName: true, language: true, publisherId: true, year: true },
+   }),
+   this.db.communityGameProduct.findMany({ where: { gameId: id }, select: { productId: true, editionId: true } }),
+  ]);
+  return { ...row, editions, products };
  }
  async save(kind: string, id: string, input: unknown, u: AuthUser) {
   this.kind(kind); this.require(u, permission(kind,'write')); const body = this.parsed(saveSchema, input);
@@ -143,8 +153,9 @@ export class CommunityService {
     if (!await tx.product.findUnique({ where: { id: p.productId } }) || p.editionId && !body.editions.some(e => e.id === p.editionId)) throw new BadRequestException('محصول یا ارتباط نسخه معتبر نیست.');
    }
    await tx.communityGameProduct.deleteMany({ where: { gameId: id } });
-   await tx.communityEdition.deleteMany({ where: { gameId: id, id: { notIn: body.editions.map(e => e.id) } } });
-   for (const e of body.editions) await tx.communityEdition.upsert({ where: { id: e.id }, create: { ...e,gameId: id }, update: e });
+   await tx.communityEdition.updateMany({ where: { gameId: id, removedAt: null, id: { notIn: body.editions.map(e => e.id) } },
+    data: { removedAt: new Date() } });
+   for (const e of body.editions) await tx.communityEdition.upsert({ where: { id: e.id }, create: { ...e,gameId: id }, update: { ...e, removedAt: null } });
    if (body.products.length) await tx.communityGameProduct.createMany({ data: body.products.map(p => ({...p,gameId:id})) });
    const result = await tx.communityDocument.update({ where: { id }, data: { revision: { increment: 1 } } });
    await tx.communityRevision.create({ data: { documentId: id,revision:result.revision,actorId:u.id,status:game.status,data:json({content:game.data,editions:body.editions,products:body.products}) } });
@@ -169,6 +180,53 @@ export class CommunityService {
  async publicProducts(slug:string){
   const game=(await this.publicList('game')).find((r:any)=>r.slug===slug);if(!game)throw new NotFoundException('بازی پیدا نشد.');
   return this.db.communityGameProduct.findMany({where:{gameId:game.id},select:{productId:true,editionId:true}});
+ }
+ private editionRatings(db: Pick<Tx, '$queryRaw'>, slug: string, userId?: string, editionId?: string) {
+  return db.$queryRaw<EditionRating[]>`
+   SELECT e.id, e.name, coalesce(e.producer_name, p.name_fa) AS "producerName", e.language, e.year,
+    round(avg(r.rating), 1)::double precision AS "averageRating",
+    count(r.rating)::int AS "ratingCount",
+    max(r.rating) FILTER (WHERE r.user_id = ${userId ?? null}::uuid)::int AS "myRating"
+   FROM community_documents g
+   JOIN community_editions e ON e.game_id = g.id AND e.removed_at IS NULL
+   LEFT JOIN publishers p ON p.id = e.publisher_id
+   LEFT JOIN community_edition_ratings r ON r.edition_id = e.id
+   WHERE g.kind = 'game' AND g.slug = ${slug} AND g.status <> 'archived' AND g.published_data IS NOT NULL
+   ${editionId ? Prisma.sql`AND e.id = ${editionId}::uuid` : Prisma.empty}
+   GROUP BY e.id, p.name_fa
+   ORDER BY coalesce(e.producer_name, p.name_fa, e.name), e.name, e.id
+  `;
+ }
+ async publicEditions(slug: string, userId?: string) {
+  await this.releaseDue();
+  return this.editionRatings(this.db, slug, userId);
+ }
+ async rateEdition(slug: string, editionId: string, userId: string, rating: number) {
+  await this.releaseDue();
+  return this.db.$transaction(async tx => {
+   // Take the game lock first, matching the order used by the edition editor.
+   const [game] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM community_documents
+    WHERE kind = 'game' AND slug = ${slug} AND status <> 'archived' AND published_data IS NOT NULL
+    FOR SHARE
+   `;
+   if (!game) throw new NotFoundException('بازی پیدا نشد.');
+   const [edition] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM community_editions
+    WHERE id = ${editionId}::uuid AND game_id = ${game.id}::uuid AND removed_at IS NULL
+    FOR UPDATE
+   `;
+   if (!edition) throw new NotFoundException('نسخهٔ بازی پیدا نشد.');
+   await tx.$executeRaw`
+    INSERT INTO community_edition_ratings (edition_id, user_id, rating)
+    VALUES (${edition.id}::uuid, ${userId}::uuid, ${rating}::smallint)
+    ON CONFLICT (edition_id, user_id) DO UPDATE
+    SET rating = EXCLUDED.rating, updated_at = now()
+    WHERE community_edition_ratings.rating <> EXCLUDED.rating
+   `;
+   const [updated] = await this.editionRatings(tx, slug, userId, editionId);
+   return updated;
+  });
  }
  async redirect(slug:string){
   await this.releaseDue();const alias=await this.db.communityRedirect.findUnique({where:{kind_slug:{kind:'article',slug}}});

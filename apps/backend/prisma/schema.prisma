@@ -1551,6 +1551,8 @@ model CommunityEdition {
   language String
   publisherId String? @map("publisher_id") @db.Uuid
   year Int?
+  producerName String? @map("producer_name")
+  removedAt DateTime? @map("removed_at") @db.Timestamptz()
   @@index([gameId])
   @@map("community_editions")
 }
@@ -1621,4 +1623,15 @@ model CommunityBggSync {
   catalogFile Bytes? @map("catalog_file")
 
   @@map("community_bgg_sync")
+}
+
+model CommunityEditionRating {
+  editionId String   @map("edition_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  rating    Int      @db.SmallInt
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz()
+
+  @@id([editionId, userId])
+  @@index([userId])
+  @@map("community_edition_ratings")
 }
