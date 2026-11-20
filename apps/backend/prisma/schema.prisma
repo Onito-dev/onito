@@ -1618,5 +1618,7 @@ model CommunityBggSync {
   matched              Int?
   error                String?
 
+  catalogFile Bytes? @map("catalog_file")
+
   @@map("community_bgg_sync")
 }

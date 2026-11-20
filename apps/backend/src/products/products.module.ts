@@ -11,6 +11,6 @@ import { UploadsModule } from "../uploads/uploads.module";
   imports: [UploadsModule],
   controllers: [ProductsController, ProductAddonsController, ProductAiController],
   providers: [ProductsService, ProductAiService, ProductAiRemoteService, ProductAiAdminGuard],
-  exports: [ProductsService],
+  exports: [ProductsService, ProductAiService],
 })
 export class ProductsModule {}

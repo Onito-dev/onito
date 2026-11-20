@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, OnModuleDes
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
-import { maxBggUpload, readBggRanks } from './bgg-ranks';
+import { maxBggUpload, readBggCatalog, readBggRanks, type BggCatalogEntry } from './bgg-ranks';
 
 type SyncState = {
   lastAttempt: Date | null;
@@ -83,6 +83,7 @@ async function downloadRanks(): Promise<Buffer> {
 export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CommunityBggService.name);
   private timer?: NodeJS.Timeout;
+  private catalog?: { version: number; entries: BggCatalogEntry[] };
 
   constructor(private readonly db: PrismaService) {}
 
@@ -131,6 +132,34 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
     `;
   }
 
+  async search(query: string, page: number) {
+    const [version] = await this.db.$queryRaw<{ imported: Date }[]>`
+      SELECT last_success AS imported FROM community_bgg_sync WHERE id = 1 AND catalog_file IS NOT NULL
+    `;
+    if (!version) return { ready: false, data: [], total: 0, page, totalPages: 0 };
+    if (this.catalog?.version !== version.imported.getTime()) {
+      const [stored] = await this.db.$queryRaw<{ file: Uint8Array; imported: Date }[]>`
+        SELECT catalog_file AS file, last_success AS imported FROM community_bgg_sync WHERE id = 1
+      `;
+      this.catalog = { version: stored.imported.getTime(), entries: readBggCatalog(Buffer.from(stored.file)) };
+    }
+    const term = query.toLowerCase().normalize('NFKC').replace(/[۰-۹٠-٩]/g, digit =>
+      String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(digit) % 10));
+    const matches = term ? this.catalog.entries.filter(entry => /^\d+$/.test(term) ?
+      entry.id === Number(term) : entry.name.toLowerCase().normalize('NFKC').includes(term)) : this.catalog.entries;
+    const size = 25;
+    const rows = matches.slice((page - 1) * size, page * size);
+    const linked = rows.length ? await this.db.$queryRaw<{ bgg_id: string }[]>`
+      SELECT data->>'bggId' AS bgg_id FROM community_documents WHERE kind = 'game'
+      AND data->>'bggId' IN (${Prisma.join(rows.map(row => String(row.id)))})
+    ` : [];
+    const found = new Set(linked.map(row => Number(row.bgg_id)));
+    return {
+      ready: true, data: rows.map(row => ({ ...row, linked: found.has(row.id) })),
+      total: matches.length, page, totalPages: Math.ceil(matches.length / size),
+    };
+  }
+
   async sync(source: 'upload' | 'download', actor?: AuthUser, file?: Buffer) {
     if (source === 'download' && !this.configured) throw new BadRequestException('اتصال BGG تنظیم نشده است.');
     const scheduled = !actor;
@@ -153,11 +182,12 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
           SELECT published_data->>'bggId' FROM community_documents WHERE kind = 'game' AND status <> 'archived'
         ) games WHERE bgg_id ~ '^[1-9][0-9]{0,7}$') AS ids
       `;
-      if (scheduled && ids.ids.length === 0) return null;
       const attempted = new Date();
       let parsed: ReturnType<typeof readBggRanks>;
+      let catalogFile: Buffer;
       try {
-        parsed = readBggRanks(file ?? await downloadRanks(), new Set(ids.ids));
+        catalogFile = file ?? await downloadRanks();
+        parsed = readBggRanks(catalogFile, new Set(ids.ids), true);
       } catch (error) {
         // Do not persist transport URLs, request headers or signed download links.
         const message = error instanceof Error && /[آ-ی]/.test(error.message) ? error.message : 'خواندن فایل آمار BGG انجام نشد.';
@@ -179,7 +209,7 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
       `;
       await tx.$executeRaw`
         UPDATE community_bgg_sync SET last_attempt = ${attempted}, last_success = ${importedAt}, source = ${source},
-          total = ${parsed.total}, matched = ${parsed.ratings.length}, error = NULL,
+          total = ${parsed.total}, matched = ${parsed.ratings.length}, catalog_file = ${catalogFile}, error = NULL,
           last_automatic_attempt = CASE WHEN ${source === 'download'} THEN ${attempted} ELSE last_automatic_attempt END,
           last_automatic_success = CASE WHEN ${source === 'download'} THEN ${importedAt} ELSE last_automatic_success END
         WHERE id = 1

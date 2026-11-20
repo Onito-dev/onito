@@ -2,7 +2,10 @@ import { z } from 'zod';
 const text = (max = 300) => z.string().trim().max(max);
 export const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 const url = z.string().url().max(2048).refine(v => {try{const parsed=new URL(v);return parsed.protocol==='https:'&&!parsed.username&&!parsed.password;}catch{return false;}}, 'پیوند HTTPS معتبر وارد کنید.');
-const image = z.string().max(2048).refine(v => /^\/images\/[a-zA-Z0-9/_.-]+$/.test(v) && !v.includes('..') || /^https:\/\//.test(v) && url.safeParse(v).success && new URL(v).hostname === 'onito.ir');
+const image = z.string().max(2048).refine(v =>
+ /^\/images\/[a-zA-Z0-9/_.-]+$/.test(v) && !v.includes('..') ||
+ /^https:\/\/api\.onito\.ir\/api\/v1\/uploads\/\d{8}-[a-f0-9]{12}\.avif$/.test(v) ||
+ /^https:\/\//.test(v) && url.safeParse(v).success && new URL(v).hostname === 'onito.ir');
 const source = z.object({ label: text().min(1), url }).strict();
 const seo = z.object({ title: text(160), description: text(320), canonical: url.optional(), image: image.optional() }).strict().optional();
 export const gameSchema = z.object({

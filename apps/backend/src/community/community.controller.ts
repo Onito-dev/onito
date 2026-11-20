@@ -8,14 +8,20 @@ import { Permissions } from '../common/decorators/permissions.decorator';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { MusicService } from '../music/music.service';
+import { ProductAiService } from '../products/product-ai.service';
 import { musicRange } from '../music/music-audio';
 import { CommunityService } from './community.service';
 import { CommunityGuard } from './community.guard';
 import { CommunityBggService } from './community-bgg.service';
 const moderation = z.object({ requestId:z.string().uuid(),updatedAt:z.string().datetime(),decision:moderateMusicBodySchema }).strict();
+const catalogSearch = z.object({
+ q: z.string().trim().max(120).default(''),
+ page: z.coerce.number().int().min(1).max(20000).default(1),
+}).strict();
+const imageImport = z.object({ url: z.string().url().max(2048).startsWith('https://') }).strict();
 @Controller('v1/community/admin') @UseGuards(AuthGuard,CommunityGuard,PermissionsGuard)
 export class CommunityController {
- constructor(private readonly community:CommunityService,private readonly music:MusicService,private readonly bgg:CommunityBggService){}
+ constructor(private readonly community:CommunityService,private readonly music:MusicService,private readonly bgg:CommunityBggService,private readonly media:ProductAiService){}
  @Get('dashboard') @Permissions('music.moderate','community.games.read','community.articles.read','community.sessions.read','community.shelf.read','community.audit.read','community.scoring.write')
  dashboard(@CurrentUser() u:AuthUser){return this.community.dashboard(u).then(data=>({success:true,data}));}
  @Get('documents/:kind') list(@Param('kind') kind:string,@Query() q:unknown,@CurrentUser() u:AuthUser){return this.community.list(kind,q,u).then(data=>({success:true,data}));}
@@ -25,6 +31,15 @@ export class CommunityController {
  @Post('games/import') @Permissions('community.games.write')
  async importGames(@Body() body: unknown, @CurrentUser() user: AuthUser) {
   return { success: true, data: await this.community.importGames(body, user) };
+ }
+ @Post('games/import-image') @Permissions('community.games.write')
+ async importGameImage(@Body(new ZodValidationPipe(imageImport)) body: z.infer<typeof imageImport>) {
+  const stored = await this.media.importImage(body.url, 'https://api.onito.ir');
+  return { success: true, data: { url: `https://api.onito.ir/api/v1/uploads/${stored.path}` } };
+ }
+ @Get('games/bgg-catalog') @Permissions('community.games.write')
+ async searchBgg(@Query(new ZodValidationPipe(catalogSearch)) query: z.infer<typeof catalogSearch>) {
+  return { success: true, data: await this.bgg.search(query.q, query.page) };
  }
  @Get('bgg') @Permissions('community.bgg.manage')
  async bggStatus() { return { success: true, data: await this.bgg.status() }; }
