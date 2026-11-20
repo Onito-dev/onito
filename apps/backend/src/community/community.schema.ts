@@ -7,6 +7,7 @@ const image = z.string().max(2048).refine(v =>
  /^https:\/\/api\.onito\.ir\/api\/v1\/uploads\/\d{8}-[a-f0-9]{12}\.avif$/.test(v) ||
  /^https:\/\//.test(v) && url.safeParse(v).success && new URL(v).hostname === 'onito.ir');
 const source = z.object({ label: text().min(1), url }).strict();
+const gameCover = z.union([image,z.literal('')]);
 const seo = z.object({ title: text(160), description: text(320), canonical: url.optional(), image: image.optional() }).strict().optional();
 export const gameSchema = z.object({
  slug, bggId: z.number().int().positive().max(99999999).nullable().optional(), title: text().min(1), titleEn: text(), tagline: text(600),
@@ -14,7 +15,7 @@ export const gameSchema = z.object({
  minutes: z.tuple([z.number().int().min(1).max(10080), z.number().int().min(1).max(10080)]).refine(v => v[0] <= v[1]),
  age: z.number().int().min(1).max(99), year: z.number().int().min(1000).max(2200), designer: text(600), artists: z.array(text()).max(30).default([]),
  difficulty: z.enum(['easy','medium','advanced']), categories: z.array(z.enum(['strategy','family','party','cooperative','two-player'])).max(5),
- mechanisms: z.array(text(100)).max(40), cover: image, coverAlt: text(500).optional(), color: z.string().regex(/^#[a-f0-9]{6}$/i), bestFor: text(2000), considerations: text(3000),
+ mechanisms: z.array(text(100)).max(40), cover: gameCover.default(''), coverAlt: text(500).optional(), color: z.string().regex(/^#[a-f0-9]{6}$/i), bestFor: text(2000), considerations: text(3000),
  rules: z.object({ setup: text(6000), turn: text(6000), goal: text(6000) }).strict(), source, sources: z.array(source).max(30).default([]), images:z.array(z.object({url:image,alt:text(500).min(1)}).strict()).max(20).default([]), updatedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), seo,
 }).strict();
 export const articleSchema = z.object({
@@ -27,7 +28,7 @@ const nullableNumber = (min:number,max:number) => z.preprocess(v=>v===''?null:v,
 export const gameDraftSchema=gameSchema.partial().extend({
  slug,title:text().min(1),age:nullableNumber(1,99).optional(),year:nullableNumber(1000,2200).optional(),
  players:z.tuple([nullableNumber(1,100),nullableNumber(1,100)]).optional(),minutes:z.tuple([nullableNumber(1,10080),nullableNumber(1,10080)]).optional(),
- cover:z.union([image,z.literal('')]).optional(),source:z.object({label:text(),url:z.union([url,z.literal('')])}).strict().optional(),
+ source:z.object({label:text(),url:z.union([url,z.literal('')])}).strict().optional(),
 });
 export const articleDraftSchema=articleSchema.partial().extend({slug,title:text().min(1),image:z.union([image,z.literal('')]).optional(),minutes:nullableNumber(1,1000).optional()});
 export const gameImportSchema = z.object({

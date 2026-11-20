@@ -244,12 +244,36 @@ export class CommunityService {
  async history(kind: string,id: string,u: AuthUser) { await this.document(kind,id,u); return this.db.communityRevision.findMany({where:{documentId:id},orderBy:{revision:'desc'},take:50}); }
  async releaseDue() {
   // Scheduled snapshot is frozen: editing a scheduled document requires another explicit save.
-  await this.db.$executeRaw`UPDATE community_documents SET published_data=data, status='published', updated_at=now() WHERE status='scheduled' AND publish_at <= now()`;
+  await this.db.$executeRaw`
+   WITH released AS (
+    UPDATE community_documents d
+    SET published_data=d.data, status='published', revision=d.revision+1, updated_at=now()
+    FROM community_revisions scheduled
+    WHERE d.status='scheduled' AND d.publish_at <= now()
+      AND scheduled.document_id=d.id AND scheduled.revision=d.revision
+    RETURNING d.id, d.data, d.revision, scheduled.actor_id
+   )
+   INSERT INTO community_revisions (document_id, revision, actor_id, data, status)
+   SELECT id, revision, actor_id, data, 'published' FROM released
+  `;
  }
  async publicList(kind: string) {
   this.kind(kind); await this.releaseDue();
   const rows = await this.db.communityDocument.findMany({ where: { kind, NOT: { publishedData: { equals: Prisma.DbNull } }, status: { not: 'archived' } }, orderBy: { createdAt: 'asc' } });
   return rows.filter(r => r.publishedData !== null).map(r => ({ ...(r.publishedData as object), id:r.id }));
+ }
+ async publicFeed(kind: string) {
+  const data = await this.publicList(kind);
+  if (data.length) return { data, activated: true };
+  // An empty published feed stays authoritative after editors archive its last item.
+  const [history] = await this.db.$queryRaw<{ activated: boolean }[]>`
+   SELECT EXISTS (
+    SELECT 1 FROM community_revisions r
+    JOIN community_documents d ON d.id = r.document_id
+    WHERE d.kind = ${kind} AND r.status = 'published'
+   ) AS activated
+  `;
+  return { data, activated: history.activated };
  }
  async publicOne(kind:string, value:string) {
   const rows = await this.publicList(kind); const direct = rows.find((r:any) => r.slug === value); if (direct) return {data:direct};

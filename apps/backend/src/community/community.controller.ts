@@ -93,6 +93,6 @@ export class CommunityPublicController {
   @Body(new ZodValidationPipe(editionRatingSchema)) body: z.infer<typeof editionRatingSchema>, @CurrentUser() user: AuthUser) {
   return { success: true, data: await this.community.rateEdition(slug,id,user.id,body.rating) };
  }
- @Get('documents/:kind') list(@Param('kind') kind:string){return this.community.publicList(kind).then(data=>({success:true,data}));}
+ @Get('documents/:kind') async list(@Param('kind') kind:string){return {success:true,...await this.community.publicFeed(kind)};}
  @Get('documents/:kind/:slug') one(@Param('kind') kind:string,@Param('slug') slug:string){return this.community.publicOne(kind,slug).then(data=>({success:true,data}));}
 }
