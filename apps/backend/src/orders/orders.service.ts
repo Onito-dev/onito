@@ -30,9 +30,8 @@ import { AuthUser } from "../common/decorators/current-user.decorator";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 import { assertOrderAcceptsPayment } from "../common/utils/order-payment";
 import { DigipayService } from '../digipay/digipay.service';
-import { digipayFee } from '../digipay/digipay.pricing';
 import { TorobPayService } from '../torob-pay/torob-pay.service';
-import { torobPayFee } from '../torob-pay/torob-pay.pricing';
+import { productGatewayFees } from '../payments/product-gateway-pricing';
 
 /** True when the caller is a publisher role bound to a publisher account. */
 function isPublisher(user: AuthUser): boolean {
@@ -1331,7 +1330,16 @@ export class OrdersService {
           shipFee += lineFee;
         }
       }
-      const gatewayFeeToman = isTorobPay ? torobPayFee(totalItemsToman, discount, torobPolicy!.priceIncreasePercent) : isDigipay ? digipayFee(totalItemsToman, discount, digiPolicy!.priceIncreasePercent) : 0n;
+      const gatewayPolicy = isTorobPay ? await this.torobPay.policy(tx) : isDigipay ? await this.digipay.policy(tx) : null;
+      const gatewayFees = gatewayPolicy && await productGatewayFees(
+        tx, isTorobPay ? 'torob_pay' : 'digipay', gatewayPolicy,
+        resolvedItems.map(item => ({ productId: item.productId, baseToman: item.lineTotalToman })),
+        discount,
+      );
+      if (gatewayPolicy && !gatewayFees) {
+        throw new BadRequestException('درگاه انتخاب‌شده برای همهٔ محصولات این سبد فعال نیست.');
+      }
+      const gatewayFeeToman = gatewayFees?.total ?? 0n;
       const finalPayable = totalItemsToman + shipFee - discount + gatewayFeeToman;
       if ((isTorobPay || isDigipay) && (body.expectedPayableToman === undefined || BigInt(body.expectedPayableToman) !== finalPayable)) {
         throw new BadRequestException('قیمت سفارش تغییر کرده است؛ مبلغ جدید را بررسی و دوباره اقدام کنید.');
@@ -1418,7 +1426,7 @@ export class OrdersService {
           customerNotes: body.customerNotes,
           couponCode: body.couponCode,
           items: {
-            create: resolvedItems.map((i) => ({
+            create: resolvedItems.map((i, index) => ({
               productId: i.productId,
               titleFa: i.titleFa,
               editionId: i.editionId,
@@ -1427,6 +1435,7 @@ export class OrdersService {
               quantity: i.quantity,
               addonsTotalToman: i.addonsTotalToman,
               lineTotalToman: i.lineTotalToman,
+              gatewayFeeToman: gatewayFees?.lines[index],
               originalUnitPriceToman: i.originalUnitPriceToman,
               cashbackPercent: i.cashbackPercent,
               cashbackEnabled: i.cashbackEnabled,

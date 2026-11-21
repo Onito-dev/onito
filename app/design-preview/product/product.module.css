@@ -48,3 +48,14 @@
 .realImage{width:100%;height:100%;object-fit:contain;max-height:480px}.main button:disabled{opacity:.5;cursor:not-allowed}
 .productPage{max-width:1160px;padding-bottom:80px}.productPage .sections{position:sticky;top:138px;z-index:20;gap:4px;overflow-x:auto;flex-wrap:nowrap;margin:0 0 24px;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:15px;box-shadow:0 10px 25px #20132912}.productPage .sections a{flex:0 0 auto;min-height:44px;padding:10px 15px;border:0;border-radius:10px;white-space:nowrap;font-weight:700}.productPage .sections a:first-child{background:var(--purple);color:#fff}.productPage .product{gap:32px}.productPage .stage{aspect-ratio:1;display:grid;place-items:center;padding:22px;border:1px solid var(--line)}.productPage .titleRow{display:block}.productPage .titleRow h1{font-size:clamp(27px,3vw,39px);line-height:1.45;overflow-wrap:anywhere;letter-spacing:0}.productPage .titleRow>span{display:block;direction:ltr;text-align:right;letter-spacing:0;margin-top:6px}.productPage .purchase{border-color:color-mix(in srgb,var(--purple) 28%,var(--line));padding:24px;scroll-margin-top:180px}.productPage .edition{margin:0 0 10px;padding:15px;border-color:var(--line);background:var(--surface);border-radius:13px}.productPage .edition:has(input:checked){border-color:var(--purple);background:color-mix(in srgb,var(--purple) 9%,var(--surface));box-shadow:inset 0 0 0 1px var(--purple)}.productPage .edition input{width:20px;height:20px}.productPage .edition strong{font-size:14px;line-height:1.7}.productPage .edition small{font-size:12px}.productPage .facts{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:16px 7px}.productPage .facts strong{white-space:normal;font-size:12px;line-height:1.6}
 @media(max-width:760px){.productPage{padding:0 16px 100px}.productPage .sections{top:154px;margin:0 -16px 18px;border-left:0;border-right:0;border-radius:0;padding:7px 16px}.productPage .stage{aspect-ratio:1;padding:14px}.productPage .titleRow h1{font-size:28px}.productPage .purchase{padding:18px}.productPage .facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.productPage .facts>div:nth-child(2){border-left:0}}
+.paymentOptions {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.paymentOptions legend {
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 750;
+}

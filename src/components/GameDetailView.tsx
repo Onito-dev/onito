@@ -21,9 +21,10 @@ import {
   ArrowRight,
   MessageSquare
 } from 'lucide-react';
-import { BoardGame, GameEdition, InstallmentPlanConfig } from '../types';
+import { BoardGame, GameEdition, InstallmentPlanConfig, SelectedAddon, StorePaymentMethod } from '../types';
 import { formatToman, getComplexityLabel, formatNumberFa, imageSrcSet, mechanismLabelFa, categoryLabelFa, calculateInstallmentBreakdown, formatGameRange } from '../lib/utils';
-import { buildPlanCatalog, type PublicPaymentPlan } from '../lib/payment-plans';
+import { buildPlanCatalog, cashPlan, type PublicPaymentPlan } from '../lib/payment-plans';
+import { productGatewayOptions } from '../lib/product-gateways';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { RichText } from './RichText';
 import { ProductReviews } from './ProductReviews';
@@ -45,7 +46,10 @@ interface GameDetailViewProps {
   onAddToCart: (
     game: BoardGame,
     selectedEdition?: GameEdition,
-    selectedPlan?: InstallmentPlanConfig
+    selectedPlan?: InstallmentPlanConfig,
+    quantity?: number,
+    addons?: SelectedAddon[],
+    paymentMethod?: StorePaymentMethod,
   ) => void;
   onViewVendor: (vendorId: string) => void;
   onViewCampaign?: (campaignId: string) => void;
@@ -115,6 +119,8 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
     return buildPlanCatalog(applicable);
   }, [paymentPlans, game.installmentSupported, game.isComingSoon, game.paymentPlanIds]);
   const currentPlan = planCatalog.find(p => p.id === selectedPlanId) ?? planCatalog[0];
+  const gatewayOptions = productGatewayOptions(game, currentPrice);
+  const gateway = gatewayOptions.find(option => option.id === selectedPlanId);
   const isInstallment = (currentPlan?.installmentCount ?? 1) > 1;
   const planBreakdown = calculateInstallmentBreakdown(currentPrice, currentPlan);
 
@@ -249,7 +255,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
   const handleBuy = () => {
     if (!canBuy) return;
-    onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined);
+    onAddToCart(game, selectedEdition, isInstallment ? currentPlan : undefined, undefined, undefined, gateway?.id ?? 'card_to_card');
   };
 
   // Untracked products (no inventory row yet) report no count at all — they are
@@ -523,12 +529,12 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           <div data-store-ui="purchase-panel" id="purchase-options" className="scroll-mt-28 bg-gradient-to-br from-purple-500/[0.08] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/30 space-y-4 shadow-sm">
             {/* Payment terms — the plan travels with the cart line and is priced by
                 the backend (equal split + its own interest/fees). */}
-            {planCatalog.length > 1 && (
+            {(planCatalog.length > 1 || gatewayOptions.length > 0) && (
               <div className="space-y-2">
                 <span className="text-xs font-bold text-[var(--cs-text-secondary)] block">نحوه پرداخت:</span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {planCatalog.map(plan => {
-                    const selected = currentPlan?.id === plan.id;
+                  {(planCatalog.length ? planCatalog : [cashPlan()]).map(plan => {
+                    const selected = !gateway && (currentPlan?.id ?? plan.id) === plan.id;
                     const option = calculateInstallmentBreakdown(currentPrice, plan);
                     return (
                       <button
@@ -560,6 +566,14 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                       </button>
                     );
                   })}
+                  {gatewayOptions.map(option => (
+                    <button key={option.id} type="button" onClick={() => setSelectedPlanId(option.id)}
+                      aria-pressed={gateway?.id === option.id} data-store-ui="choice"
+                      className={`min-h-11 rounded-2xl border p-2.5 text-right ${gateway?.id === option.id ? 'border-purple-500 bg-[var(--cs-surface-high)]' : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)]'}`}>
+                      <strong className="block text-xs">{option.name}</strong>
+                      <span className="text-xs text-[var(--cs-text-secondary)]">کارمزد {formatNumberFa(option.percent)}٪ · {formatToman(option.totalToman)}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -621,10 +635,10 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                 )}
 
                 <span className="text-xs text-[var(--cs-text-muted)] block font-medium">
-                  {isInstallment ? 'مبلغ قابل پرداخت امروز:' : appearance === 'preview' ? 'قیمت کالا:' : 'مبلغ نهایی سفارش:'}
+                  {gateway ? `جمع کالا با کارمزد ${gateway.name}` : isInstallment ? 'مبلغ قابل پرداخت امروز:' : appearance === 'preview' ? 'قیمت کالا:' : 'مبلغ نهایی سفارش:'}
                 </span>
                 <div className="text-2xl sm:text-3xl font-black text-purple-700 dark:text-purple-400 font-mono mt-0.5">
-                  {formatToman(isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice)}
+                  {formatToman(gateway?.totalToman ?? (isInstallment ? planBreakdown.advancePayableTodayToman : currentPrice))}
                 </div>
 
                 {isInstallment && (

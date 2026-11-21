@@ -60,6 +60,21 @@ async function offline() {
     unauthorized = true; rejectRefresh = true;
     await client.request('tickets/business?type=11', {});
     assert(calls.some(c => c.options.body instanceof FormData && c.options.body.get('grant_type') === 'refresh_token'));
+
+    const userId = randomUUID();
+    const purchase = { id: randomUUID(), status: 'created', amountToman: 104500n, callbackNonce: 'a'.repeat(64), order: {
+      orderStatus: 'pending_payment', gatewayFeeToman: 4500n,
+      customer: { userId, user: { phone: '09123456789' } },
+      items: [{ productId: randomUUID(), quantity: 2, product: { sku: 'GAME-1', publisher: { nameFa: 'ناشر' } } }],
+    } };
+    const tx = { $executeRaw: async () => {}, digipayTransaction: { findUnique: async () => purchase, update: async () => {} } };
+    const gateway = new DigipayService({ $transaction: run => run(tx) }, client, {}, {}, {});
+    gateway.policy = async () => ({ enabled: true, priceIncreasePercent: 5 });
+    assert.equal((await gateway.start(randomUUID(), userId)).paymentPageUrl, 'https://www.mydigipay.com/web-pay/ticket');
+    const payload = JSON.parse(calls.at(-1).options.body);
+    assert.equal(payload.amount, 1045000);
+    assert.deepEqual(payload.basketDetailsDto.items, [{ productCode: 'GAME-1', brand: 'ناشر', productType: 1, count: 2 }]);
+
     global.fetch = async () => Response.json({ result: { status: 9009, message: 'secret-details' } }, { status: 422 });
     await assert.rejects(client.request('purchases/verify?type=13', {}), error => error instanceof DigipayApiError && error.code === 9009 && !error.message.includes('secret-details'));
   } finally { global.fetch = originalFetch; for (const key of Object.keys(process.env)) if (!(key in originalEnv)) delete process.env[key]; Object.assign(process.env, originalEnv); }

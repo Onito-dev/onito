@@ -1,3 +1,6 @@
+export type ProductPaymentGateway = 'torob_pay' | 'digipay';
+export type StorePaymentMethod = 'card_to_card' | ProductPaymentGateway;
+
 export interface GameEdition {
   id: string;
   name: string;
@@ -206,6 +209,7 @@ export interface BoardGame {
   categories: string[];
 
   installmentSupported?: boolean;
+  paymentGateways?: Partial<Record<ProductPaymentGateway, number>>;
   installmentPlans?: InstallmentPlanConfig[];
   paymentPlanIds?: string[];
 
@@ -307,6 +311,7 @@ export interface KickstarterCampaign {
 }
 
 export interface CartItem {
+  preferredGateway?: ProductPaymentGateway;
   id: string;
   gameId: string;
   gameTitleFa: string;

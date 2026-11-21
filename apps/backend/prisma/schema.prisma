@@ -359,6 +359,10 @@ model Product {
   galleryUrls               Json     @default("[]") @map("gallery_urls")
   videoUrl                  String?  @map("video_url")
   installmentSupported      Boolean  @default(false) @map("installment_supported")
+  torobPayEnabled           Boolean  @default(true) @map("torob_pay_enabled")
+  torobPayFeePercent        Float?   @map("torob_pay_fee_percent")
+  digipayEnabled            Boolean  @default(true) @map("digipay_enabled")
+  digipayFeePercent         Float?   @map("digipay_fee_percent")
   // Per-product installment schedule («زمان‌بندی اقساط»): the date from which a
   // buyer's monthly installments begin. NULL = the default (each installment 30
   // days after the order). The advance («پیش‌پرداخت», installment 1) is NEVER
@@ -712,6 +716,7 @@ model OrderItem {
   quantity           Int     @default(1)
   addonsTotalToman   BigInt  @default(0) @map("addons_total_toman")
   lineTotalToman     BigInt  @map("line_total_toman")
+  gatewayFeeToman    BigInt? @map("gateway_fee_toman")
   installmentPlanId  String? @map("installment_plan_id") @db.Uuid
   hasAddons          Boolean @default(false) @map("has_addons")
   addonsJson         Json    @default("[]") @map("addons_json")

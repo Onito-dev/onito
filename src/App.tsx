@@ -482,7 +482,8 @@ export default function App({ children, designPreview = false, storefrontBasePat
     selectedEdition?: GameEdition,
     selectedPlan?: InstallmentPlanConfig,
     quantity = 1,
-    selectedAddons: SelectedAddon[] = []
+    selectedAddons: SelectedAddon[] = [],
+    paymentMethod?: import('./types').StorePaymentMethod,
   ) => {
     // Sold-out tracked games must never enter the cart (the card/detail buttons
     // are disabled too — this is the last line of defense; the backend order
@@ -506,6 +507,7 @@ export default function App({ children, designPreview = false, storefrontBasePat
     const unitPrice = game.priceToman + (edition?.priceModifierToman || 0);
     const isInstallment = !!selectedPlan && selectedPlan.installmentCount > 1;
     const planId = isInstallment ? selectedPlan!.id : '';
+    const preferredGateway = paymentMethod === 'card_to_card' ? undefined : paymentMethod;
 
     const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.priceToman, 0);
     const addonKey = (addons: SelectedAddon[] = []) => addons.map(addon => addon.addonId).sort().join('|');
@@ -520,7 +522,11 @@ export default function App({ children, designPreview = false, storefrontBasePat
 
     if (existingIndex > -1) {
       const updated = [...cart];
-      updated[existingIndex].quantity += quantity;
+      const existing = updated[existingIndex];
+      updated[existingIndex] = {
+        ...existing, quantity: existing.quantity + quantity,
+        ...(paymentMethod && { preferredGateway }),
+      };
       setCart(updated);
     } else {
       const breakdown = isInstallment
@@ -551,6 +557,7 @@ export default function App({ children, designPreview = false, storefrontBasePat
             ? game.originalPriceToman + (edition?.priceModifierToman || 0)
             : undefined,
         quantity,
+        preferredGateway,
         ...(isInstallment && selectedPlan && breakdown
           ? {
               selectedInstallmentPlanId: selectedPlan.id,

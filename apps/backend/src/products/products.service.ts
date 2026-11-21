@@ -25,6 +25,7 @@ const PRODUCT_UPDATE_FIELDS = [
   "seoTitle", "seoDescription", "ogImageUrl", "robots",
   "coverUrl", "galleryUrls", "videoUrl",
   "installmentSupported", "targetQuotaCount", "minAdvanceDepositPercent",
+  "torobPayEnabled", "torobPayFeePercent", "digipayEnabled", "digipayFeePercent",
   "cashbackPercent", "useCustomShipping",
 ] as const;
 

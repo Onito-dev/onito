@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { DigipayApiError, DigipayClient, digipayRial } from './digipay.client';
 import { digipayFee, digipaySettingsSchema } from './digipay.pricing';
+import { productGatewayFees, type GatewayQuoteItems } from '../payments/product-gateway-pricing';
 
 export interface DigipayCallback {
   purchaseId: string; state: string;
@@ -31,14 +32,17 @@ export class DigipayService implements OnModuleInit, OnModuleDestroy {
     const row = await db.setting.findUnique({ where: { key: 'digipay' } });
     return digipaySettingsSchema.parse(row?.value ?? {});
   }
-  async quote(goods: number, shipping: number, discount: number) {
+  async quote(goods: number, shipping: number, discount: number, items?: GatewayQuoteItems) {
     const policy = await this.policy();
-    const fee = digipayFee(BigInt(goods), BigInt(discount), policy.priceIncreasePercent);
+    const productFees = items && policy.enabled && this.configured()
+      ? await productGatewayFees(this.prisma, 'digipay', policy, items.map(item => ({ ...item, baseToman: BigInt(item.baseToman) })), BigInt(discount), true)
+      : null;
+    const fee = items ? productFees?.total ?? 0n : digipayFee(BigInt(goods), BigInt(discount), policy.priceIncreasePercent);
     const total = BigInt(goods) + BigInt(shipping) - BigInt(discount) + fee;
     // UPG has no eligibility endpoint in its contract; actual methods are
     // selected by the customer on Digipay after ticket creation.
-    return { eligible: policy.enabled && this.configured() && total > 0n,
-      totalToman: Number(total), feeToman: Number(fee), priceIncreasePercent: policy.priceIncreasePercent };
+    return { eligible: policy.enabled && this.configured() && (!items || !!productFees) && total > 0n,
+      totalToman: Number(total), feeToman: Number(fee), priceIncreasePercent: productFees?.priceIncreasePercent ?? policy.priceIncreasePercent };
   }
   private async locked<T>(id: string, run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async tx => {

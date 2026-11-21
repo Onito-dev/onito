@@ -687,6 +687,10 @@ export const productSchema = z.object({
   galleryUrls: z.array(z.string()),
   videoUrl: z.string().optional(),
   installmentSupported: z.boolean(),
+  torobPayEnabled: z.boolean().optional(),
+  torobPayFeePercent: z.number().min(0).max(100).multipleOf(0.01).nullable().optional(),
+  digipayEnabled: z.boolean().optional(),
+  digipayFeePercent: z.number().min(0).max(100).multipleOf(0.01).nullable().optional(),
   /**
    * Per-product installment schedule: the Jalaali start date from which a
    * buyer's monthly installments begin, as an ISO instant (00:00 Tehran of the

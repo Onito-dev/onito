@@ -6,6 +6,7 @@ import { CashbackService, cashbackPaymentSourceKey } from '../cashback/cashback.
 import { NotificationsService } from '../notifications/notifications.service';
 import { TorobPayClient, tomanToRial } from './torob-pay.client';
 import { torobPayFee, torobPaySettingsSchema } from './torob-pay.pricing';
+import { productGatewayFees, type GatewayQuoteItems } from '../payments/product-gateway-pricing';
 
 type RemoteStatus = { status: 'PENDING' | 'VERIFY' | 'SETTLE' | 'REVERT'; amount: number; transactionId: string };
 
@@ -29,12 +30,15 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
     return torobPaySettingsSchema.parse(setting?.value ?? {});
   }
 
-  async eligible(goods: number, shipping: number, discount: number) {
+  async eligible(goods: number, shipping: number, discount: number, items?: GatewayQuoteItems) {
     const policy = await this.policy();
-    const fee = torobPayFee(BigInt(goods), BigInt(discount), policy.priceIncreasePercent);
+    const productFees = items && policy.enabled && this.configured()
+      ? await productGatewayFees(this.prisma, 'torob_pay', policy, items.map(item => ({ ...item, baseToman: BigInt(item.baseToman) })), BigInt(discount), true)
+      : null;
+    const fee = items ? productFees?.total ?? 0n : torobPayFee(BigInt(goods), BigInt(discount), policy.priceIncreasePercent);
     const total = BigInt(goods) + BigInt(shipping) - BigInt(discount) + fee;
-    const quote = { feeToman: Number(fee), totalToman: Number(total), priceIncreasePercent: policy.priceIncreasePercent };
-    if (!policy.enabled || !this.client.configured() || total < 20000n || total > 100000000n) return { ...quote, eligible: false };
+    const quote = { feeToman: Number(fee), totalToman: Number(total), priceIncreasePercent: productFees?.priceIncreasePercent ?? policy.priceIncreasePercent };
+    if (!policy.enabled || !this.configured() || (items && !productFees) || total < 20000n || total > 100000000n) return { ...quote, eligible: false };
     try {
       const offer = await this.client.request<{ eligible: boolean; title_message?: string; description?: string }>(`offer/v1/eligible?amount=${tomanToRial(total)}`);
       return { ...quote, eligible: offer.eligible === true, title: offer.title_message, description: offer.description };
@@ -52,7 +56,7 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
   async start(orderId: string, userId: string) {
     return this.locked(orderId, async tx => {
       const purchase = await tx.torobPayTransaction.findUnique({ where: { orderId }, include: { order: { include: {
-        address: true, customer: { include: { user: true } }, items: true,
+        address: true, customer: { include: { user: true } }, items: { orderBy: { id: 'asc' } },
       } } } });
       if (!purchase || purchase.order.customer.userId !== userId) throw new NotFoundException('سفارش یافت نشد.');
       const order = purchase.order;
@@ -63,6 +67,13 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
       const address = order.address;
       if (!address?.postalCode || !address.city || !address.province || !address.fullAddress) throw new BadRequestException('نشانی و کدپستی برای ترب‌پی الزامی است.');
       const amount = tomanToRial(purchase.amountToman);
+      const discountAmount = tomanToRial(order.discountToman);
+      const shippingAmount = tomanToRial(order.shippingFeeToman);
+      const cartItems = torobPayCartItems(order.items, order.gatewayFeeToman);
+      const goodsAmount = cartItems.reduce((sum, item) => sum + item.amount * item.count, 0);
+      if (goodsAmount + shippingAmount - discountAmount !== amount) {
+        throw new BadRequestException('جمع اقلام ترب‌پی با مبلغ سفارش مطابقت ندارد.');
+      }
       const offer = await this.client.request<{ eligible: boolean }>(`offer/v1/eligible?amount=${amount}`);
       if (offer.eligible !== true) throw new BadRequestException('ترب‌پی برای این مبلغ قابل استفاده نیست.');
       const returnUrl = new URL(process.env.TOROB_PAY_RETURN_URL!);
@@ -72,7 +83,7 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
       await tx.torobPayTransaction.update({ where: { orderId }, data: { status: 'initiating' } });
       try {
         const result = await this.client.request<{ paymentToken: string; paymentPageUrl: string }>('payment/v1/token', {
-          amount, discountAmount: tomanToRial(order.discountToman), externalSourceAmount: 0,
+          amount, discountAmount, externalSourceAmount: 0,
           mobile: order.customer.user.phone, paymentMethodTypeDto: 'ONLINE_CREDIT',
           returnURL: returnUrl.toString(), transactionId: purchase.id,
           address: address.fullAddress, postalCode: address.postalCode,
@@ -80,13 +91,7 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
           customer_full_name: order.recipientName || address.recipientName,
           registration_phone_number: order.customer.user.phone,
           cartList: [{ cartId: order.id, totalAmount: amount, taxAmount: 0,
-            shippingAmount: tomanToRial(order.shippingFeeToman), isTaxIncluded: true, isShipmentIncluded: true,
-            cartItems: [
-              ...order.items.map(item => ({ id: item.id, name: item.titleFa, count: item.quantity,
-                amount: tomanToRial(item.unitPriceToman), category: 'بازی رومیزی', commissionType: 0 })),
-              ...order.items.filter(item => item.addonsTotalToman > 0n).map(item => ({ id: `${item.id}-addons`, name: `افزودنی‌های ${item.titleFa}`, count: 1, amount: tomanToRial(item.addonsTotalToman), category: 'افزودنی', commissionType: 0 })),
-              ...(order.gatewayFeeToman > 0n ? [{ id: `${order.id}-gateway-price`, name: 'تفاوت قیمت خرید با ترب‌پی', count: 1, amount: tomanToRial(order.gatewayFeeToman), category: 'تفاوت قیمت', commissionType: 0 }] : []),
-            ],
+            shippingAmount, isTaxIncluded: true, isShipmentIncluded: true, cartItems,
           }],
         });
         const url = new URL(result.paymentPageUrl);
@@ -223,4 +228,30 @@ export class TorobPayService implements OnModuleInit, OnModuleDestroy {
       }
     } finally { this.checking = false; }
   }
+}
+
+function torobPayCartItems(
+  items: { id: string; titleFa: string; quantity: number; lineTotalToman: bigint; gatewayFeeToman?: bigint | null }[],
+  gatewayFeeToman: bigint,
+) {
+  const goodsToman = items.reduce((sum, item) => sum + item.lineTotalToman, 0n);
+  // Work in whole rials. The cumulative shares assign every rial of the saved price increase.
+  const feeRial = BigInt(tomanToRial(gatewayFeeToman));
+  let cumulativeGoods = 0n;
+  let assignedFee = 0n;
+  return items.flatMap(item => {
+    cumulativeGoods += item.lineTotalToman;
+    const cumulativeFee = goodsToman > 0n ? feeRial * cumulativeGoods / goodsToman : 0n;
+    const lineFee = item.gatewayFeeToman == null ? cumulativeFee - assignedFee : item.gatewayFeeToman * 10n;
+    const lineRial = BigInt(tomanToRial(item.lineTotalToman)) + lineFee;
+    assignedFee = cumulativeFee;
+
+    const quantity = BigInt(item.quantity);
+    const unitRial = lineRial / quantity;
+    const remainder = Number(lineRial % quantity);
+    const row = { id: item.id, name: item.titleFa, category: 'بازی رومیزی', commissionType: 0,
+      count: item.quantity - remainder, amount: Number(unitRial) };
+    // Group units of the same product by price when their line total does not divide evenly.
+    return remainder === 0 ? [row] : [row, { ...row, id: `${item.id}-remainder`, count: remainder, amount: row.amount + 1 }];
+  });
 }

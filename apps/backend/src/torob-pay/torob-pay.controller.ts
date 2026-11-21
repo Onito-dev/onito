@@ -4,14 +4,13 @@ import { AuthGuard } from '../common/guards/auth.guard';
 import { CurrentUser, AuthUser } from '../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { TorobPayService } from './torob-pay.service';
-
-const quoteSchema = z.object({ goodsToman: z.number().int().nonnegative().max(1000000000), shippingToman: z.number().int().nonnegative().max(1000000000), discountToman: z.number().int().nonnegative().max(1000000000) }).refine(b => b.discountToman <= b.goodsToman + b.shippingToman);
+import { gatewayQuoteSchema } from '../payments/product-gateway-pricing';
 @Controller('v1/payments/torob-pay')
 export class TorobPayController {
   constructor(private readonly torobPay: TorobPayService) {}
   @Post('eligible')
-  async eligible(@Body(new ZodValidationPipe(quoteSchema)) body: z.infer<typeof quoteSchema>) {
-    return { success: true, data: await this.torobPay.eligible(body.goodsToman, body.shippingToman, body.discountToman) };
+  async eligible(@Body(new ZodValidationPipe(gatewayQuoteSchema)) body: z.infer<typeof gatewayQuoteSchema>) {
+    return { success: true, data: await this.torobPay.eligible(body.goodsToman, body.shippingToman, body.discountToman, body.items) };
   }
   // Public provider callback: all supplied state/amount fields are untrusted.
   @Post('callback')

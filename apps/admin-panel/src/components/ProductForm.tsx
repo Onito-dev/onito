@@ -78,6 +78,10 @@ type FormState = {
   categoriesText: string;
   mechanismsText: string;
   installmentSupported: boolean;
+  torobPayEnabled: boolean;
+  torobPayFeePercent: string;
+  digipayEnabled: boolean;
+  digipayFeePercent: string;
   paymentPlanIds: string[];
 };
 
@@ -140,6 +144,10 @@ function toForm(p: Partial<ProductDetail> | null): FormState {
     categoriesText: (p?.categories ?? []).join("\n"),
     mechanismsText: (p?.mechanisms ?? []).join("\n"),
     installmentSupported: p?.installmentSupported ?? false,
+    torobPayEnabled: p?.torobPayEnabled ?? true,
+    torobPayFeePercent: String(p?.torobPayFeePercent ?? ''),
+    digipayEnabled: p?.digipayEnabled ?? true,
+    digipayFeePercent: String(p?.digipayFeePercent ?? ''),
     paymentPlanIds: p?.paymentPlanIds ?? [],
   };
 }
@@ -324,6 +332,10 @@ export default function ProductForm({ productId, initialProduct }: { productId?:
         .map((s) => s.trim())
         .filter(Boolean),
       installmentSupported: form.installmentSupported,
+      torobPayEnabled: form.torobPayEnabled,
+      torobPayFeePercent: form.torobPayFeePercent === '' ? null : Number(form.torobPayFeePercent),
+      digipayEnabled: form.digipayEnabled,
+      digipayFeePercent: form.digipayFeePercent === '' ? null : Number(form.digipayFeePercent),
       paymentPlanIds: form.installmentSupported ? form.paymentPlanIds : [],
     };
 
@@ -608,6 +620,33 @@ export default function ProductForm({ productId, initialProduct }: { productId?:
             </div>
           </div>
         </section>
+
+        <fieldset className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <legend className="px-2 text-sm font-bold text-slate-900">درگاه‌های پرداخت محصول</legend>
+          <p className="mb-3 text-xs leading-6 text-slate-600">
+            هر درگاه باید در تنظیمات فروشگاه هم فعال باشد. اگر درصد را خالی بگذارید، کارمزد عمومی همان درگاه اعمال می‌شود.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ['دیجی‌پی', 'digipayEnabled', 'digipayFeePercent'],
+              ['ترب‌پی', 'torobPayEnabled', 'torobPayFeePercent'],
+            ] as const).map(([name, enabled, fee]) => (
+              <div key={enabled} className="rounded-xl border border-slate-200 p-3">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-800">
+                  <input type="checkbox" className="h-4 w-4 accent-violet-600"
+                    checked={form[enabled]} onChange={e => set({ [enabled]: e.target.checked })} />
+                  فعال‌سازی {name}
+                </label>
+                <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                  <span>درصد کارمزد {name}</span>
+                  <input type="number" min="0" max="100" step="0.01" inputMode="decimal" dir="ltr"
+                    className={inputCls} value={form[fee]} placeholder="کارمزد عمومی"
+                    onChange={e => set({ [fee]: e.target.value })} />
+                </label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
 
         <ProductShippingFields enabled={form.useCustomShipping} methods={form.shippingMethods}
           onChange={(useCustomShipping, shippingMethods) => set({ useCustomShipping, shippingMethods })} />

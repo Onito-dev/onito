@@ -66,8 +66,46 @@ async function offline() {
     await assert.rejects(client.request('payment/v1/verify', { paymentToken: 'secret-token' }), error => !error.message.includes('secret-provider-details') && !error.message.includes('secret-token'));
     const service = new TorobPayService({ setting: { findUnique: async () => ({ value: { enabled: true, priceIncreasePercent: 5 } }) } }, { configured: () => true, request: async () => { throw Error('offline'); } }, {}, {}, {});
     assert.equal((await service.eligible(100000, 10000, 10000)).eligible, false, 'gateway outage leaves card-to-card available');
+
+    const orderId = randomUUID(), userId = randomUUID();
+    const purchase = { id: randomUUID(), status: 'created', amountToman: 108002n, order: {
+      id: orderId, orderStatus: 'pending_payment', gatewayFeeToman: 4501n, discountToman: 10000n, shippingFeeToman: 13500n,
+      customer: { userId, user: { phone: '09123456789' } },
+      address: { postalCode: '1234567890', city: 'تهران', province: 'تهران', fullAddress: 'نشانی', recipientName: 'آزمون' },
+      items: [
+        { id: 'a', titleFa: 'کالای اول', quantity: 3, unitPriceToman: 20000n, addonsTotalToman: 1n, lineTotalToman: 60001n },
+        { id: 'b', titleFa: 'کالای دوم', quantity: 2, unitPriceToman: 20000n, addonsTotalToman: 0n, lineTotalToman: 40000n },
+      ],
+    } };
+    const tx = { $executeRaw: async () => {}, torobPayTransaction: { findUnique: async () => purchase, update: async () => {} } };
+    const requests = [];
+    const gateway = new TorobPayService({ $transaction: run => run(tx) }, {
+      configured: () => true,
+      request: async (path, body) => {
+        requests.push({ path, body });
+        return body ? { paymentToken: 'token', paymentPageUrl: 'https://cpg.torobpay.com/pay/token' } : { eligible: true };
+      },
+    }, {}, {}, {});
+    gateway.policy = async () => ({ enabled: true, priceIncreasePercent: 10 });
+    assert.equal((await gateway.start(orderId, userId)).paymentPageUrl, 'https://cpg.torobpay.com/pay/token');
+    const payload = requests.find(call => call.path === 'payment/v1/token').body;
+    const [cart] = payload.cartList;
+    assert.equal(payload.amount, 1080020);
+    assert.equal(cart.totalAmount, payload.amount);
+    assert.equal(payload.discountAmount, 100000);
+    assert.equal(cart.shippingAmount, 135000);
+    assert.deepEqual(cart.cartItems.map(({ name, count, amount }) => ({ name, count, amount })), [
+      { name: 'کالای اول', count: 2, amount: 209005 },
+      { name: 'کالای اول', count: 1, amount: 209006 },
+      { name: 'کالای دوم', count: 2, amount: 209002 },
+    ]);
+    assert.equal(cart.cartItems.reduce((sum, item) => sum + item.count * item.amount, 0) + cart.shippingAmount - payload.discountAmount, payload.amount);
+    purchase.amountToman -= 1n;
+    requests.length = 0;
+    await assert.rejects(gateway.start(orderId, userId), /جمع اقلام/);
+    assert.equal(requests.length, 0, 'mismatched orders cannot reach the gateway');
   } finally { global.fetch = originalFetch; for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key]; Object.assign(process.env, original); }
-  console.log('PASS offline: currency, rounding, policy validation, mapping, receipt isolation, Basic/Bearer auth, token refresh, error redaction and eligibility outages.');
+  console.log('PASS offline: currency, rounding, policy validation, mapping, receipt isolation, authentication, eligibility and exact product prices in token requests.');
 }
 
 async function database() {

@@ -4,8 +4,8 @@ import { AuthGuard } from '../common/guards/auth.guard';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { DigipayService, type DigipayCallback } from './digipay.service';
+import { gatewayQuoteSchema } from '../payments/product-gateway-pricing';
 
-const quoteSchema = z.object({ goodsToman: z.number().int().nonnegative().max(1000000000), shippingToman: z.number().int().nonnegative().max(1000000000), discountToman: z.number().int().nonnegative().max(1000000000) }).refine(b => b.discountToman <= b.goodsToman + b.shippingToman);
 export const digipayCallbackSchema = z.object({
   purchaseId: z.string().uuid(), state: z.string().regex(/^[a-f0-9]{64}$/),
   providerId: z.string().max(100).optional(), trackingCode: z.string().min(1).max(128).optional(),
@@ -16,8 +16,8 @@ export const digipayCallbackSchema = z.object({
 export class DigipayController {
   constructor(private readonly digipay: DigipayService) {}
   @Post('quote')
-  async quote(@Body(new ZodValidationPipe(quoteSchema)) body: z.infer<typeof quoteSchema>) {
-    return { success: true, data: await this.digipay.quote(body.goodsToman, body.shippingToman, body.discountToman) };
+  async quote(@Body(new ZodValidationPipe(gatewayQuoteSchema)) body: z.infer<typeof gatewayQuoteSchema>) {
+    return { success: true, data: await this.digipay.quote(body.goodsToman, body.shippingToman, body.discountToman, body.items) };
   }
   @Post('callback')
   async callback(@Body(new ZodValidationPipe(digipayCallbackSchema)) body: DigipayCallback) {

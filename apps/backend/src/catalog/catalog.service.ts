@@ -2,6 +2,9 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import type { CashbackPolicy } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { CashbackService, effectiveCashbackPercent } from "../cashback/cashback.service";
+import { DigipayService } from "../digipay/digipay.service";
+import { TorobPayService } from "../torob-pay/torob-pay.service";
+import { productGatewayPolicy } from "../payments/product-gateway-pricing";
 
 /**
  * Bank name from the card's BIN.
@@ -76,8 +79,30 @@ export class CatalogService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly cashback: CashbackService
+    private readonly cashback: CashbackService,
+    private readonly digipay?: DigipayService,
+    private readonly torobPay?: TorobPayService,
   ) {}
+
+  private async gatewayPolicies() {
+    const [digipay, torobPay] = await Promise.all([
+      this.digipay?.configured() ? this.digipay.policy() : undefined,
+      this.torobPay?.configured() ? this.torobPay.policy() : undefined,
+    ]);
+    return { digipay, torobPay };
+  }
+
+  private paymentGateways(
+    product: Parameters<typeof productGatewayPolicy>[0],
+    policies: Awaited<ReturnType<CatalogService['gatewayPolicies']>>,
+  ) {
+    const digipay = policies.digipay && productGatewayPolicy(product, 'digipay', policies.digipay);
+    const torobPay = policies.torobPay && productGatewayPolicy(product, 'torob_pay', policies.torobPay);
+    return {
+      ...(digipay?.enabled ? { digipay: digipay.priceIncreasePercent } : {}),
+      ...(torobPay?.enabled ? { torob_pay: torobPay.priceIncreasePercent } : {}),
+    };
+  }
 
   /**
    * The cashback rate a product page may advertise, pinned to the DATABASE:
@@ -232,7 +257,7 @@ export class CatalogService {
         paymentPlans: { select: { paymentPlanId: true } },
       },
     });
-    const policy = await this.cashback.policy();
+    const [policy, gatewayPolicies] = await Promise.all([this.cashback.policy(), this.gatewayPolicies()]);
     return rows.map((r) => {
       const { payload, inventory, paymentPlans, ...rest } = this.safe(r);
       const planIds = Array.isArray(paymentPlans)
@@ -247,6 +272,7 @@ export class CatalogService {
           // look orderable) after a panel edit.
           productType: rest.productType,
           paymentPlanIds: planIds,
+          paymentGateways: this.paymentGateways(r, gatewayPolicies),
         },
         (inventory as { currentStock: number; reservedStock: number } | null) ?? null
       );
@@ -314,7 +340,8 @@ export class CatalogService {
       merged.isKickstarter = false;
     }
 
-    const policy = await this.cashback.policy();
+    const [policy, gatewayPolicies] = await Promise.all([this.cashback.policy(), this.gatewayPolicies()]);
+    merged.paymentGateways = this.paymentGateways(row, gatewayPolicies);
     return this.withCashback(
       this.withAvailability(merged, inventory ?? null),
       row.cashbackPercent,
