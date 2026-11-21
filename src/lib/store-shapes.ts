@@ -277,7 +277,7 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
     tiers: Array.isArray(raw.tiers)
       ? raw.tiers.filter((tier) => tier && typeof tier === "object").map((tier) => ({
           ...tier,
-          includes: asStringArray(tier.includes),
+          includes: asStringArray(tier.includesFa ?? tier.includes),
         }))
       : [],
     stretchGoals: Array.isArray(raw.stretchGoals) ? raw.stretchGoals : [],

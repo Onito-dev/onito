@@ -33,6 +33,7 @@ import {
   User,
   GameEdition,
   CampaignTier,
+  ProductPaymentGateway,
   SelectedAddon,
   InstallmentPlanConfig
 } from './types';
@@ -48,7 +49,7 @@ import {
   categoryLabelFa
 } from './lib/utils';
 
-import { usePaymentPlans } from './lib/payment-plans';
+import { cashPlan, usePaymentPlans } from './lib/payment-plans';
 
 // Components
 import { Navbar } from './components/Navbar';
@@ -216,9 +217,18 @@ export default function App({ children, designPreview = false, storefrontBasePat
       const next = prev.map(item => {
         const game = games.find(g => g.id === item.gameId);
         const campaign = campaigns.find(
-          c => c.id === item.campaignId || c.productId === item.gameId
+          c => c.id === item.campaignId || c.productId === item.gameId || (item.isKickstarter && c.id === item.gameId)
         );
         const patch: Partial<CartItem> = {};
+
+        // Older carts sometimes stored the campaign id as the product id.
+        if (item.isKickstarter && campaign?.id === item.gameId) {
+          const productId = campaign.productId || campaign.game?.id || campaign.gameId;
+          if (productId) {
+            patch.gameId = productId;
+            patch.campaignId = campaign.id;
+          }
+        }
 
         if (item.cashbackPercent == null) {
           const rate =
@@ -582,7 +592,8 @@ export default function App({ children, designPreview = false, storefrontBasePat
 
   const handlePledgeCampaign = (
     campaign: KickstarterCampaign,
-    tier: CampaignTier
+    tier: CampaignTier,
+    preferredGateway?: ProductPaymentGateway,
   ) => {
     const newItem: CartItem = {
       id: `pledge_${Date.now()}`,
@@ -601,18 +612,19 @@ export default function App({ children, designPreview = false, storefrontBasePat
       vendorName: campaign.vendor?.nameFa || 'مستفیل',
       isKickstarter: true,
       campaignId: campaign.id,
+      preferredGateway,
       tierId: tier.id,
       tierTitle: tier.titleFa,
       // The orders API prices a tier line from `campaign_tiers.price_toman`, so
       // that is the number that must be shown (pledgeAmountToman is metadata).
-      unitPriceToman: tier.priceToman || tier.pledgeAmountToman || 0,
+      unitPriceToman: tier.priceToman,
       // Cashback is the linked PRODUCT's rate, which the public payload pins.
       cashbackPercent:
         campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0,
       // The tier's own original price: the server snapshots the tier's, not the
       // product's, exactly as it prices the line from the tier.
       originalUnitPriceToman: (() => {
-        const sold = tier.priceToman || tier.pledgeAmountToman || 0;
+        const sold = tier.priceToman;
         const original = tier.originalPriceToman ?? campaign.game?.originalPriceToman;
         return original && original > sold ? original : undefined;
       })(),
@@ -628,21 +640,22 @@ export default function App({ children, designPreview = false, storefrontBasePat
     campaign: KickstarterCampaign,
     selectedAddons: SelectedAddon[],
     selectedPlan: InstallmentPlanConfig,
-    quantity: number = 1
+    quantity: number = 1,
+    preferredGateway?: ProductPaymentGateway,
   ) => {
     // A campaign line is priced server-side from the PRODUCT row (the order
     // carries campaignId, not a tier), so the price shown must be the product's
     // own price — campaign payload fields like basePriceToman are display copy.
     const basePrice =
-      campaign.game?.priceToman ||
-      campaign.basePriceToman ||
-      campaign.tiers?.[0]?.priceToman ||
+      campaign.game?.priceToman ??
+      campaign.basePriceToman ??
       0;
     const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.priceToman, 0);
     // CartItem stores per-unit installment values; quantity is applied by the
     // cart/checkout calculation so it is not multiplied twice.
     const totalItemBase = basePrice + addonsTotal;
-    const breakdown = calculateInstallmentBreakdown(totalItemBase, selectedPlan);
+    const plan = preferredGateway ? cashPlan() : selectedPlan;
+    const breakdown = calculateInstallmentBreakdown(totalItemBase, plan);
 
     const newItem: CartItem = {
       id: `preorder_${campaign.id}_${Date.now()}`,
@@ -655,15 +668,16 @@ export default function App({ children, designPreview = false, storefrontBasePat
       vendorName: campaign.vendor?.nameFa || 'مستفیل',
       isKickstarter: true,
       campaignId: campaign.id,
+      preferredGateway,
       unitPriceToman: basePrice,
       selectedAddons,
       addonsTotalPriceToman: addonsTotal,
-      selectedInstallmentPlanId: selectedPlan.id,
-      selectedInstallmentPlanTitle: selectedPlan.title,
+      selectedInstallmentPlanId: plan.id,
+      selectedInstallmentPlanTitle: plan.title,
       advancePayableTodayToman: breakdown.advancePayableTodayToman,
       totalPayableToman: breakdown.totalPayableToman,
       installmentStages: breakdown.stages,
-      installmentPlan: selectedPlan,
+      installmentPlan: plan,
       cashbackPercent:
         campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0,
       // Priced from the PRODUCT row, so the discount is the product's too.
@@ -675,7 +689,7 @@ export default function App({ children, designPreview = false, storefrontBasePat
     };
 
     setCart(prev => [...prev, newItem]);
-    showToast(`پیش‌خرید «${campaign.titleFa}» با پیش‌پرداخت ${selectedPlan.title} ثبت شد! 🎲`);
+    showToast(`پیش‌خرید «${campaign.titleFa}» به سبد افزوده شد! 🎲`);
     setIsCartOpen(true);
   };
 

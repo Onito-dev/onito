@@ -19,6 +19,13 @@ assert.equal(validate({installmentPlan:selectedPlan, selectedInstallmentPlanId:'
 assert.equal(validate({installmentPlan:selectedPlan}, {...game,paymentPlanIds:['plan-2']}, [selectedPlan]),false);
 assert.equal(validate({installmentPlan:selectedPlan}, {...game,paymentPlanIds:['plan-1']}, [selectedPlan]),true);
 assert.equal(validateConnectedCart([{...item,isKickstarter:true,campaignId:'campaign-1',tierId:'tier-1',editionId:undefined,unitPriceToman:80000}],[],[{id:'campaign-1',productId:game.id,status:'active',game,tiers:[{id:'tier-1',priceToman:80000}]}],[]).ok,true);
+
+const upcomingGame = { ...game, isComingSoon: true, productType: 'coming_soon' };
+const preorder = { ...item, isKickstarter: true, campaignId: 'campaign-1', editionId: undefined, unitPriceToman: game.priceToman };
+const campaign = { id: preorder.campaignId, productId: game.id, status: 'active', game: upcomingGame };
+assert.equal(validateConnectedCart([preorder], [], [campaign], []).ok, true);
+assert.equal(validateConnectedCart([preorder], [], [{ ...campaign, status: 'funded' }], []).ok, false);
+assert.equal(validateConnectedCart([preorder], [], [{ ...campaign, game: { ...upcomingGame, productType: 'out_of_stock' } }], []).ok, false);
 const mixed = buildCartLines([
   {...item,quantity:2,selectedAddons:[{addonId:'addon',priceToman:20000}],cashbackPercent:10},
   {...item,id:'line-2',unitPriceToman:90000,quantity:2,cashbackPercent:5,installmentPlan:{id:'plan-3',installmentCount:3,interestRatePercent:10}},

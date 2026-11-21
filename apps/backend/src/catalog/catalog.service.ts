@@ -403,10 +403,12 @@ export class CatalogService {
     product: Record<string, unknown> | null,
     publisher: Record<string, unknown> | null,
     policy: CashbackPolicy,
+    paymentGateways: ReturnType<CatalogService['paymentGateways']>,
   ): Record<string, unknown> {
     const { payload, product: _product, publisher: _publisher, ...rest } = row;
     const record: Record<string, unknown> = { ...rest, ...this.publicPayload(payload),
       termsFa: rest.termsFa,
+      ...(Array.isArray(rest.tiers) ? { tiers: rest.tiers } : {}),
       ...(Array.isArray(rest.updates) ? { updates: rest.updates } : { updates: [] }),
       ...(Array.isArray(rest.faqs) ? { faqs: rest.faqs } : { faqs: [] }),
     };
@@ -422,6 +424,7 @@ export class CatalogService {
     const game: Record<string, unknown> = {
       ...this.storefrontProduct(product),
       cashbackPercent,
+      paymentGateways,
     };
     const gallery = Array.isArray(game.galleryUrls) ? (game.galleryUrls as string[]) : [];
     const recordHero = this.text(record.heroBannerUrl) || this.text(record.heroBanner);
@@ -550,22 +553,26 @@ export class CatalogService {
       where: { status: { not: "cancelled" }, publisher: { status: "active" }, product: { status: { not: "archived" } } },
       orderBy: { createdAt: "asc" },
       include: {
+        tiers: { orderBy: { sortOrder: "asc" as const } },
         updates: { where: { isBackersOnly: false, publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" as const } },
         faqs: { orderBy: { sortOrder: "asc" as const } },
         product: { include: { paymentPlans: { select: { paymentPlanId: true } } } },
         publisher: true,
       },
     });
-    const policy = await this.cashback.policy();
     // One aggregate for every listed campaign, then the live tally is overlaid
     // on each presented record (see withPreorderStats).
-    const stats = await this.preorderStats(rows.map((r) => r.id));
+    const [policy, gatewayPolicies, stats] = await Promise.all([
+      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats(rows.map((r) => r.id)),
+    ]);
     return rows.map((r) => {
       const safe = this.safe(r) as Record<string, unknown>;
       const product = (safe.product ?? null) as Record<string, unknown> | null;
       const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
+      const gateways = r.status === "active" && r.product?.status === "active" && r.product.productType !== "out_of_stock"
+        ? this.paymentGateways(r.product, gatewayPolicies) : {};
       return this.withPreorderStats(
-        this.presentCampaign(safe, product, publisher, policy),
+        this.presentCampaign(safe, product, publisher, policy, gateways),
         stats.get(r.id)
       );
     });
@@ -613,6 +620,7 @@ export class CatalogService {
 
   async getCampaign(slugOrId: string) {
     const include = {
+      tiers: { orderBy: { sortOrder: "asc" as const } },
       updates: {
         where: { isBackersOnly: false, publishedAt: { lte: new Date() } },
         orderBy: { publishedAt: "desc" as const },
@@ -632,10 +640,13 @@ export class CatalogService {
     const safe = this.safe(row) as Record<string, unknown>;
     const product = (safe.product ?? null) as Record<string, unknown> | null;
     const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
-    const policy = await this.cashback.policy();
-    const stats = await this.preorderStats([row.id]);
+    const [policy, gatewayPolicies, stats] = await Promise.all([
+      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats([row.id]),
+    ]);
+    const gateways = row.status === "active" && row.product?.status === "active" && row.product.productType !== "out_of_stock"
+      ? this.paymentGateways(row.product, gatewayPolicies) : {};
     return this.withPreorderStats(
-      this.presentCampaign(safe, product, publisher, policy),
+      this.presentCampaign(safe, product, publisher, policy, gateways),
       stats.get(row.id)
     );
   }

@@ -87,7 +87,7 @@ async function database() {
   const { PrismaClient } = require('@prisma/client');
   const db = new PrismaClient(), key = randomUUID(), ids = [], calls = [], stock = [], grants = [], reversed = [];
   const purchases = new Map(), refunds = new Map();
-  let user, publisher, product, shipping, failVerify = false, wrongAmount = false, wrongIdentity = false, loseTicket = false, loseRefund = false, failLocalRefund = false, refundConflict = false;
+  let user, publisher, product, campaign, shipping, failVerify = false, wrongAmount = false, wrongIdentity = false, loseTicket = false, loseRefund = false, failLocalRefund = false, refundConflict = false;
   process.env.DIGIPAY_RETURN_URL = 'https://example.com/api/payments/digipay/callback';
   const client = { configured: () => true, request: async (path, body) => {
     calls.push({ path, body });
@@ -132,21 +132,29 @@ async function database() {
     user = await db.user.create({ data: { email: `digipay-${key}@example.invalid`, phone: `09${Date.now().toString().slice(-9)}`, customer: { create: { addresses: { create: { recipientName: 'آزمون', phone: '09123456789', city: 'تهران', province: 'تهران', postalCode: '1234567890', fullAddress: 'نشانی آزمون' } } } } }, include: { customer: { include: { addresses: true } } } });
     publisher = await db.publisher.create({ data: { slug: `digi-${key}`, nameFa: 'ناشر آزمون' } });
     product = await db.product.create({ data: { slug: `digi-${key}`, titleFa: 'بازی آزمون', publisherId: publisher.id, status: 'active', priceToman: 100000n } });
+    campaign = await db.campaign.create({ data: { slug: `digi-${key}`, titleFa: 'کمپین آزمون', publisherId: publisher.id, productId: product.id,
+      status: 'active', tiers: { create: { titleFa: 'تیِر آزمون', priceToman: 120000n } } }, include: { tiers: true } });
     shipping = await db.shippingMethod.create({ data: { nameFa: 'ارسال آزمون' } });
     const actor = { id: user.id, roles: ['admin'], permissions: [] };
     const body = { paymentMethod: 'digipay', expectedPayableToman: 104500, addressId: user.customer.addresses[0].id, couponCode: 'TEST', items: [{ productId: product.id, quantity: 1, shippingMethodId: shipping.id }] };
     const create = async extra => { const order = await orders.create({ ...body, ...extra }, actor); ids.push(order.id); return order; };
     await assert.rejects(create({ expectedPayableToman: 1 }), /قیمت/);
     await assert.rejects(create({ walletFirstInstallment: true }), /دیجی/);
-    const order = await create();
-    assert.equal(order.gatewayFeeToman, 4500n); assert.equal(order.paymentMethod, 'digipay');
+    const tier = campaign.tiers[0];
+    const quote = await digi.quote(120000, 10000, 10000, [{ productId: product.id, baseToman: 120000 }]);
+    assert.equal(quote.eligible, true);
+    assert.equal(quote.totalToman, 125500);
+    const order = await create({ expectedPayableToman: quote.totalToman,
+      items: [{ ...body.items[0], campaignId: campaign.id, campaignTierId: tier.id }] });
+    assert.equal((await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } })).campaignTierId, tier.id);
+    assert.equal(order.gatewayFeeToman, 5500n); assert.equal(order.paymentMethod, 'digipay');
     await assert.rejects(digi.start(order.id, randomUUID()), /یافت/);
     const starts = await Promise.all([digi.start(order.id, user.id), digi.start(order.id, user.id)]);
     assert.equal(starts[0].paymentPageUrl, starts[1].paymentPageUrl);
     assert.equal(calls.filter(c => c.path.startsWith('tickets/')).length, 1);
     const purchase = await db.digipayTransaction.findUniqueOrThrow({ where: { orderId: order.id } });
     const remote = purchases.get(purchase.id);
-    assert.equal(remote.amount, 1045000); assert(remote.basketDetailsDto.basketId.length <= 30);
+    assert.equal(remote.amount, 1255000); assert(remote.basketDetailsDto.basketId.length <= 30);
     assert.equal(remote.cellNumber, user.phone); assert.equal(remote.basketDetailsDto.items[0].brand, publisher.nameFa);
     const callback = { purchaseId: purchase.id, state: purchase.callbackNonce, providerId: purchase.id, trackingCode: remote.trackingCode, amount: remote.amount, type: 13, result: 'SUCCESS' };
     await assert.rejects(digi.callback({ ...callback, state: 'b'.repeat(64) }), /معتبر/);
@@ -238,6 +246,7 @@ async function database() {
       await db.orderItem.deleteMany({ where: { orderId: id } });
       await db.order.delete({ where: { id } });
     }
+    if (campaign) await db.campaign.delete({ where: { id: campaign.id } });
     if (product) await db.product.delete({ where: { id: product.id } });
     if (publisher) await db.publisher.delete({ where: { id: publisher.id } });
     if (shipping) await db.shippingMethod.delete({ where: { id: shipping.id } });

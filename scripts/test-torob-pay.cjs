@@ -115,7 +115,7 @@ async function database() {
   const db = new PrismaClient();
   const key = randomUUID();
   const orderIds = [];
-  let user, publisher, product, shipping;
+  let user, publisher, product, campaign, shipping;
   const calls = [], stock = [], grants = [];
   const remoteStates = new Map();
   let failToken = false, failSettle = false, wrongAmount = false, wrongIdentity = false, failLocalRefund = false;
@@ -148,11 +148,12 @@ async function database() {
   try {
     user = await db.user.create({ data: { email: `torob-pay-${key}@example.invalid`, phone: `09${Date.now().toString().slice(-9)}`, fullName: 'آزمون ترب‌پی', customer: { create: { addresses: { create: { recipientName: 'مشتری آزمون', phone: '09123456789', province: 'تهران', city: 'تهران', postalCode: '1234567890', fullAddress: 'نشانی آزمون' } } } } }, include: { customer: { include: { addresses: true } } } });
     publisher = await db.publisher.create({ data: { slug: `torob-pay-${key}`, nameFa: 'ناشر آزمون' } });
-    product = await db.product.create({ data: { publisherId: publisher.id, slug: `torob-pay-${key}`, titleFa: 'بازی آزمون', status: 'active', priceToman: 100000n } });
+    product = await db.product.create({ data: { publisherId: publisher.id, slug: `torob-pay-${key}`, titleFa: 'بازی آزمون', status: 'active', productType: 'coming_soon', priceToman: 100000n } });
+    campaign = await db.campaign.create({ data: { publisherId: publisher.id, productId: product.id, slug: `torob-pay-${key}`, titleFa: 'پیش‌خرید آزمون', status: 'active' } });
     shipping = await db.shippingMethod.create({ data: { nameFa: 'ارسال آزمون', baseCostToman: 10000n } });
     const actor = { id: user.id, roles: ['customer'], permissions: [] };
     const body = { paymentMethod: 'torob_pay', expectedPayableToman: 104500, couponCode: 'TEST', addressId: user.customer.addresses[0].id,
-      recipientName: 'مشتری آزمون', items: [{ productId: product.id, quantity: 1, shippingMethodId: shipping.id }] };
+      recipientName: 'مشتری آزمون', items: [{ productId: product.id, campaignId: campaign.id, quantity: 1, shippingMethodId: shipping.id }] };
     const create = async (overrides = {}) => {
       const order = await orders.create({ ...body, ...overrides }, actor);
       orderIds.push(order.id); return order;
@@ -161,8 +162,13 @@ async function database() {
     await assert.rejects(create({ expectedPayableToman: 1 }), /قیمت/);
     await assert.rejects(create({ walletFirstInstallment: true }), /ترب/);
     await assert.rejects(create({ items: [{ ...body.items[0], installmentPlanId: randomUUID() }] }), /ترب/);
+    await assert.rejects(create({ items: [{ ...body.items[0], campaignId: undefined }] }), /به‌زودی/);
     assert.equal(await db.order.count({ where: { customerId: user.customer.id } }), before, 'refused quotes create no order');
+    const quote = await gateway.eligible(100000, 10000, 10000, [{ productId: campaign.id, baseToman: 100000 }]);
+    assert.equal(quote.eligible, true);
+    assert.equal(quote.totalToman, body.expectedPayableToman);
     const order = await create();
+    assert.equal((await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } })).campaignId, campaign.id);
     assert.equal(order.gatewayFeeToman, 4500n);
     assert.equal(order.finalPayableToman, 104500n);
     assert.equal(order.paymentStatus, 'pending');
@@ -225,6 +231,7 @@ async function database() {
       await db.orderItem.deleteMany({ where: { orderId: id } });
       await db.order.delete({ where: { id } });
     }
+    if (campaign) await db.campaign.delete({ where: { id: campaign.id } });
     if (product) await db.product.delete({ where: { id: product.id } });
     if (publisher) await db.publisher.delete({ where: { id: publisher.id } });
     if (shipping) await db.shippingMethod.delete({ where: { id: shipping.id } });

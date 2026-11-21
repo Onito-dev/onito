@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, type ComponentProps } from 'react';
-import type { BoardGame, CampaignTier, GameEdition, InstallmentPlanConfig, KickstarterCampaign, Order, User, Vendor, CartItem, SelectedAddon } from '@/src/types';
+import type { BoardGame, CampaignTier, GameEdition, InstallmentPlanConfig, KickstarterCampaign, Order, ProductPaymentGateway, User, Vendor, CartItem, SelectedAddon } from '@/src/types';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PublicPaymentPlan } from '@/src/lib/payment-plans';
 import type { OrdersTrackerView } from '@/src/components/OrdersTrackerView';
@@ -11,8 +11,8 @@ export interface PreviewStore {
   items: CartItem[]; setItems: Dispatch<SetStateAction<CartItem[]>>; cartReady: boolean;
   paymentPlans: PublicPaymentPlan[];
   addGame: (game: BoardGame, edition?: GameEdition, plan?: InstallmentPlanConfig, quantity?: number, addons?: SelectedAddon[], paymentMethod?: import('@/src/types').StorePaymentMethod) => void;
-  pledge: (campaign: KickstarterCampaign, tier: CampaignTier) => void;
-  preorder: (campaign: KickstarterCampaign, addons: SelectedAddon[], plan: InstallmentPlanConfig, quantity?: number) => void;
+  pledge: (campaign: KickstarterCampaign, tier: CampaignTier, gateway?: ProductPaymentGateway) => void;
+  preorder: (campaign: KickstarterCampaign, addons: SelectedAddon[], plan: InstallmentPlanConfig, quantity?: number, gateway?: ProductPaymentGateway) => void;
   selectedCampaign: KickstarterCampaign | null;
   selectGame: (id: string) => void; selectCampaign: (id: string) => void;
   selectedGame: BoardGame | null;

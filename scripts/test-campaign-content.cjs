@@ -8,11 +8,14 @@ for (const extension of ['.ts', '.tsx']) {
     fileName: filename,
   }).outputText, filename);
 }
+require.extensions['.css'] = module => { module.exports = {}; };
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { CampaignCommunity } = require('../src/components/CampaignCommunity.tsx');
+const { normalizeCampaign } = require('../src/lib/store-shapes.ts');
+const { gatewayOptionsForRates } = require('../src/lib/product-gateways.ts');
 const { campaignUpdateBodySchema, updateCampaignBodySchema } = require('@onito/shared-types');
 const { CatalogService } = require('../apps/backend/dist/catalog/catalog.service.js');
 const { CampaignsService } = require('../apps/backend/dist/campaigns/campaigns.service.js');
@@ -71,6 +74,38 @@ test('both catalog entry points load public published reports and FAQs from rela
     assert.deepEqual(query.include.updates.orderBy, { publishedAt: 'desc' });
     assert.deepEqual(query.include.faqs.orderBy, { sortOrder: 'asc' });
   }
+});
+
+test('active preorders expose linked product gateway rates and database tier prices', async () => {
+  const row = {
+    id: 'campaign', status: 'active',
+    product: {
+      id: 'product', status: 'active', productType: 'coming_soon', priceToman: 100000n,
+      torobPayEnabled: true, torobPayFeePercent: null, digipayEnabled: true, digipayFeePercent: 0,
+      payload: { paymentGateways: { torob_pay: 99, digipay: 99 } },
+    },
+    publisher: { id: 'publisher', status: 'active' },
+    tiers: [{ id: 'tier', priceToman: 120000n, includesFa: ['افزونه'] }],
+    payload: { tiers: [{ id: 'stale-tier', priceToman: 1 }] },
+  };
+  const prisma = {
+    campaign: { findMany: async () => [row], findUnique: async () => row },
+    orderItem: { findMany: async () => [] },
+  };
+  const gateway = { configured: () => true, policy: async () => ({ enabled: true, priceIncreasePercent: 5 }) };
+  const service = new CatalogService(prisma, { policy: async () => ({ enabled: false, percent: 0 }) }, gateway, gateway);
+  for (const result of [(await service.listCampaigns())[0], await service.getCampaign('slug')]) {
+    const campaign = normalizeCampaign(result);
+    assert.equal(campaign.game.isComingSoon, true);
+    assert.deepEqual(campaign.game.paymentGateways, { digipay: 0, torob_pay: 5 });
+    assert.equal(campaign.tiers[0].id, 'tier');
+    assert.deepEqual(campaign.tiers[0].includes, ['افزونه']);
+    assert.deepEqual(gatewayOptionsForRates(campaign.game.paymentGateways, campaign.tiers[0].priceToman).map(option => option.totalToman), [120000, 126000]);
+  }
+  row.product.digipayEnabled = false;
+  assert.deepEqual((await service.getCampaign('slug')).game.paymentGateways, { torob_pay: 5 });
+  row.status = 'funded';
+  assert.deepEqual((await service.getCampaign('slug')).game.paymentGateways, {});
 });
 
 test('report rendering includes photos, video and terms while withholding restricted and future updates', () => {

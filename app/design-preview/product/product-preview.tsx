@@ -7,9 +7,9 @@ import s from './product.module.css';
 import { DetailSections, DetailPriceBar } from './detail-docking';
 import { usePreviewStore } from '../live/store-context';
 import { LiveImage } from '../live/live-image';
-import type { BoardGame, GameAddon } from '@/src/types';
-import { buildPlanCatalog, cashPlan } from '@/src/lib/payment-plans';
-import { calculateInstallmentBreakdown, categoryLabelFa, mechanismLabelFa } from '@/src/lib/utils';
+import type { BoardGame, GameAddon, StorePaymentMethod } from '@/src/types';
+import { buildPlanCatalog, cashPlan, CASH_PLAN_ID } from '@/src/lib/payment-plans';
+import { calculateInstallmentBreakdown, categoryLabelFa, formatToman, mechanismLabelFa } from '@/src/lib/utils';
 import { RichText } from '@/src/components/RichText';
 import { ProductReviews } from '@/src/components/ProductReviews';
 import { PaymentGatewayCard } from '@/src/components/PaymentGatewayCard';
@@ -53,13 +53,17 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
     .map(addon => ({ addonId: addon.id, titleFa: addon.titleFa, priceToman: addon.priceToman }));
   const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.priceToman, 0);
   const plans = game.installmentSupported && !game.isComingSoon ? buildPlanCatalog(store.paymentPlans.filter(p => !game.paymentPlanIds || game.paymentPlanIds.includes(p.id))) : [cashPlan()];
-  const [planId, setPlanId] = useState('');
-  const plan = plans.find(p => p.id === planId) || plans[0];
+  const [paymentMethod, setPaymentMethod] = useState<StorePaymentMethod>('card_to_card');
+  const [onitoPlanId, setOnitoPlanId] = useState(CASH_PLAN_ID);
+  const [quantity, setQuantity] = useState(1);
   const price = game.priceToman + (edition?.priceModifierToman || 0);
+  const baseToman = price * quantity + addonsTotal;
+  const gatewayOptions = productGatewayOptions(game, baseToman);
+  const gateway = gatewayOptions.find(option => option.id === paymentMethod);
+  const plan = (!gateway && plans.find(p => p.id === onitoPlanId)) || plans[0];
   const originalPrice = game.originalPriceToman && game.originalPriceToman > game.priceToman ? game.originalPriceToman + (edition?.priceModifierToman || 0) : price;
   const cashbackPercent = plan.cashbackEnabled === false ? 0 : (game.cashbackPercent || 0);
   const canBuy = available && !addonsLoading && !addonsError;
-  const [quantity, setQuantity] = useState(1);
   const [view, setView] = useState(0);
   const [reviewsCount, setReviewsCount] = useState(game.reviewsCount || 0);
   const discount = (originalPrice - price) * quantity;
@@ -67,12 +71,9 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const zoom = useRef<HTMLDialogElement>(null);
   const images = [game.images.cover, ...game.images.gallery].filter(Boolean);
   const art = <LiveImage src={images[view]} alt={game.titleFa} className={s.realImage} />;
-  const baseToman = price * quantity + addonsTotal;
-  const gatewayOptions = productGatewayOptions(game, baseToman);
-  const gateway = gatewayOptions.find(option => option.id === planId);
   const breakdown = calculateInstallmentBreakdown(baseToman, plan);
   const displayPrice = gateway?.totalToman ?? breakdown.totalPayableToman;
-  const paymentRadio = { name: 'plan', disabled: false };
+  const paymentRadio = { name: 'product-payment-method', disabled: false };
   function add() {
     if (canBuy) store.addGame(game, edition, plan.installmentCount > 1 ? plan : undefined, quantity, selectedAddons, gateway?.id ?? 'card_to_card');
   }
@@ -115,17 +116,30 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
           {available && <fieldset className={s.paymentOptions}>
             <legend><span><CreditCard size={16} aria-hidden="true" /> روش‌های پرداخت</span></legend>
             <div className={s.paymentChoices}>
-              {plans.map(p => {
-                const selected = !gateway && plan.id === p.id;
-                if (p.installmentCount === 1) {
-                  return <PaymentGatewayCard key={p.id} gateway="card_to_card" selected={selected}
-                    totalToman={baseToman} radio={paymentRadio} onSelect={() => setPlanId(p.id)} />;
-                }
-                return <label className={s.edition} key={p.id}>
-                  <input type="radio" name={paymentRadio.name} checked={selected} onChange={() => setPlanId(p.id)} />
-                  <span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span>
-                </label>;
-              })}
+              <PaymentGatewayCard gateway="card_to_card" selected={!gateway} totalToman={breakdown.totalPayableToman}
+                radio={paymentRadio} onSelect={() => setPaymentMethod('card_to_card')} />
+              {!gateway && plans.length > 1 && (
+                <fieldset className={s.onitoPlans}>
+                  <legend>شرایط کارت‌به‌کارت</legend>
+                  {plans.map(option => (
+                    <label className={s.edition} key={option.id}>
+                      <input type="radio" name="onito-payment-plan" checked={plan.id === option.id}
+                        onChange={() => setOnitoPlanId(option.id)} />
+                      <span><strong>{option.title}</strong><small>{option.descriptionFa}</small></span>
+                    </label>
+                  ))}
+                  {plan.installmentCount > 1 && (
+                    <ol className={s.paymentSchedule} aria-label="مبلغ و زمان‌بندی اقساط">
+                      {breakdown.stages.map(stage => (
+                        <li key={stage.stageNumber}>
+                          <span><strong>{stage.stageName}</strong> · {stage.dueDateDescription}</span>
+                          <strong>{formatToman(stage.amountToman)}</strong>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </fieldset>
+              )}
               {gatewayOptions.map(option => <PaymentGatewayCard
                 key={option.id}
                 gateway={option.id}
@@ -133,12 +147,9 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
                 totalToman={option.totalToman}
                 fee={{ percent: option.percent, amountToman: option.feeToman }}
                 radio={paymentRadio}
-                onSelect={() => setPlanId(option.id)}
+                onSelect={() => setPaymentMethod(option.id)}
               />)}
             </div>
-            {!gateway && plan.installmentCount > 1 && <p className={s.paymentAdvance}>
-              پیش‌پرداخت امروز <strong>{money(breakdown.advancePayableTodayToman)} تومان</strong>
-            </p>}
           </fieldset>}
           <div className={s.priceRow}>
             {available ? <>

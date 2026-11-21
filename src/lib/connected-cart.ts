@@ -14,8 +14,8 @@ export function validateConnectedCart(items: CartItem[], games: BoardGame[], cam
     const installment = (item.installmentPlan?.installmentCount ?? 1) > 1;
     const planId = item.selectedInstallmentPlanId || item.installmentPlan?.id;
     const plan = plans.find(p => p.id === planId);
-    const invalid = !Number.isInteger(item.quantity) || item.quantity < 1 || !game || game.isComingSoon
-      || (!item.isKickstarter && !game.inStock)
+    const invalid = !Number.isInteger(item.quantity) || item.quantity < 1 || !game || game.productType === 'out_of_stock'
+      || (!item.isKickstarter && (game.isComingSoon || !game.inStock))
       || (item.isKickstarter && (!campaign || campaign.status !== 'active' || (campaign.productId || campaign.game?.id || campaign.gameId) !== item.gameId))
       || (item.tierId && !tier)
       // Match the catalog edition before the server resolves its authoritative price.

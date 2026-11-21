@@ -79,15 +79,39 @@
   --cs-text: var(--ink);
   --cs-text-secondary: var(--secondary);
 }
-.paymentOptions .paymentChoices .edition {
+.onitoPlans {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 8px 2px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.paymentOptions .onitoPlans legend {
+  font-size: 12px;
+}
+.productPage .onitoPlans .edition {
   margin: 0;
   padding: 8px;
 }
-.paymentOptions .paymentAdvance {
+.paymentSchedule {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.paymentSchedule li {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 4px 12px;
-  margin: 8px 0 0;
-  font-size: 12px;
+  gap: 2px 8px;
+}
+.paymentSchedule strong {
+  color: var(--ink);
 }

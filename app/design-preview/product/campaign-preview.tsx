@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { StorefrontLink as Link, useStorefrontRouter, useStorefrontBase } from '../live/storefront-navigation';
-import { ArrowLeft, Check, ChevronLeft, Flame, Minus, Plus, ShoppingBag, Wallet } from 'lucide-react';
+import { StorefrontLink as Link } from '../live/storefront-navigation';
+import { ArrowLeft, Check, ChevronLeft, Flame, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { usePreviewStore } from '../live/store-context';
 import { LiveImage } from '../live/live-image';
 import { RichText } from '@/src/components/RichText';
+import { PaymentGatewayCard } from '@/src/components/PaymentGatewayCard';
 import { buildPlanCatalog } from '@/src/lib/payment-plans';
+import { gatewayOptionsForRates } from '@/src/lib/product-gateways';
 import { calculateInstallmentBreakdown, formatNumberFa } from '@/src/lib/utils';
 import type { GameAddon, KickstarterCampaign } from '@/src/types';
 import { CampaignCommunity } from '@/src/components/CampaignCommunity';
@@ -38,18 +40,61 @@ function CampaignDetail({campaign}:{campaign:KickstarterCampaign}){
   const selectedAddons=addons.filter(a=>selected.includes(a.id)).map(a=>({addonId:a.id,titleFa:a.titleFa,priceToman:a.priceToman}));
   const tier=campaign.tiers?.find(t=>t.id===tierId);
   const base=campaign.game?.priceToman ?? campaign.basePriceToman;
-  const price=tier?tier.priceToman:base+selectedAddons.reduce((a,i)=>a+i.priceToman,0);
-  const breakdown=calculateInstallmentBreakdown(price*quantity,tier?undefined:plan);
+  const orderQuantity = tier ? 1 : quantity;
+  const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.priceToman, 0);
+  const goodsToman = tier ? tier.priceToman : base * orderQuantity + addonsTotal;
+  const available = campaign.status === 'active' && campaign.game?.productType !== 'out_of_stock' && !!productId;
+  const gatewayOptions = available ? gatewayOptionsForRates(campaign.game?.paymentGateways, goodsToman) : [];
+  const gateway = gatewayOptions.find(option => option.id === planId);
+  const breakdown = calculateInstallmentBreakdown(goodsToman, tier || gateway ? undefined : plan);
+  const payableToday = gateway?.totalToman ?? breakdown.advancePayableTodayToman;
+  const totalPayable = gateway?.totalToman ?? breakdown.totalPayableToman;
   const original=tier?.originalPriceToman ?? campaign.game?.originalPriceToman ?? base;
-  const saved=Math.max(0,original-(tier?tier.priceToman:base))*quantity;
-  const cashback=Math.round(price*quantity*(campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0)/100);
-  const available=campaign.status==='active' && !campaign.game?.isComingSoon && !!productId;
-  function add(){if(!available)return;if(tier){store.pledge(campaign,tier);return;}store.preorder(campaign,selectedAddons,plan,quantity);}
+  const saved=Math.max(0,original-(tier?tier.priceToman:base))*orderQuantity;
+  const cashback=Math.round(goodsToman*(campaign.cashbackPercent ?? campaign.game?.cashbackPercent ?? 0)/100);
+  const canBuy = available && (Boolean(tier) || (!addonsLoading && !addonsError));
+  const paymentRadio = { name: 'campaign-plan', disabled: !available };
+  function add() {
+    if (!canBuy) return;
+    if (tier) {
+      store.pledge(campaign, tier, gateway?.id);
+      return;
+    }
+    store.preorder(campaign, selectedAddons, plan, quantity, gateway?.id);
+  }
   return <main className={`${s.main} ${d.campaignPage}`}><nav className={s.breadcrumb}><Link href="/design-preview">خانه</Link><ChevronLeft size={13}/><Link href="/design-preview/kickstarter">پیش‌خرید</Link><ChevronLeft size={13}/><span>{campaign.titleFa}</span></nav><section className={s.product}><div className={s.gallery}><div className={s.stage}><LiveImage src={campaign.heroBanner} alt={campaign.titleFa} className={s.realImage}/></div><div className={s.thumbnails}>{campaign.prototypeImages.map((image,index)=><LiveImage src={image} alt={campaign.titleFa+' '+money(index+1)} key={image} className={s.realImage}/>)}</div></div><div className={s.info}><div className={s.category}><Flame size={15}/> پیش‌خرید · {campaign.vendor?.nameFa}</div><div className={s.titleRow}><h1>{campaign.titleFa}</h1><span>{campaign.titleEn}</span></div><p className={s.subtitle}>{campaign.summaryFa}</p><div ref={heroRef} className={s.facts}><div><small>حد نصاب تولید</small><strong>{campaign.targetQuotaCount ? `${money(campaign.targetQuotaCount)} نسخه` : 'اعلام نشده'}</strong></div><div><small>پیش‌سفارش ثبت‌شده</small><strong>{money(campaign.preordersCount ?? 0)} نسخه</strong></div><div><small>حامیان</small><strong>{money(campaign.backersCount)}</strong></div><div><small>پایان پروژه</small><strong>{new Date(campaign.endDate).toLocaleDateString('fa-IR')}</strong></div></div>
     <div className={s.purchase} id="purchase"><div className={s.editionHeading}><h2>انتخاب خرید</h2></div>{!!campaign.tiers?.length&&<><label className={s.edition}><input type="radio" name="tier" checked={!tierId} onChange={()=>setTierId('')}/><span>بازی پایه و افزودنی‌ها</span></label>{campaign.tiers.map(t=><label className={s.edition} key={t.id}><input type="radio" name="tier" checked={tierId===t.id} disabled={t.remainingCount===0} onChange={()=>setTierId(t.id)}/><span><strong>{t.titleFa}</strong><small>{t.descriptionFa} · {money(t.priceToman)} تومان · تحویل: {t.estimatedDeliveryFa || t.estimatedDelivery}</small>{t.includes.map(i=><small key={i}>{i}</small>)}</span></label>)}</>}
-    {!tier&&<><div className={s.editionHeading}><h2>افزودنی‌های اختیاری</h2></div>{addonsLoading?<p role="status">دریافت افزودنی‌ها…</p>:addonsError?<p role="alert">{addonsError}</p>:!addons.length?<p>افزودنی‌ای ثبت نشده است.</p>:addons.map(a=><label className={s.edition} key={a.id}><input type="checkbox" checked={selected.includes(a.id)} onChange={e=>setSelected(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))}/><span><strong>{a.titleFa} · {money(a.priceToman)} تومان</strong><small>{a.descriptionFa}</small></span></label>)}<div className={s.editionHeading}><h2>روش پرداخت</h2></div>{plans.map(p=><label className={s.edition} key={p.id}><input type="radio" name="campaign-plan" checked={p.id===plan.id} onChange={()=>setPlanId(p.id)}/><span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span></label>)}{plan.installmentCount>1&&<details><summary>زمان‌بندی اقساط</summary>{breakdown.stages.map(stage=><p key={stage.stageNumber}>{stage.stageName} · {stage.dueDateDescription} · {money(stage.amountToman)} تومان</p>)}</details>}</>}
+    {!tier&&<><div className={s.editionHeading}><h2>افزودنی‌های اختیاری</h2></div>{addonsLoading?<p role="status">دریافت افزودنی‌ها…</p>:addonsError?<p role="alert">{addonsError}</p>:!addons.length?<p>افزودنی‌ای ثبت نشده است.</p>:addons.map(a=><label className={s.edition} key={a.id}><input type="checkbox" checked={selected.includes(a.id)} onChange={e=>setSelected(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))}/><span><strong>{a.titleFa} · {money(a.priceToman)} تومان</strong><small>{a.descriptionFa}</small></span></label>)}</>}
+    {(!tier || gatewayOptions.length > 0) && <>
+      <div className={s.editionHeading}><h2 id="campaign-payment-title">روش پرداخت</h2></div>
+      <fieldset className="grid min-w-0 gap-2" aria-labelledby="campaign-payment-title">
+        <PaymentGatewayCard
+          gateway="card_to_card"
+          selected={!gateway && (Boolean(tier) || plan.installmentCount === 1)}
+          totalToman={goodsToman}
+          radio={paymentRadio}
+          onSelect={() => setPlanId(plans[0].id)}
+        />
+        {!tier && plans.filter(option => option.installmentCount > 1).map(option => (
+          <label className={s.edition} key={option.id}>
+            <input type="radio" name={paymentRadio.name} disabled={paymentRadio.disabled}
+              checked={!gateway && option.id === plan.id} onChange={() => setPlanId(option.id)} />
+            <span><strong>{option.title}</strong><small>{option.descriptionFa}</small></span>
+          </label>
+        ))}
+        {gatewayOptions.map(option => (
+          <PaymentGatewayCard key={option.id} gateway={option.id} selected={gateway?.id === option.id}
+            totalToman={option.totalToman} fee={{ percent: option.percent, amountToman: option.feeToman }}
+            radio={paymentRadio} onSelect={() => setPlanId(option.id)} />
+        ))}
+      </fieldset>
+      {breakdown.stages.length > 1 && <details>
+        <summary>زمان‌بندی اقساط</summary>
+        {breakdown.stages.map(stage => <p key={stage.stageNumber}>{stage.stageName} · {stage.dueDateDescription} · {money(stage.amountToman)} تومان</p>)}
+      </details>}
+    </>}
     {(saved>0 || cashback>0)&&<section className={s.offers}><div className={s.offerHeading}><strong>مزایای این خرید</strong></div><div className={s.offerCards}>{saved>0&&<div className={`${s.offerCard} ${s.discountCard}`}><span>تخفیف این خرید</span><strong>{money(saved)} <small>تومان</small></strong></div>}{cashback>0&&<div className={`${s.offerCard} ${s.cashbackCard}`}><span>کش‌بک خرید بعدی</span><strong>{money(cashback)} <small>تومان</small></strong></div>}</div>{cashback>0&&<p className={s.offerNote}>کش‌بک پس از تأیید پرداخت به کیف پول اضافه می‌شود.</p>}</section>}
-    <div className={s.priceRow}><span className={s.stock}>{available?'پیش‌خرید فعال':'فعلاً قابل سفارش نیست'}</span><div><strong className={s.price}>{money(breakdown.advancePayableTodayToman)} <small>تومان امروز</small></strong><p>مجموع: {money(breakdown.totalPayableToman)} تومان</p></div></div><div className={s.buyRow}>{!tier&&<div className={s.quantity}><button disabled={quantity<=1} aria-label="کاهش تعداد" onClick={()=>setQuantity(q=>q-1)}><Minus size={17}/></button><output>{money(quantity)}</output><button disabled={quantity>=99} aria-label="افزایش تعداد" onClick={()=>setQuantity(q=>q+1)}><Plus size={17}/></button></div>}<button className={s.buy} disabled={!available || (!tier && (addonsLoading || !!addonsError))} onClick={add}><ShoppingBag size={19}/> افزودن پیش‌خرید به سبد</button></div><p className={s.purchaseNote}>زمان تحویل و شرایط پروژه را پیش از خرید بخوان.</p></div></div></section>
+    <div className={s.priceRow}><span className={s.stock}>{available?'پیش‌خرید فعال':'فعلاً قابل سفارش نیست'}</span><div><strong className={s.price}>{money(payableToday)} <small>تومان امروز</small></strong><p>مجموع: {money(totalPayable)} تومان</p></div></div><div className={s.buyRow}>{!tier&&<div className={s.quantity}><button disabled={quantity<=1} aria-label="کاهش تعداد" onClick={()=>setQuantity(q=>q-1)}><Minus size={17}/></button><output>{money(quantity)}</output><button disabled={quantity>=99} aria-label="افزایش تعداد" onClick={()=>setQuantity(q=>q+1)}><Plus size={17}/></button></div>}<button className={s.buy} disabled={!canBuy} onClick={add}><ShoppingBag size={19}/> افزودن پیش‌خرید به سبد</button></div><p className={s.purchaseNote}>زمان تحویل و شرایط پروژه را پیش از خرید بخوان.</p></div></div></section>
     <section className={d.quota} id="campaign-quota" aria-labelledby="quota-title">
       <div className={d.quotaIntro}><span className={d.eyebrow}>هر نسخه، یک قدم نزدیک‌تر به تولید</span><h2 id="quota-title">با هم به حد نصاب می‌رسیم</h2><p>پیشرفت این پروژه با تعداد نسخه‌های پیش‌خریدشده سنجیده می‌شود.</p></div>
       <div className={d.quotaNumbers}><div><strong>{money(campaign.preordersCount ?? 0)}</strong><span>نسخه پیش‌خریدشده</span></div><span className={d.quotaDivider}>از</span><div><strong>{campaign.targetQuotaCount ? money(campaign.targetQuotaCount) : '—'}</strong><span>نسخه حد نصاب تولید</span></div></div>
@@ -67,6 +112,6 @@ function CampaignDetail({campaign}:{campaign:KickstarterCampaign}){
       {campaign.orderingGuideFa && <div className={d.orderingGuide}><h3>راهنمای ثبت پیش‌خرید</h3><RichText text={campaign.orderingGuideFa}/></div>}
     </section>
     <div className={d.community}><CampaignCommunity campaign={campaign}/></div>
-    <DetailPriceBar trigger={heroRef} amount={breakdown.advancePayableTodayToman} total={breakdown.totalPayableToman} disabled={!available || (!tier && (addonsLoading || !!addonsError))} onBuy={add} label="ثبت پیش‌خرید" />
+    <DetailPriceBar trigger={heroRef} amount={payableToday} total={totalPayable} disabled={!canBuy} onBuy={add} label="ثبت پیش‌خرید" />
   </main>;
 }
