@@ -147,7 +147,7 @@ export class CatalogService {
   private withAvailability(
     record: Record<string, unknown>,
     inventory: { currentStock: number; reservedStock: number } | null
-  ): Record<string, unknown> {
+  ): Record<string, unknown> & { inStock: boolean } {
     const available = inventory
       ? inventory.currentStock - inventory.reservedStock
       : null;
@@ -215,13 +215,19 @@ export class CatalogService {
     const publishersWhere = { status: "active", OR: [...match("nameFa"), ...match("nameEn")] };
     const skip = (page - 1) * pageSize;
     const [products, campaigns, publishers, productCount, campaignCount, publisherCount] = await Promise.all([
-      this.prisma.product.findMany({ where: productsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, coverUrl: true, priceToman: true, minPlayers: true, maxPlayers: true, publisher: { select: { nameFa: true } } }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
+      this.prisma.product.findMany({ where: productsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, coverUrl: true, priceToman: true, minPlayers: true, maxPlayers: true, productType: true, inventory: { select: { currentStock: true, reservedStock: true } }, publisher: { select: { nameFa: true } } }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
       this.prisma.campaign.findMany({ where: campaignsWhere, select: { id: true, slug: true, titleFa: true, titleEn: true, heroBannerUrl: true, product: { select: { coverUrl: true, priceToman: true } }, publisher: { select: { nameFa: true } } }, orderBy: [{ titleFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
       this.prisma.publisher.findMany({ where: publishersWhere, select: { id: true, slug: true, nameFa: true, nameEn: true, logoUrl: true }, orderBy: [{ nameFa: "asc" }, { id: "asc" }], skip, take: pageSize }),
       this.prisma.product.count({ where: productsWhere }), this.prisma.campaign.count({ where: campaignsWhere }), this.prisma.publisher.count({ where: publishersWhere }),
     ]);
     return {
-      products: products.map(({ priceToman, publisher, ...item }) => ({ ...item, priceToman: Number(priceToman), publisherName: publisher.nameFa })),
+      products: products.map(({ priceToman, publisher, productType, inventory, ...item }) => ({
+        ...item,
+        priceToman: Number(priceToman),
+        publisherName: publisher.nameFa,
+        inStock: this.withAvailability({ productType }, inventory).inStock,
+        isComingSoon: productType === "coming_soon",
+      })),
       campaigns: campaigns.map(({ product, publisher, ...item }) => ({ ...item, coverUrl: item.heroBannerUrl || product.coverUrl, priceToman: Number(product.priceToman), publisherName: publisher.nameFa })),
       publishers,
       totals: { products: productCount, campaigns: campaignCount, publishers: publisherCount }, page, pageSize,

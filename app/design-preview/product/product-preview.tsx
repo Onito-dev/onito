@@ -30,7 +30,11 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const [addonsLoading, setAddonsLoading] = useState(true);
   const [addonsError, setAddonsError] = useState(false);
   const [addonsAttempt, setAddonsAttempt] = useState(0);
+  const [editionId, setEditionId] = useState(game.editions.find(e => e.inStock)?.id || '');
+  const edition = game.editions.find(e => e.id === editionId);
+  const available = game.inStock && !game.isComingSoon && (!game.editions.length || !!edition?.inStock);
   useEffect(() => {
+    if (!available) return;
     const controller = new AbortController();
     setAddonsLoading(true);
     setAddonsError(false);
@@ -43,19 +47,16 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
       .catch(() => { if (!controller.signal.aborted) setAddonsError(true); })
       .finally(() => { if (!controller.signal.aborted) setAddonsLoading(false); });
     return () => controller.abort();
-  }, [game.id, addonsAttempt]);
+  }, [available, game.id, addonsAttempt]);
   const selectedAddons = addons.filter(addon => selectedAddonIds.includes(addon.id))
     .map(addon => ({ addonId: addon.id, titleFa: addon.titleFa, priceToman: addon.priceToman }));
   const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.priceToman, 0);
-  const [editionId, setEditionId] = useState(game.editions.find(e => e.inStock)?.id || '');
-  const edition = game.editions.find(e => e.id === editionId);
   const plans = game.installmentSupported && !game.isComingSoon ? buildPlanCatalog(store.paymentPlans.filter(p => !game.paymentPlanIds || game.paymentPlanIds.includes(p.id))) : [cashPlan()];
   const [planId, setPlanId] = useState('');
   const plan = plans.find(p => p.id === planId) || plans[0];
   const price = game.priceToman + (edition?.priceModifierToman || 0);
   const originalPrice = game.originalPriceToman && game.originalPriceToman > game.priceToman ? game.originalPriceToman + (edition?.priceModifierToman || 0) : price;
   const cashbackPercent = plan.cashbackEnabled === false ? 0 : (game.cashbackPercent || 0);
-  const available = game.inStock && !game.isComingSoon && (!game.editions.length || !!edition?.inStock);
   const canBuy = available && !addonsLoading && !addonsError;
   const [quantity, setQuantity] = useState(1);
   const [view, setView] = useState(0);
@@ -92,7 +93,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
         <div className={s.purchase} id="purchase">
           <div className={s.editionHeading}><h2>نسخهٔ بازی</h2><span>{money(game.editions.length)} گزینه</span></div>
           {game.editions.map(e => <label className={s.edition} key={e.id}><input type="radio" name="edition" checked={editionId === e.id} disabled={!e.inStock} onChange={() => setEditionId(e.id)}/><span><strong>{e.name}</strong><small>{[e.publisher, e.language, e.notes, !e.inStock && 'ناموجود'].filter(Boolean).join(' · ')}</small></span>{editionId === e.id && <Check size={18}/>}</label>)}
-          {(addonsLoading || addonsError || addons.length > 0) && <section aria-labelledby="product-addons-title" aria-busy={addonsLoading}>
+          {available && (addonsLoading || addonsError || addons.length > 0) && <section aria-labelledby="product-addons-title" aria-busy={addonsLoading}>
             <div className={s.editionHeading}><h2 id="product-addons-title">افزودنی‌های اختیاری</h2></div>
             {addonsLoading ? <p role="status">دریافت افزودنی‌ها…</p> : addonsError ? <div role="alert"><p>دریافت افزودنی‌ها ناموفق بود.</p><button type="button" onClick={() => setAddonsAttempt(attempt => attempt + 1)}>تلاش مجدد</button></div> : addons.map(addon => <label className={s.edition} key={addon.id}>
               <input type="checkbox" checked={selectedAddonIds.includes(addon.id)} onChange={event => setSelectedAddonIds(ids => event.target.checked ? [...ids, addon.id] : ids.filter(id => id !== addon.id))}/>
@@ -100,7 +101,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
             </label>)}
             {addonsTotal > 0 && <p className={s.purchaseNote}>جمع افزودنی‌ها: {money(addonsTotal)} تومان برای این ردیف سفارش</p>}
           </section>}
-          {(plans.length > 1 || gatewayOptions.length > 0) && <fieldset className={s.paymentOptions}>
+          {available && (plans.length > 1 || gatewayOptions.length > 0) && <fieldset className={s.paymentOptions}>
             <legend>روش پرداخت</legend>
             {plans.map(p => <label className={s.edition} key={p.id}><input type="radio" name="plan" checked={!gateway && plan.id === p.id} onChange={() => setPlanId(p.id)}/><span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span></label>)}
             {gatewayOptions.map(option => <label className={s.edition} key={option.id}>
@@ -111,7 +112,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
               {gateway ? `شرایط پرداخت در درگاه ${gateway.name} مشخص می‌شود.` : `پرداخت امروز: ${money(breakdown.advancePayableTodayToman)} تومان · مجموع: ${money(breakdown.totalPayableToman)} تومان`}
             </p>
           </fieldset>}
-          {(discount > 0 || cashback > 0) && <section className={s.offers} aria-label="تخفیف و کش‌بک">
+          {available && (discount > 0 || cashback > 0) && <section className={s.offers} aria-label="تخفیف و کش‌بک">
             <div className={s.offerHeading}><strong>این خرید، بیشتر می‌ارزه.</strong><span>{quantity > 1 ? `برای ${money(quantity)} نسخه` : 'برای یک نسخه'}</span></div>
             <div className={s.offerCards} aria-live="polite" aria-atomic="true">
               {discount > 0 && <div className={`${s.offerCard} ${s.discountCard}`}><div className={s.offerTop}><BadgePercent size={22} /><span>{money(Math.round((1 - price / originalPrice) * 100))}٪ تخفیف</span></div><strong>{money(discount)} <small>تومان</small></strong><h3>همین حالا کمتر پرداخت کن</h3><p>مستقیم از قیمت بازی کم شده</p></div>}
@@ -120,9 +121,20 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
             <div className={s.offerTotal}><span>مجموع تخفیف و اعتبار برگشتی</span><strong>{money(discount + cashback)} <small>تومان</small></strong></div>
             <p className={s.offerNote}>کش‌بک از مبلغ پرداختی این سفارش کم نمی‌شود.</p>
           </section>}
-          <div className={s.priceRow}><span className={s.stock}><span /> {game.isComingSoon ? "به‌زودی" : available ? "موجود" : "ناموجود"}</span><div aria-live="polite" aria-atomic="true"><span className={s.oldPrice}><del>{displayOriginalPrice > displayPrice ? money(displayOriginalPrice) : ""}</del>{displayOriginalPrice > displayPrice && <b>{money(displayDiscountPercent)}٪</b>}</span><strong className={s.price}>{money(displayPrice)} <small>تومان</small></strong></div></div>
-          <div className={s.buyRow}><div className={s.quantity}><button disabled={quantity <= 1} onClick={() => setQuantity(q => q - 1)} aria-label="کاهش تعداد"><Minus size={17} /></button><output aria-label="تعداد انتخاب‌شده" aria-live="polite">{money(quantity)}</output><button disabled={quantity >= (game.stockCount ?? 99)} onClick={() => setQuantity(q => q + 1)} aria-label="افزایش تعداد"><Plus size={17} /></button></div><button className={s.buy} disabled={!canBuy} onClick={add}><ShoppingBag size={19} /> افزودن به سبد <ArrowLeft size={17} /></button></div>
-          <p className={s.purchaseNote}>قیمت برای {quantity === 1 ? 'یک' : money(quantity)} نسخه{addonsTotal > 0 ? ' به همراه افزودنی‌های انتخاب‌شده' : ''}{gateway ? ` با احتساب کارمزد ${gateway.name}` : breakdown.interestAmountToman > 0 ? ' با احتساب هزینهٔ طرح پرداخت' : ''} است. هزینهٔ ارسال در مرحلهٔ تحویل مشخص می‌شود.</p>
+          <div className={s.priceRow}>
+            {available ? <>
+              <span className={s.stock}><span /> موجود</span>
+              <div aria-live="polite" aria-atomic="true">
+                <span className={s.oldPrice}>
+                  <del>{displayOriginalPrice > displayPrice ? money(displayOriginalPrice) : ''}</del>
+                  {displayOriginalPrice > displayPrice && <b>{money(displayDiscountPercent)}٪</b>}
+                </span>
+                <strong className={s.price}>{money(displayPrice)} <small>تومان</small></strong>
+              </div>
+            </> : <strong className={s.price}>{game.isComingSoon ? 'به‌زودی' : 'ناموجود'}</strong>}
+          </div>
+          {available && <div className={s.buyRow}><div className={s.quantity}><button disabled={quantity <= 1} onClick={() => setQuantity(q => q - 1)} aria-label="کاهش تعداد"><Minus size={17} /></button><output aria-label="تعداد انتخاب‌شده" aria-live="polite">{money(quantity)}</output><button disabled={quantity >= (game.stockCount ?? 99)} onClick={() => setQuantity(q => q + 1)} aria-label="افزایش تعداد"><Plus size={17} /></button></div><button className={s.buy} disabled={!canBuy} onClick={add}><ShoppingBag size={19} /> افزودن به سبد <ArrowLeft size={17} /></button></div>}
+          {available && <p className={s.purchaseNote}>قیمت برای {quantity === 1 ? 'یک' : money(quantity)} نسخه{addonsTotal > 0 ? ' به همراه افزودنی‌های انتخاب‌شده' : ''}{gateway ? ` با احتساب کارمزد ${gateway.name}` : breakdown.interestAmountToman > 0 ? ' با احتساب هزینهٔ طرح پرداخت' : ''} است. هزینهٔ ارسال در مرحلهٔ تحویل مشخص می‌شود.</p>}
         </div>
         <div className={s.assurances}><span><Truck size={18} /> ارسال به سراسر ایران</span><span><PackageCheck size={18} /> بررسی مشخصات پیش از خرید</span></div>
       </div>
@@ -131,7 +143,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
     <section className={s.about} id="about-game"><aside className={s.goodFor}><Leaf size={29}/><h3>ویژگی‌های بازی</h3><ul>{game.featuresFa.map(item => <li key={item}>{item}</li>)}</ul><span>مکانیزم‌ها: {game.mechanisms.map(mechanismLabelFa).join('، ')}</span></aside><div><span className={s.eyebrow}>دربارهٔ {game.titleFa}</span><h2>{game.titleFa}</h2><RichText text={game.descriptionFa} className={s.aboutCopy}/></div></section>
     <div className={s.detailsGrid}><section id="game-specs" className={s.specCard}><h2>بازی در یک نگاه</h2><dl>{[['تعداد بازیکنان', `${money(game.minPlayers)} تا ${money(game.maxPlayers)} نفر`], ['زمان بازی', `${money(game.minPlaytime)} تا ${money(game.maxPlaytime)} دقیقه`], ['سن پیشنهادی', `${money(game.minAge)}+`], ['ناشر', game.vendor?.nameFa || ''], ['نوع بازی', game.categories.map(categoryLabelFa).join('، ')]].map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><Link href={'/design-preview/vendors/' + encodeURIComponent(game.vendor?.slug || game.vendorId)}>ویترین ناشر</Link></section><section id="box-contents" className={s.specCard}><h2>داخل جعبه چه خبر است؟</h2><ul className={s.contents}>{game.contentsListFa.map(item => <li key={item}><Check size={16}/>{item}</li>)}</ul></section></div>
     <section id="game-reviews" className={s.reviews}><ProductReviews productId={game.id} productSlug={game.slug} onReviewsCount={setReviewsCount} initial={initialReviews}/></section>
-    <DetailPriceBar trigger={heroRef} amount={gateway?.totalToman ?? breakdown.advancePayableTodayToman} total={displayPrice} originalAmount={displayOriginalPrice > displayPrice ? displayOriginalPrice : undefined} cashbackAmount={cashback} disabled={!canBuy} onBuy={add} label="افزودن به سبد" />
+    {available && <DetailPriceBar trigger={heroRef} amount={gateway?.totalToman ?? breakdown.advancePayableTodayToman} total={displayPrice} originalAmount={displayOriginalPrice > displayPrice ? displayOriginalPrice : undefined} cashbackAmount={cashback} disabled={!canBuy} onBuy={add} label="افزودن به سبد" />}
     <dialog ref={zoom} className={s.zoom} aria-label={`تصویر بزرگ ${game.titleFa}`}><button className={s.zoomClose} aria-label="بستن تصویر" onClick={() => zoom.current?.close()}><X size={22} /></button>{art}<p>{game.titleFa}</p></dialog>
   </main>;
 }

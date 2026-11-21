@@ -152,13 +152,13 @@ export const GameCard: React.FC<GameCardProps> = ({
           <div className="min-w-0">
             {/* The pre-discount price is the proof a discount exists, so it is
                 no longer the faintest, smallest line on the card. */}
-            {game.originalPriceToman && game.originalPriceToman > game.priceToman && (
+            {canOrder && !!game.originalPriceToman && game.originalPriceToman > game.priceToman && (
               <span className="text-xs font-bold text-[var(--cs-text-secondary)] line-through decoration-rose-500/70 decoration-2 block leading-tight whitespace-nowrap">
                 {formatToman(game.originalPriceToman)}
               </span>
             )}
             <span className="text-[13px] sm:text-base font-black text-purple-700 dark:text-purple-300 block whitespace-nowrap">
-              {formatToman(game.priceToman)}
+              {isComingSoon ? 'به‌زودی' : game.inStock ? formatToman(game.priceToman) : 'ناموجود'}
             </span>
           </div>
 
@@ -172,10 +172,10 @@ export const GameCard: React.FC<GameCardProps> = ({
                 : 'bg-[var(--cs-surface-deep)] text-[var(--cs-text-muted)] cursor-not-allowed border border-[var(--cs-border-subtle)]'
             }`}
             title={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : 'ناموجود'}
-            aria-label={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : undefined}
+            aria-label={canOrder ? 'افزودن به سبد خرید' : isComingSoon ? 'به‌زودی — فعلاً قابل سفارش نیست' : 'ناموجود'}
             aria-disabled={!canOrder}
           >
-            {canOrder ? <ShoppingCart className="w-4 h-4" /> : isComingSoon ? <Clock className="w-4 h-4" /> : <span className="text-xs whitespace-nowrap">ناموجود</span>}
+            {isComingSoon ? <Clock className="w-4 h-4" aria-hidden="true" /> : <ShoppingCart className="w-4 h-4" aria-hidden="true" />}
           </button>
         </div>
 

@@ -7,6 +7,7 @@ export type SearchItem = {
   id: string; slug: string; titleFa?: string; titleEn?: string | null;
   nameFa?: string; nameEn?: string | null; coverUrl?: string | null;
   heroBannerUrl?: string | null; logoUrl?: string | null; priceToman?: number;
+  inStock?: boolean; isComingSoon?: boolean;
   publisherName?: string; minPlayers?: number | null; maxPlayers?: number | null;
 };
 export const searchGroups = [

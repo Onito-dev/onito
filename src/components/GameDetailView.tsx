@@ -250,6 +250,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
   // so the game can be discovered, but ordering must stay disabled.
   const isComingSoon = Boolean(game.isComingSoon);
   const isOutOfStock = !game.inStock || selectedEdition?.inStock === false;
+  const showPrice = !isOutOfStock && !isComingSoon;
   const canBuy = !isOutOfStock && !isPreorder && !isComingSoon;
   const grayscaleCover = !game.inStock ? game.images.cover : undefined;
 
@@ -514,7 +515,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                       <p className="text-[11px] text-[var(--cs-text-muted)]">ناشر: {ed.publisher} ({ed.language})</p>
                     </div>
 
-                    {ed.priceModifierToman > 0 && (
+                    {game.inStock && !isComingSoon && ed.inStock && ed.priceModifierToman > 0 && (
                       <span className="text-xs font-bold text-purple-700 dark:text-purple-400 mt-2 font-mono">
                         + {formatToman(ed.priceModifierToman)}
                       </span>
@@ -529,7 +530,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
           <div data-store-ui="purchase-panel" id="purchase-options" className="scroll-mt-28 bg-gradient-to-br from-purple-500/[0.08] to-[var(--cs-surface)] p-5 rounded-3xl border border-purple-500/30 space-y-4 shadow-sm">
             {/* Payment terms — the plan travels with the cart line and is priced by
                 the backend (equal split + its own interest/fees). */}
-            {(planCatalog.length > 1 || gatewayOptions.length > 0) && (
+            {showPrice && (planCatalog.length > 1 || gatewayOptions.length > 0) && (
               <div className="space-y-2">
                 <span className="text-xs font-bold text-[var(--cs-text-secondary)] block">نحوه پرداخت:</span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -580,7 +581,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
             {/* Advertising block — loud on purpose: the customer sees the
                 discount and the cashback in toman before the price line. */}
-            {appearance !== 'preview' && hasPromo && (
+            {showPrice && appearance !== 'preview' && hasPromo && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {discountAmount > 0 && (
                   <div className="flex items-center gap-3 rounded-2xl border border-rose-500/30 bg-gradient-to-l from-rose-500/15 via-rose-500/10 to-amber-500/10 px-4 py-3 shadow-sm">
@@ -617,7 +618,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             )}
 
             <div className="flex items-baseline justify-between">
-              <div>
+              {showPrice && <div>
                 {/* The price BEFORE the discount sits ABOVE the payable price:
                     you read what it used to cost, then what you pay today. It
                     is one step below the headline price on purpose — proof the
@@ -646,7 +647,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                     مجموع تعهد: {formatToman(planBreakdown.totalPayableToman)} • {formatNumberFa(currentPlan.installmentCount)} قسط
                   </span>
                 )}
-              </div>
+              </div>}
 
               <div className="text-left text-xs">
                 <span className="text-[var(--cs-text-muted)]">وضعیت: </span>
@@ -666,7 +667,7 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
 
             {/* One gold card under the price and payment terms: the discount
                 and the cashback added up, then the breakdown in parentheses. */}
-            {appearance === 'preview' ? <PurchaseBenefits discountToman={discountAmount} cashbackToman={cashbackAmount} cashbackPercent={cashbackPercent} /> : (<SavingsCard
+            {showPrice && (appearance === 'preview' ? <PurchaseBenefits discountToman={discountAmount} cashbackToman={cashbackAmount} cashbackPercent={cashbackPercent} /> : <SavingsCard
               priceToman={currentPrice}
               originalPriceToman={discountAmount > 0 ? originalPriceToman : undefined}
               cashbackToman={cashbackAmount}

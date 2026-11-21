@@ -4,7 +4,7 @@ import { startSeoPreview } from './lib/seo-preview-server.mjs';
 
 const publisher = { id: '11111111-1111-4111-8111-111111111111', slug: 'test-publisher', nameFa: 'ناشر آزمایشی', nameEn: 'Publisher', status: 'active', descriptionFa: 'معرفی ناشر', logoUrl: '/placeholder-publisher.svg' };
 const game = { id: '22222222-2222-4222-8222-222222222222', slug: 'test-game', titleFa: 'بازی نمونه', titleEn: 'Sample Game', publisherId: publisher.id, priceToman: 1000000, inStock: true, status: 'active', minPlayers: 2, maxPlayers: 4, minPlaytimeMin: 30, maxPlaytimeMin: 60, minAge: 10, rating: 4, reviewsCount: 1, coverUrl: 'https://api.onito.ir/api/v1/uploads/20261020-dd8ea60c93d6.webp', galleryUrls: [], descriptionFa: '# تجربه بازی\nتوضیح قابل مشاهده در HTML اولیه.', shortDescriptionFa: 'معرفی کوتاه و اختصاصی بازی نمونه برای انتخاب و خرید بازی رومیزی.', featuresFa: ['ویژگی بدون نیاز به کلیک'], contentsListFa: ['محتویات بدون نیاز به کلیک'], categoryNames: ['خانوادگی'], mechanismNames: ['مدیریت دست'], seoTitle: 'عنوان اختصاصی بازی نمونه', seoDescription: 'توضیح اختصاصی نتیجه جست‌وجوی بازی نمونه.' };
-const second = { ...game, id: '33333333-3333-4333-8333-333333333333', slug: 'other-game', titleFa: 'محصول دسته دیگر', categoryNames: ['استراتژی'], rating: 0, reviewsCount: 0, productType: 'out_of_stock', inStock: false };
+const second = { ...game, id: '33333333-3333-4333-8333-333333333333', slug: 'other-game', titleFa: 'محصول دسته دیگر', categoryNames: ['استراتژی'], rating: 0, reviewsCount: 0, productType: 'out_of_stock', inStock: false, priceToman: 765432, originalPriceToman: 986543 };
 const persianGame = { ...second, id: '66666666-6666-4666-8666-666666666666', slug: 'بازی-فارسی', titleFa: 'بازی با آدرس فارسی', categoryNames: ['استراتژی'] };
 const campaign = { id: '44444444-4444-4444-8444-444444444444', slug: 'test-campaign', titleFa: 'کمپین نمونه', titleEn: 'Campaign', summaryFa: 'معرفی کمپین نمونه', storyFa: 'داستان کمپین', status: 'active', vendorId: publisher.id, vendor: publisher, game: { ...game, id: '55555555-5555-4555-8555-555555555555', slug: 'preorder-game', priceToman: 500000 }, basePriceToman: 500000, goalToman: 10000000, raisedToman: 1000000, startDate: '2026-01-01', endDate: '2027-12-01', tiers: [], updates: [], faqs: [] };
 const posts = Array.from({ length: 14 }, (_, i) => ({ slug: `article-${i + 1}`, titleFa: `مقاله ${i + 1}`, bodyFa: '# راهنمای خرید\nمتن کامل مقاله منتشرشده.', publishedAt: '2026-10-20T00:00:00Z' }));
@@ -18,7 +18,8 @@ function handler(req, res) {
   const requestUrl = new URL(req.url, 'http://localhost');
   const path = requestUrl.pathname;
   let data;
-  if (path === '/api/v1/catalog/products') data = [game, second, persianGame];
+  if (path === '/api/v1/storefront-maintenance/access') data = { enabled: false, allowed: true };
+  else if (path === '/api/v1/catalog/products') data = [game, second, persianGame];
   else if (path === '/api/v1/catalog/publishers') data = [publisher];
   else if (path === '/api/v1/catalog/campaigns') data = [campaign,
     { ...campaign, id: 'campaign-null-fields', slug: 'campaign-null-fields', productionTimelineFa: null, storyFa: null, summaryFa: null, risksFa: null, tiers: [{ id: 'tier-no-includes', titleFa: 'بستهٔ پایه', priceToman: 500000, includes: null }] },
@@ -64,9 +65,24 @@ try {
   assert.ok(schemas(product).some(item => item['@type'] === 'BreadcrumbList'));
   console.log('PASS: initial product HTML, inactive tabs, approved reviews, metadata, canonical, image variants and schemas');
 
-  const soldOut = schemas(await html('/shop/other-game')).find(item => item['@type'] === 'Product');
+  const soldOutPage = await html('/shop/other-game');
+  const soldOut = schemas(soldOutPage).find(item => item['@type'] === 'Product');
   assert.equal(soldOut.aggregateRating, undefined);
   assert.equal(soldOut.offers.availability, 'https://schema.org/OutOfStock');
+  assert.ok(rendered.includes(game.priceToman.toLocaleString('fa-IR')), 'available game displays its price');
+  for (const [path, source] of [
+    ['/shop/other-game', soldOutPage],
+    ['/', await html('/')],
+    ['/shop', await html('/shop')],
+    ['/vendors/test-publisher', await html('/vendors/test-publisher')],
+  ]) {
+    const visibleHtml = body(source);
+    assert.ok(visibleHtml.includes(second.titleFa) && visibleHtml.includes('ناموجود'), `${path} displays the sold-out game and its status`);
+    for (const price of [second.priceToman, second.originalPriceToman]) {
+      assert.ok(!visibleHtml.includes(price.toLocaleString('fa-IR')), `${path} hides the sold-out game's price`);
+    }
+  }
+  console.log('PASS: sold-out games show availability instead of current and original prices');
   const preorder = await html('/kickstarter/test-campaign');
   const preorderBody = body(preorder);
   for (const text of [campaign.titleFa, campaign.storyFa, 'افزودن پیش‌خرید به سبد']) {
@@ -112,7 +128,8 @@ try {
   }
   assert.match(await html('/blog?page=2'), /canonical" href="https:\/\/onito.ir\/blog\?page=2/);
   const sitemap = await (await fetch(origin + '/sitemap.xml')).text();
-  for (const path of ['/blog/article-1', '/about-us', `/categories/${encodeURIComponent('خانوادگی')}`]) assert.ok(sitemap.includes('https://onito.ir' + path), path);
+  for (const path of ['/blog/article-1', '/about-us']) assert.ok(sitemap.includes('https://onito.ir' + path), path);
+  assert.ok(!sitemap.includes(`/categories/${encodeURIComponent('خانوادگی')}`), 'categories with a single game are excluded from the sitemap');
   assert.ok(!sitemap.includes('/games/') && !sitemap.includes('/old-game'));
   const image = await fetch(origin + '/opengraph-image');
   assert.equal(image.status, 200); assert.match(image.headers.get('content-type'), /image\/png/);
