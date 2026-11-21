@@ -1,0 +1,113 @@
+.payment-gateway-card[data-gateway='card_to_card'] {
+  --gateway-brand: var(--cap-500);
+  --gateway-accent: var(--cap-700);
+  --gateway-logo-bg: var(--cap-50);
+}
+
+.payment-gateway-card[data-gateway='digipay'] {
+  --gateway-brand: #1159fc;
+  --gateway-accent: #1159fc;
+  --gateway-logo-bg: #eaf1ff;
+}
+
+.payment-gateway-card[data-gateway='torob_pay'] {
+  --gateway-brand: #9ce76a;
+  --gateway-accent: #397523;
+  --gateway-logo-bg: #eaf7e1;
+}
+
+[data-mode='dark'] .payment-gateway-card[data-gateway='card_to_card'] {
+  --gateway-accent: var(--cap-300);
+}
+
+[data-mode='dark'] .payment-gateway-card[data-gateway='digipay'] {
+  --gateway-accent: #90b3ff;
+}
+
+[data-mode='dark'] .payment-gateway-card[data-gateway='torob_pay'] {
+  --gateway-accent: #9ce76a;
+}
+
+.payment-gateway-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  min-width: 0;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--gateway-accent) 32%, transparent);
+  border-inline-start: 3px solid var(--gateway-brand);
+  border-radius: 1rem;
+  background: linear-gradient(to left, color-mix(in srgb, var(--gateway-brand) 12%, transparent), transparent 75%) var(--cs-surface-raised);
+  color: var(--cs-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.payment-gateway-card:hover,
+.payment-gateway-card[data-selected='true'] {
+  border-color: var(--gateway-accent);
+}
+
+.payment-gateway-card[data-selected='true'] {
+  box-shadow: 0 0 0 1px var(--gateway-accent);
+  background: linear-gradient(to left, color-mix(in srgb, var(--gateway-brand) 20%, transparent), transparent 85%) var(--cs-surface-raised);
+}
+
+.payment-gateway-card:focus-visible,
+.payment-gateway-card:has(input:focus-visible) {
+  outline: 2px solid var(--gateway-accent);
+  outline-offset: 3px;
+}
+
+.payment-gateway-card:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.payment-gateway-content {
+  display: grid;
+  gap: 0.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.payment-gateway-logo {
+  display: grid;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.5rem;
+  background: var(--gateway-logo-bg);
+}
+
+.payment-gateway-indicator {
+  display: grid;
+  height: 1rem;
+  place-items: center;
+  border: 1px solid var(--gateway-accent);
+  border-radius: 50%;
+}
+
+.payment-gateway-card[data-selected='true'] .payment-gateway-indicator {
+  background: var(--gateway-accent);
+  color: var(--cs-surface);
+}
+
+.payment-gateway-pricing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-gateway-total {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-gateway-fee {
+  color: var(--cs-text-secondary);
+}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./payment-gateway.css";
 @source "../src";
 
 /* ── Dark variant is driven by the APP theme (data-mode), not the OS ──

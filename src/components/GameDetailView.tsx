@@ -30,6 +30,7 @@ import { RichText } from './RichText';
 import { ProductReviews } from './ProductReviews';
 import { SavingsCard } from './SavingsCard';
 import { PurchaseBenefits } from './PurchaseBenefits';
+import { PaymentGatewayCard } from './PaymentGatewayCard';
 
 type DetailTab = 'story' | 'features' | 'contents' | 'specs' | 'reviews';
 
@@ -533,9 +534,20 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
             {showPrice && (planCatalog.length > 1 || gatewayOptions.length > 0) && (
               <div className="space-y-2">
                 <span className="text-xs font-bold text-[var(--cs-text-secondary)] block">نحوه پرداخت:</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2">
                   {(planCatalog.length ? planCatalog : [cashPlan()]).map(plan => {
                     const selected = !gateway && (currentPlan?.id ?? plan.id) === plan.id;
+                    if (plan.installmentCount === 1) {
+                      return (
+                        <PaymentGatewayCard
+                          key={plan.id}
+                          gateway="card_to_card"
+                          selected={selected}
+                          totalToman={currentPrice}
+                          onSelect={() => setSelectedPlanId(plan.id)}
+                        />
+                      );
+                    }
                     const option = calculateInstallmentBreakdown(currentPrice, plan);
                     return (
                       <button
@@ -560,20 +572,20 @@ export const GameDetailView: React.FC<GameDetailViewProps> = ({
                             {plan.cashbackEnabled === false && <span className="text-[11px] text-[var(--cs-text-muted)]">بدون کش‌بک</span>}
                         </div>
                         <span className="text-[10px] text-[var(--cs-text-muted)] block mt-1">
-                          {plan.installmentCount > 1
-                            ? `پیش‌پرداخت امروز: ${formatToman(option.advancePayableTodayToman)}`
-                            : `تسویه کامل: ${formatToman(currentPrice)}`}
+                          پیش‌پرداخت امروز: {formatToman(option.advancePayableTodayToman)}
                         </span>
                       </button>
                     );
                   })}
                   {gatewayOptions.map(option => (
-                    <button key={option.id} type="button" onClick={() => setSelectedPlanId(option.id)}
-                      aria-pressed={gateway?.id === option.id} data-store-ui="choice"
-                      className={`min-h-11 rounded-2xl border p-2.5 text-right ${gateway?.id === option.id ? 'border-purple-500 bg-[var(--cs-surface-high)]' : 'border-[var(--cs-border-subtle)] bg-[var(--cs-surface-raised)]'}`}>
-                      <strong className="block text-xs">{option.name}</strong>
-                      <span className="text-xs text-[var(--cs-text-secondary)]">کارمزد {formatNumberFa(option.percent)}٪ · {formatToman(option.totalToman)}</span>
-                    </button>
+                    <PaymentGatewayCard
+                      key={option.id}
+                      gateway={option.id}
+                      selected={gateway?.id === option.id}
+                      totalToman={option.totalToman}
+                      fee={{ percent: option.percent, amountToman: option.feeToman }}
+                      onSelect={() => setSelectedPlanId(option.id)}
+                    />
                   ))}
                 </div>
               </div>
