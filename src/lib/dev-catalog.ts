@@ -56,6 +56,7 @@ const DEMO_TEST_GAME: BoardGame = {
   priceToman: 1250000,
   originalPriceToman: 2000000,
   cashbackPercent: DEMO_CASHBACK_PERCENT,
+  paymentGateways: { digipay: 7, torob_pay: 5 },
   inStock: true,
   stockCount: 25,
   isKickstarter: false,

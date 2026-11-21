@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { StorefrontLink as Link, useStorefrontRouter, useStorefrontBase } from '../live/storefront-navigation';
-import { ArrowLeft, Award, BadgePercent, Check, ChevronLeft, Clock3, Heart, Leaf, Minus, PackageCheck, Plus, ShoppingBag, SlidersHorizontal, Star, Truck, Users, Wallet, X, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Award, BadgePercent, Check, ChevronLeft, Clock3, CreditCard, Heart, Leaf, Minus, PackageCheck, Plus, ShoppingBag, SlidersHorizontal, Star, Truck, Users, Wallet, X, ZoomIn } from 'lucide-react';
 import s from './product.module.css';
 import { DetailSections, DetailPriceBar } from './detail-docking';
 import { usePreviewStore } from '../live/store-context';
@@ -12,6 +12,7 @@ import { buildPlanCatalog, cashPlan } from '@/src/lib/payment-plans';
 import { calculateInstallmentBreakdown, categoryLabelFa, mechanismLabelFa } from '@/src/lib/utils';
 import { RichText } from '@/src/components/RichText';
 import { ProductReviews } from '@/src/components/ProductReviews';
+import { PaymentGatewayCard } from '@/src/components/PaymentGatewayCard';
 import { productGatewayOptions } from '@/src/lib/product-gateways';
 
 const money = (amount: number) => amount.toLocaleString('fa-IR');
@@ -71,6 +72,7 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
   const gateway = gatewayOptions.find(option => option.id === planId);
   const breakdown = calculateInstallmentBreakdown(baseToman, plan);
   const displayPrice = gateway?.totalToman ?? breakdown.totalPayableToman;
+  const paymentRadio = { name: 'plan', disabled: false };
   function add() {
     if (canBuy) store.addGame(game, edition, plan.installmentCount > 1 ? plan : undefined, quantity, selectedAddons, gateway?.id ?? 'card_to_card');
   }
@@ -101,17 +103,6 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
             </label>)}
             {addonsTotal > 0 && <p className={s.purchaseNote}>جمع افزودنی‌ها: {money(addonsTotal)} تومان برای این ردیف سفارش</p>}
           </section>}
-          {available && (plans.length > 1 || gatewayOptions.length > 0) && <fieldset className={s.paymentOptions}>
-            <legend>روش پرداخت</legend>
-            {plans.map(p => <label className={s.edition} key={p.id}><input type="radio" name="plan" checked={!gateway && plan.id === p.id} onChange={() => setPlanId(p.id)}/><span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span></label>)}
-            {gatewayOptions.map(option => <label className={s.edition} key={option.id}>
-              <input type="radio" name="plan" checked={gateway?.id === option.id} onChange={() => setPlanId(option.id)} />
-              <span><strong>{option.name}</strong><small>کارمزد {money(option.percent)}٪ · {money(option.totalToman)} تومان</small></span>
-            </label>)}
-            <p className={s.purchaseNote} role="status">
-              {gateway ? `شرایط پرداخت در درگاه ${gateway.name} مشخص می‌شود.` : `پرداخت امروز: ${money(breakdown.advancePayableTodayToman)} تومان · مجموع: ${money(breakdown.totalPayableToman)} تومان`}
-            </p>
-          </fieldset>}
           {available && (discount > 0 || cashback > 0) && <section className={s.offers} aria-label="تخفیف و کش‌بک">
             <div className={s.offerHeading}><strong>این خرید، بیشتر می‌ارزه.</strong><span>{quantity > 1 ? `برای ${money(quantity)} نسخه` : 'برای یک نسخه'}</span></div>
             <div className={s.offerCards} aria-live="polite" aria-atomic="true">
@@ -121,6 +112,34 @@ function ProductDetail({ game, initialReviews }: { game: BoardGame; initialRevie
             <div className={s.offerTotal}><span>مجموع تخفیف و اعتبار برگشتی</span><strong>{money(discount + cashback)} <small>تومان</small></strong></div>
             <p className={s.offerNote}>کش‌بک از مبلغ پرداختی این سفارش کم نمی‌شود.</p>
           </section>}
+          {available && <fieldset className={s.paymentOptions}>
+            <legend><span><CreditCard size={16} aria-hidden="true" /> روش‌های پرداخت</span></legend>
+            <div className={s.paymentChoices}>
+              {plans.map(p => {
+                const selected = !gateway && plan.id === p.id;
+                if (p.installmentCount === 1) {
+                  return <PaymentGatewayCard key={p.id} gateway="card_to_card" selected={selected}
+                    totalToman={baseToman} radio={paymentRadio} onSelect={() => setPlanId(p.id)} />;
+                }
+                return <label className={s.edition} key={p.id}>
+                  <input type="radio" name={paymentRadio.name} checked={selected} onChange={() => setPlanId(p.id)} />
+                  <span><strong>{p.title}</strong><small>{p.descriptionFa}</small></span>
+                </label>;
+              })}
+              {gatewayOptions.map(option => <PaymentGatewayCard
+                key={option.id}
+                gateway={option.id}
+                selected={gateway?.id === option.id}
+                totalToman={option.totalToman}
+                fee={{ percent: option.percent, amountToman: option.feeToman }}
+                radio={paymentRadio}
+                onSelect={() => setPlanId(option.id)}
+              />)}
+            </div>
+            {!gateway && plan.installmentCount > 1 && <p className={s.paymentAdvance}>
+              پیش‌پرداخت امروز <strong>{money(breakdown.advancePayableTodayToman)} تومان</strong>
+            </p>}
+          </fieldset>}
           <div className={s.priceRow}>
             {available ? <>
               <span className={s.stock}><span /> موجود</span>
