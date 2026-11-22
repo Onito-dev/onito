@@ -537,7 +537,9 @@ export default function OrderDetailPage() {
               <Badge tone={statusMeta(PAYMENT_STATUS, order.paymentStatus).tone}>{statusMeta(PAYMENT_STATUS, order.paymentStatus).label}</Badge>
               <Badge tone={statusMeta(ORDER_STATUS, order.orderStatus).tone}>{statusMeta(ORDER_STATUS, order.orderStatus).label}</Badge>
             </div>
-            <p className="mt-1 text-xs text-slate-500">ثبت‌شده در {formatDateFa(order.createdAt)}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              ثبت‌شده در {formatDateFa(order.createdAt, { includeTime: true })}
+            </p>
           </div>
         </div>
 

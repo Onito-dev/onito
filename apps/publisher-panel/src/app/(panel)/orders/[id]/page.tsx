@@ -538,7 +538,7 @@ export default function OrderDetailPage() {
               </Badge>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              ثبت‌شده در {formatDateFa(order.createdAt)}
+              ثبت‌شده در {formatDateFa(order.createdAt, { includeTime: true })}
             </p>
           </div>
         </div>

@@ -8,14 +8,23 @@ export function formatNumberFa(value: number | null | undefined): string {
   return new Intl.NumberFormat("fa-IR").format(value ?? 0);
 }
 
-export function formatDateFa(value: string | Date | null | undefined): string {
+export function formatDateFa(
+  value: string | Date | null | undefined,
+  { includeTime = false } = {},
+): string {
   if (!value) return "—";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("fa-IR", {
+  return d.toLocaleString("fa-IR", {
     year: "numeric",
     month: "long",
     day: "numeric",
+    ...(includeTime && {
+      timeZone: "Asia/Tehran",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }),
   });
 }
 
