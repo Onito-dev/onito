@@ -22,5 +22,6 @@ import { WalletService } from "./wallet.service";
   imports: [NotificationsModule, CashbackModule, InventoryModule, TorobPayModule, DigipayModule],
   controllers: [PaymentsController, WalletController],
   providers: [PaymentsService, WalletService],
+  exports: [PaymentsService],
 })
 export class PaymentsModule {}

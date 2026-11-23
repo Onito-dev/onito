@@ -193,28 +193,85 @@ export class CommunityService {
   const body = this.parsed(gameImportSchema, input);
   return this.operation(user, body.requestId, body, async tx => {
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(7291026)::text`;
-   const catalog = await tx.communityDocument.findMany({ where: { kind: 'game' }, select: { slug: true, data: true } });
-   const slugs = new Set(catalog.map(row => row.slug));
-   const bggIds = new Set(catalog.flatMap(row => (row.data as { bggId?: number | null }).bggId ?? []));
+   const catalog = (await tx.communityDocument.findMany({ where: { kind: 'game' },
+    select: { id: true, slug: true, status: true, data: true },
+   })).map(({ data, ...row }) => ({ ...row, bggId: (data as { bggId?: number | null }).bggId }));
+   const bySlug = new Map(catalog.map(row => [row.slug, row]));
+   const byBggId = new Map(catalog.flatMap(row => row.bggId ? [[row.bggId, row] as const] : []));
    const skipped: { slug: string; reason: 'slug' | 'bggId' }[] = [];
-   const drafts = body.games.flatMap(game => {
-    const reason = slugs.has(game.slug) ? 'slug' : game.bggId && bggIds.has(game.bggId) ? 'bggId' : null;
+   const restorations: { id: string; data: Prisma.InputJsonValue }[] = [];
+   const drafts = body.games.flatMap(({ editions = [], ...game }) => {
+    const slugMatch = bySlug.get(game.slug);
+    const bggMatch = game.bggId ? byBggId.get(game.bggId) : undefined;
+    const match = slugMatch ?? bggMatch;
+    const slugConflict = slugMatch && (slugMatch.status !== 'archived' ||
+     (game.bggId != null && slugMatch.bggId != null && game.bggId !== slugMatch.bggId));
+    const bggConflict = bggMatch && (bggMatch.status !== 'archived' || (slugMatch && bggMatch.id !== slugMatch.id));
+    const reason = slugConflict ? 'slug' : bggConflict ? 'bggId' : null;
     if (reason) {
      skipped.push({ slug: game.slug, reason });
      return [];
     }
-    slugs.add(game.slug);
-    if (game.bggId) bggIds.add(game.bggId);
-    return [{ id: randomUUID(), kind: 'game', slug: game.slug, status: 'draft', data: json(game) }];
+    const entry = { id: match?.id ?? randomUUID(), slug: match?.slug ?? game.slug, status: 'draft', bggId: game.bggId ?? match?.bggId };
+    bySlug.set(game.slug, entry);
+    bySlug.set(entry.slug, entry);
+    if (entry.bggId) byBggId.set(entry.bggId, entry);
+    if (match) {
+     restorations.push({ id: match.id, data: json({ ...game, slug: entry.slug, bggId: entry.bggId }) });
+     return [];
+    }
+    return [{ document: { id: entry.id, kind: 'game', slug: game.slug, status: 'draft', data: json(game) }, editions }];
    });
-   if (drafts.length) {
-    await tx.communityDocument.createMany({ data: drafts });
-    await tx.communityRevision.createMany({ data: drafts.map(row => ({
-     documentId: row.id, actorId: user.id, revision: 1, status: row.status, data: row.data,
-    })) });
-    await this.audit(tx, user, 'games.import', 'community_game', null, { created: drafts.length, skipped: skipped.length });
+   const restoredRevisions: Prisma.CommunityRevisionCreateManyInput[] = [];
+   for (const { id, data } of restorations) {
+    const { revision } = await tx.communityDocument.update({ where: { id }, data: {
+     status: 'draft', data, revision: { increment: 1 }, publishedData: Prisma.DbNull, publishAt: null,
+    }, select: { revision: true } });
+    restoredRevisions.push({ documentId: id, actorId: user.id, revision, status: 'draft', data });
    }
-   return { created: drafts.length, skipped };
+   if (restoredRevisions.length) await tx.communityRevision.createMany({ data: restoredRevisions });
+   const unresolvedProducts: { slug: string; edition: string; productSlug: string }[] = [];
+   if (drafts.length) {
+    const productSlugs = [...new Set(drafts.flatMap(({ editions }) => editions.flatMap(e => e.onitoProductSlug ?? [])))];
+    const products = productSlugs.length ? await tx.product.findMany({
+     where: { slug: { in: productSlugs }, status: 'active', publisher: { status: 'active' } },
+     select: { id: true, slug: true },
+    }) : [];
+    const productIds = new Map(products.map(product => [product.slug, product.id]));
+    const editionRows: Prisma.CommunityEditionCreateManyInput[] = [];
+    const productLinks: Prisma.CommunityGameProductCreateManyInput[] = [];
+    const revisions = drafts.map(({ document, editions }) => {
+     const usedProducts = new Set<string>();
+     const links: { productId: string; editionId: string }[] = [];
+     const records = editions.map(({ onitoProductSlug, year, ...details }) => {
+      const edition = { ...details, id: randomUUID(), publisherId: null, year: year ?? null };
+      editionRows.push({ ...edition, gameId: document.id });
+      if (onitoProductSlug) {
+       const productId = productIds.get(onitoProductSlug);
+       if (productId && !usedProducts.has(productId)) {
+        usedProducts.add(productId);
+        const link = { productId, editionId: edition.id };
+        links.push(link);
+        productLinks.push({ ...link, gameId: document.id });
+       } else {
+        unresolvedProducts.push({ slug: document.slug, edition: edition.name, productSlug: onitoProductSlug });
+       }
+      }
+      return edition;
+     });
+     return { documentId: document.id, actorId: user.id, revision: 1, status: document.status,
+      data: records.length ? json({ content: document.data, editions: records, products: links }) : document.data };
+    });
+    await tx.communityDocument.createMany({ data: drafts.map(({ document }) => document) });
+    if (editionRows.length) await tx.communityEdition.createMany({ data: editionRows });
+    if (productLinks.length) await tx.communityGameProduct.createMany({ data: productLinks });
+    await tx.communityRevision.createMany({ data: revisions });
+   }
+   const restored = restorations.length;
+   if (drafts.length || restored) {
+    await this.audit(tx, user, 'games.import', 'community_game', null, { created: drafts.length, restored, skipped: skipped.length });
+   }
+   return { created: drafts.length, restored, skipped, ...(unresolvedProducts.length ? { unresolvedProducts } : {}) };
   });
  }
  async links(id: string, input: unknown, u: AuthUser) {

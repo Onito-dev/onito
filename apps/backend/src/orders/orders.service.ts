@@ -31,6 +31,7 @@ import { buildPaginated, contains, parsePagination } from "../common/utils/pagin
 import { assertOrderAcceptsPayment } from "../common/utils/order-payment";
 import { DigipayService } from '../digipay/digipay.service';
 import { TorobPayService } from '../torob-pay/torob-pay.service';
+import { PaymentsService } from '../payments/payments.service';
 import { productGatewayFees } from '../payments/product-gateway-pricing';
 
 /** True when the caller is a publisher role bound to a publisher account. */
@@ -99,6 +100,7 @@ export class OrdersService {
     private readonly inventory: InventoryService,
     private readonly torobPay: TorobPayService,
     private readonly digipay: DigipayService,
+    private readonly payments: PaymentsService,
   ) {}
 
   // ── Addon resolution (server-side pricing) ─────────────────────────
@@ -531,6 +533,14 @@ export class OrdersService {
       if (!hasOwnProduct) {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
+    }
+
+    if (order.paymentMethod === "torob_pay" && (isStaffRole || isPublisher(user))) {
+      const transaction = await this.prisma.torobPayTransaction.findUnique({
+        where: { orderId: order.id },
+        select: { id: true },
+      });
+      return { ...order, torobPayTransactionId: transaction?.id ?? null };
     }
 
     return order;
@@ -3162,6 +3172,17 @@ export class OrdersService {
 
     if (actor.roles.includes("publisher") && !actor.roles.includes("admin") && !actor.roles.includes("super_admin")) {
       throw new ForbiddenException("فقط مدیران سیستم مجاز به حذف سفارش هستند.");
+    }
+
+    if (existing.paymentMethod === 'torob_pay') {
+      const payment = existing.payments.find(p => p.method === 'torob_pay' && p.status === 'succeeded');
+      if (payment) {
+        if (!actor.roles.some(role => role === 'admin' || role === 'super_admin') && !actor.permissions.includes('orders.refund')) {
+          throw new ForbiddenException('برای لغو سفارش پرداخت‌شده ترب‌پی، دسترسی استرداد پرداخت لازم است.');
+        }
+        await this.payments.refund(payment.id, actor, ip);
+        return { id, cancelled: true, message: 'سفارش ترب‌پی لغو و پرداخت مسترد شد.' };
+      }
     }
 
     if (['torob_pay', 'digipay'].includes(existing.paymentMethod)) {

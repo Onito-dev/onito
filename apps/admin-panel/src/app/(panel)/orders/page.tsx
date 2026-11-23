@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, ExternalLink, Pencil, Trash2, AlertTriangle, Plus } from "lucide-react";
+import { Search, ExternalLink, Pencil, Trash2, XCircle, AlertTriangle, Plus } from "lucide-react";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import InstallmentReceiptActions, { type PendingInstallmentReceipt } from "@/components/InstallmentReceiptActions";
@@ -22,6 +22,7 @@ interface OrderRow {
   id: string;
   orderNumber: string;
   finalPayableToman: number;
+  paymentMethod: string;
   paymentStatus: string;
   orderStatus: string;
   createdAt: string;
@@ -86,6 +87,8 @@ export default function OrdersPage() {
   const [deleteTarget, setDeleteTarget] = useState<OrderRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const isTorobCancellation = deleteTarget?.paymentMethod === "torob_pay";
+  const torobCancelLabel = deleteTarget?.paymentStatus === "paid" ? "لغو و استرداد وجه" : "لغو سفارش ترب‌پی";
 
   const fetchPage = useCallback(
     (targetPage: number) => {
@@ -326,18 +329,18 @@ export default function OrdersPage() {
                             <Pencil className="h-3.5 w-3.5" />
                             <span>ویرایش</span>
                           </button>
-                          <button
+                          {(row.paymentMethod !== "torob_pay" || !["cancelled", "refunded"].includes(row.orderStatus)) && <button
                             type="button"
                             onClick={() => {
                               setDeleteTarget(row);
                               setDeleteError(null);
                             }}
                             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 cursor-pointer"
-                            title="حذف یا لغو سفارش"
+                            title={row.paymentMethod === "torob_pay" ? "لغو سفارش ترب‌پی" : "حذف یا لغو سفارش"}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>حذف</span>
-                          </button>
+                            {row.paymentMethod === "torob_pay" ? <XCircle className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
+                            <span>{row.paymentMethod === "torob_pay" ? "لغو" : "حذف"}</span>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -368,15 +371,21 @@ export default function OrdersPage() {
       <Modal
         open={deleteTarget !== null}
         onClose={() => !deleteBusy && setDeleteTarget(null)}
-        title="تأیید حذف یا لغو سفارش"
+        title={isTorobCancellation ? torobCancelLabel : "تأیید حذف یا لغو سفارش"}
       >
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-amber-800 border border-amber-200">
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
-              <p className="font-bold">آیا از حذف یا لغو سفارش شماره «{deleteTarget?.orderNumber}» اطمینان دارید؟</p>
+              <p className="font-bold">
+                {isTorobCancellation
+                  ? `سفارش شماره «${deleteTarget?.orderNumber}» لغو شود؟`
+                  : `آیا از حذف یا لغو سفارش شماره «${deleteTarget?.orderNumber}» اطمینان دارید؟`}
+              </p>
               <p className="text-amber-700">
-                اگر برای این سفارش پرداخت موفق یا مرسوله ثبت شده باشد، جهت حفظ انطباق مالی وضعیت سفارش به «لغو شده» تغییر می‌یابد و بایگانی می‌شود.
+                {isTorobCancellation
+                  ? "در صورت پرداخت موفق، وجه از طریق ترب‌پی مسترد می‌شود. سابقهٔ سفارش در پنل حفظ می‌شود."
+                  : "اگر برای این سفارش پرداخت موفق یا مرسوله ثبت شده باشد، جهت حفظ انطباق مالی وضعیت سفارش به «لغو شده» تغییر می‌یابد و بایگانی می‌شود."}
               </p>
             </div>
           </div>
@@ -400,7 +409,7 @@ export default function OrdersPage() {
               onClick={handleDeleteConfirm}
               className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
             >
-              {deleteBusy ? "در حال انجام…" : "تأیید و حذف سفارش"}
+              {deleteBusy ? "در حال انجام…" : isTorobCancellation ? torobCancelLabel : "تأیید و حذف سفارش"}
             </button>
           </div>
         </div>

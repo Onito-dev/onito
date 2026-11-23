@@ -150,7 +150,7 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
     const size = 25;
     const rows = matches.slice((page - 1) * size, page * size);
     const linked = rows.length ? await this.db.$queryRaw<{ bgg_id: string }[]>`
-      SELECT data->>'bggId' AS bgg_id FROM community_documents WHERE kind = 'game'
+      SELECT data->>'bggId' AS bgg_id FROM community_documents WHERE kind = 'game' AND status <> 'archived'
       AND data->>'bggId' IN (${Prisma.join(rows.map(row => String(row.id)))})
     ` : [];
     const found = new Set(linked.map(row => Number(row.bgg_id)));

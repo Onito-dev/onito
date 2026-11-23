@@ -9,6 +9,7 @@ import { ShippingModule } from "../shipping/shipping.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { CashbackModule } from "../cashback/cashback.module";
 import { InventoryModule } from "../inventory/inventory.module";
+import { PaymentsModule } from "../payments/payments.module";
 
 /**
  * Orders domain — read paths live here now (admin/publisher lists with
@@ -28,6 +29,7 @@ import { InventoryModule } from "../inventory/inventory.module";
     NotificationsModule,
     CashbackModule,
     InventoryModule,
+    PaymentsModule,
   ],
   controllers: [OrdersController],
   providers: [OrdersService],

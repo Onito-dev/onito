@@ -31,9 +31,15 @@ export const gameDraftSchema=gameSchema.partial().extend({
  source:z.object({label:text(),url:z.union([url,z.literal('')])}).strict().optional(),
 });
 export const articleDraftSchema=articleSchema.partial().extend({slug,title:text().min(1),image:z.union([image,z.literal('')]).optional(),minutes:nullableNumber(1,1000).optional()});
+const editionDetails = z.object({ name: text().min(1), language: text(80).min(1),
+ producerName: text(200).min(1).nullable().optional(), year: z.number().int().min(1000).max(2200).nullable() }).strict();
+const importedEdition = editionDetails.extend({
+ year: editionDetails.shape.year.optional(),
+ onitoProductSlug: text().min(1).optional(),
+});
 export const gameImportSchema = z.object({
  requestId: z.string().uuid(),
- games: z.array(gameDraftSchema).min(1).max(1000),
+ games: z.array(gameDraftSchema.extend({ editions: z.array(importedEdition).optional() })).min(1).max(1000),
 }).strict();
 export const querySchema = z.object({
  page: z.coerce.number().int().min(1).max(100000).default(1), q: text(120).default(''), status: text(30).default(''), gameSlug: slug.optional(),
@@ -45,11 +51,9 @@ export const gamesRemovalSchema = z.object({
  requestId: z.string().uuid(),
  games: z.array(z.object({ id: z.string().uuid().toLowerCase(), revision: gameRemovalSchema.shape.revision }).strict()).min(1).max(20),
 }).strict().refine(({ games }) => new Set(games.map(game => game.id)).size === games.length);
-export const editionSchema = z.object({ id: z.string().uuid(), name: text().min(1), language: text(80).min(1),
- producerName: text(200).min(1).nullable().optional(), publisherId: z.string().uuid().nullable(),
- year: z.number().int().min(1000).max(2200).nullable() }).strict();
+export const editionSchema = editionDetails.extend({ id: z.string().uuid(), publisherId: z.string().uuid().nullable() });
 export const editionRatingSchema = z.object({ rating: z.number().int().min(1).max(5) }).strict();
-export const linksSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1), editions: z.array(editionSchema).max(100), products: z.array(z.object({ productId: z.string().uuid(), editionId: z.string().uuid().nullable() }).strict()).max(100) }).strict();
+export const linksSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1), editions: z.array(editionSchema), products: z.array(z.object({ productId: z.string().uuid(), editionId: z.string().uuid().nullable() }).strict()) }).strict();
 export const musicEditSchema = z.object({ requestId: z.string().uuid(), updatedAt: z.string().datetime(), title: text().min(1), credit: text(1000).nullable(), note: text(3000).nullable(), gameSlug: slug, duration: z.number().int().min(0).max(86400) }).strict();
 export const supportSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(1), reason: text(1000).min(3) }).strict();
 export const bindingSchema = z.object({ requestId: z.string().uuid(), revision: z.number().int().min(0), packId: z.enum(['generic','catan-base']), version: z.literal(1), enabled: z.boolean() }).strict();

@@ -104,6 +104,7 @@ interface OrderDetail {
   shipments?: import("@onito/shared-types").Shipment[];
   id: string;
   orderNumber: string;
+  torobPayTransactionId?: string | null;
   totalItemsToman: number;
   discountToman: number;
   shippingFeeToman: number;
@@ -138,6 +139,7 @@ export default function OrderDetailPage() {
   const { api } = useAuth();
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [torobCopyFeedback, setTorobCopyFeedback] = useState<{ id: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
@@ -543,6 +545,42 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </header>
+
+      {order.torobPayTransactionId !== undefined && (
+        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-bold text-slate-900">شناسه تراکنش ترب‌پی</h2>
+          {order.torobPayTransactionId ? (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code dir="ltr" className="max-w-full select-all break-all rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {order.torobPayTransactionId}
+                </code>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                  onClick={async () => {
+                    const transactionId = order.torobPayTransactionId;
+                    if (!transactionId) return;
+                    try {
+                      await navigator.clipboard.writeText(transactionId);
+                      setTorobCopyFeedback({ id: transactionId, message: "شناسه کپی شد." });
+                    } catch {
+                      setTorobCopyFeedback({ id: transactionId, message: "کپی خودکار انجام نشد. شناسه را دستی کپی کنید." });
+                    }
+                  }}
+                >
+                  کپی شناسه
+                </button>
+              </div>
+              <p role="status" className="text-xs text-slate-600">
+                {torobCopyFeedback?.id === order.torobPayTransactionId ? torobCopyFeedback.message : ""}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-slate-600">برای این سفارش شناسه‌ای ثبت نشده است.</p>
+          )}
+        </section>
+      )}
 
       {/* Receipt verification */}
       {canVerify ? (

@@ -105,7 +105,50 @@ async function offline() {
     await assert.rejects(gateway.start(orderId, userId), /جمع اقلام/);
     assert.equal(requests.length, 0, 'mismatched orders cannot reach the gateway');
   } finally { global.fetch = originalFetch; for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key]; Object.assign(process.env, original); }
-  console.log('PASS offline: currency, rounding, policy validation, mapping, receipt isolation, authentication, eligibility and exact product prices in token requests.');
+  const orderId = randomUUID();
+  const paymentId = randomUUID();
+  const actor = { id: randomUUID(), roles: [], permissions: ['orders.update'] };
+  const order = { paymentMethod: 'torob_pay', payments: [], shipments: [] };
+  const cancelled = [];
+  const refunded = [];
+  const orders = new OrdersService(
+    { order: { findUnique: async () => order } },
+    { write: async () => {} },
+    undefined, undefined, undefined, undefined, undefined, undefined,
+    { cancelUnpaid: async (id) => { cancelled.push(id); return { id, cancelled: true }; } },
+    undefined,
+    { refund: async (id) => { refunded.push(id); } },
+  );
+  assert.equal((await orders.remove(orderId, actor)).cancelled, true);
+  order.payments.push({ id: paymentId, method: 'torob_pay', status: 'succeeded' });
+  await assert.rejects(orders.remove(orderId, actor), /دسترسی استرداد/);
+  assert.deepEqual(refunded, []);
+  const financeActor = { ...actor, permissions: [...actor.permissions, 'orders.refund'] };
+  assert.equal((await orders.remove(orderId, financeActor)).cancelled, true);
+  assert.deepEqual(cancelled, [orderId]);
+  assert.deepEqual(refunded, [paymentId]);
+
+  const transactionId = randomUUID();
+  const publisherId = randomUUID();
+  const cancelledOrder = {
+    id: orderId, paymentMethod: 'torob_pay', orderStatus: 'cancelled',
+    customer: { userId: actor.id }, items: [{ product: { publisherId } }], payments: [],
+  };
+  const detailQueries = [];
+  const detailOrders = new OrdersService({
+    order: { findUnique: async () => cancelledOrder },
+    torobPayTransaction: {
+      findUnique: async query => {
+        detailQueries.push(query);
+        return { id: transactionId };
+      },
+    },
+  });
+  const publisher = { id: randomUUID(), roles: ['publisher'], permissions: [], publisherId };
+  assert.equal((await detailOrders.get(orderId, publisher)).torobPayTransactionId, transactionId);
+  await assert.rejects(detailOrders.get(orderId, { ...publisher, publisherId: randomUUID() }), /دسترسی غیرمجاز/);
+  assert.deepEqual(detailQueries, [{ where: { orderId }, select: { id: true } }]);
+  console.log('PASS offline: currency, rounding, policy validation, mapping, receipt isolation, authentication, eligibility, token prices, manual cancellation permissions and transaction IDs in authorized order details.');
 }
 
 async function database() {
@@ -142,9 +185,10 @@ async function database() {
   const notifications = { notifyForOrder: async () => {} }, audit = { write: async () => {} };
   const gateway = new TorobPayService(db, client, inventory, cashback, notifications);
   gateway.policy = async () => ({ enabled: true, priceIncreasePercent: 5 });
+  const payments = new PaymentsService(db, audit, notifications, cashback, inventory, gateway);
   const orders = new OrdersService(db, audit, { generateForOrderItems: async () => {}, applyDiscountToSchedule: async () => {} },
     { prepareForOrder: async () => ({ discount: 10000n, couponId: key }), consume: async () => {} },
-    { feeForMethod: async () => 10000n, createForOrder: async () => ({ id: key }) }, notifications, cashback, inventory, gateway);
+    { feeForMethod: async () => 10000n, createForOrder: async () => ({ id: key }) }, notifications, cashback, inventory, gateway, undefined, payments);
   try {
     user = await db.user.create({ data: { email: `torob-pay-${key}@example.invalid`, phone: `09${Date.now().toString().slice(-9)}`, fullName: 'آزمون ترب‌پی', customer: { create: { addresses: { create: { recipientName: 'مشتری آزمون', phone: '09123456789', province: 'تهران', city: 'تهران', postalCode: '1234567890', fullAddress: 'نشانی آزمون' } } } } }, include: { customer: { include: { addresses: true } } } });
     publisher = await db.publisher.create({ data: { slug: `torob-pay-${key}`, nameFa: 'ناشر آزمون' } });
@@ -200,14 +244,18 @@ async function database() {
     assert.equal(grants.length, 1, 'callback retries never duplicate cashback');
     assert.equal(stock.filter(s => s.id === order.id && s.state === 'sold').length, 1);
     const payment = await db.payment.findFirstOrThrow({ where: { orderId: order.id } });
-    const payments = new PaymentsService(db, audit, notifications, cashback, inventory, gateway);
+    const admin = { ...actor, roles: ['admin'] };
+    await assert.rejects(orders.remove(order.id, { ...actor, permissions: ['orders.update'] }), /دسترسی استرداد/);
+    assert.equal(remoteStates.get(payload.transactionId).status, 'SETTLE');
     failLocalRefund = true;
-    await assert.rejects(payments.refund(payment.id, { ...actor, roles: ['admin'] }), /local refund outage/);
+    await assert.rejects(orders.remove(order.id, admin), /local refund outage/);
     assert.equal((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).status, 'succeeded', 'failed local refund rolls back DB state');
     assert.equal(remoteStates.get(payload.transactionId).status, 'REVERT', 'provider refund already succeeded');
     failLocalRefund = false;
-    await payments.refund(payment.id, { ...actor, roles: ['admin'] });
-    assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).paymentStatus, 'refunded');
+    assert.equal((await orders.remove(order.id, admin)).cancelled, true);
+    const refundedOrder = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    assert.equal(refundedOrder.paymentStatus, 'refunded');
+    assert.equal(refundedOrder.orderStatus, 'refunded');
     assert.equal(remoteStates.get(payload.transactionId).status, 'REVERT');
     await assert.rejects(payments.refund(payment.id, actor), /موفق/);
     gateway.policy = async () => ({ enabled: true, priceIncreasePercent: 5 });
@@ -219,7 +267,7 @@ async function database() {
     const unknown = await create(); failToken = true;
     assert.match((await gateway.start(unknown.id, user.id)).error, /قطعی/);
     await assert.rejects(gateway.start(unknown.id, user.id), /مجدد/);
-    const abandoned = await create(); await gateway.cancelUnpaid(abandoned.id, actor.id);
+    const abandoned = await create(); await orders.remove(abandoned.id, admin);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: abandoned.id } })).orderStatus, 'cancelled');
     console.log('PASS local DB: authoritative fee/coupon/shipping, quote mismatch, method isolation, real concurrent start/callback locks, payload totals, identity/amount checks, settle retry, exactly-once payment/cashback, refund, failed payment, ambiguous token and abandoned order cancellation.');
   } finally {

@@ -102,10 +102,12 @@ interface OrderDetail {
   shipments?: import("@onito/shared-types").Shipment[];
   id: string;
   orderNumber: string;
+  torobPayTransactionId?: string | null;
   totalItemsToman: number;
   discountToman: number;
   shippingFeeToman: number;
   finalPayableToman: number;
+  paymentMethod: string;
   paymentStatus: string;
   orderStatus: string;
   recipientName?: string | null;
@@ -137,6 +139,7 @@ export default function OrderDetailPage() {
   const { api } = useAuth();
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [torobCopyFeedback, setTorobCopyFeedback] = useState<{ id: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -158,7 +161,13 @@ export default function OrderDetailPage() {
     setDeleteError(null);
     try {
       await api.orders.remove(order.id);
-      router.push("/orders");
+      if (order.paymentMethod === "torob_pay") {
+        setDeleteModalOpen(false);
+        setDeleteBusy(false);
+        fetchOrder();
+      } else {
+        router.push("/orders");
+      }
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "خطا در حذف یا لغو سفارش");
       setDeleteBusy(false);
@@ -509,6 +518,10 @@ export default function OrderDetailPage() {
   if (error && !order) return <ErrorBox message={error} />;
   if (!order) return null;
 
+  const isTorobPay = order.paymentMethod === "torob_pay";
+  const isClosed = ["cancelled", "refunded"].includes(order.orderStatus);
+  const torobCancelLabel = order.paymentStatus === "paid" ? "لغو و استرداد وجه" : "لغو سفارش ترب‌پی";
+  const deleteLabel = isTorobPay ? torobCancelLabel : "حذف یا لغو سفارش";
   const pendingPayments = order.payments.filter((p) => ["pending", "under_review"].includes(p.status));
   const canVerify = pendingPayments.length > 0;
 
@@ -552,7 +565,7 @@ export default function OrderDetailPage() {
             <Pencil className="h-3.5 w-3.5" />
             <span>ویرایش سفارش</span>
           </button>
-          <button
+          {(!isTorobPay || !isClosed) && <button
             type="button"
             onClick={() => {
               setDeleteModalOpen(true);
@@ -560,11 +573,47 @@ export default function OrderDetailPage() {
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 shadow-xs hover:bg-rose-100 active:scale-95 transition-all cursor-pointer"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>حذف یا لغو سفارش</span>
-          </button>
+            {isTorobPay ? <XCircle className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
+            <span>{deleteLabel}</span>
+          </button>}
         </div>
       </header>
+
+      {order.torobPayTransactionId !== undefined && (
+        <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-bold text-slate-900">شناسه تراکنش ترب‌پی</h2>
+          {order.torobPayTransactionId ? (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code dir="ltr" className="max-w-full select-all break-all rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {order.torobPayTransactionId}
+                </code>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                  onClick={async () => {
+                    const transactionId = order.torobPayTransactionId;
+                    if (!transactionId) return;
+                    try {
+                      await navigator.clipboard.writeText(transactionId);
+                      setTorobCopyFeedback({ id: transactionId, message: "شناسه کپی شد." });
+                    } catch {
+                      setTorobCopyFeedback({ id: transactionId, message: "کپی خودکار انجام نشد. شناسه را دستی کپی کنید." });
+                    }
+                  }}
+                >
+                  کپی شناسه
+                </button>
+              </div>
+              <p role="status" className="text-xs text-slate-600">
+                {torobCopyFeedback?.id === order.torobPayTransactionId ? torobCopyFeedback.message : ""}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-slate-600">برای این سفارش شناسه‌ای ثبت نشده است.</p>
+          )}
+        </section>
+      )}
 
       {canVerify && (
         <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4">
@@ -1158,15 +1207,21 @@ export default function OrderDetailPage() {
       <Modal
         open={deleteModalOpen}
         onClose={() => !deleteBusy && setDeleteModalOpen(false)}
-        title="تأیید حذف یا لغو سفارش"
+        title={isTorobPay ? torobCancelLabel : "تأیید حذف یا لغو سفارش"}
       >
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-amber-800 border border-amber-200">
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
-              <p className="font-bold">آیا از حذف یا لغو سفارش شماره «{order.orderNumber}» اطمینان دارید؟</p>
+              <p className="font-bold">
+                {isTorobPay
+                  ? `سفارش شماره «${order.orderNumber}» لغو شود؟`
+                  : `آیا از حذف یا لغو سفارش شماره «${order.orderNumber}» اطمینان دارید؟`}
+              </p>
               <p className="text-amber-700">
-                اگر برای این سفارش پرداخت موفق یا مرسوله ثبت شده باشد، جهت حفظ انطباق مالی وضعیت سفارش به «لغو شده» تغییر می‌یابد و بایگانی می‌شود.
+                {isTorobPay
+                  ? "در صورت پرداخت موفق، وجه از طریق ترب‌پی مسترد می‌شود. سابقهٔ سفارش در پنل حفظ می‌شود."
+                  : "اگر برای این سفارش پرداخت موفق یا مرسوله ثبت شده باشد، جهت حفظ انطباق مالی وضعیت سفارش به «لغو شده» تغییر می‌یابد و بایگانی می‌شود."}
               </p>
             </div>
           </div>
@@ -1190,7 +1245,7 @@ export default function OrderDetailPage() {
               onClick={handleDeleteConfirm}
               className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
             >
-              {deleteBusy ? "در حال انجام…" : "تأیید و حذف سفارش"}
+              {deleteBusy ? "در حال انجام…" : isTorobPay ? torobCancelLabel : "تأیید و حذف سفارش"}
             </button>
           </div>
         </div>
