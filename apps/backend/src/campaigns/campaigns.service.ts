@@ -24,7 +24,7 @@ const CAMPAIGN_UPDATE_FIELDS = [
   "slug", "titleFa", "titleEn", "summaryFa", "storyFa", "heroBannerUrl",
   "prototypeUrls", "videoUrl", "goalToman", "raisedToman", "basePriceToman",
   "earlyBirdPriceToman", "earlyBirdLimit", "minimumOrder", "maximumCapacity",
-  "targetQuotaCount", "startDate", "endDate", "estimatedDelivery", "status",
+  "targetQuotaCount", "quotaReachedManually", "startDate", "endDate", "estimatedDelivery", "status",
   "installmentSupported", "minAdvanceDepositPercent", "risksFa",
   // Per-product cashback mirror — accepted in the whitelist but ALWAYS
   // overwritten from the linked product below, never taken from the body.
@@ -184,6 +184,9 @@ export class CampaignsService {
   }
 
   async create(body: CreateCampaignBody, actor: AuthUser, ip?: string) {
+    if (body.quotaReachedManually !== undefined && isPublisherOnly(actor)) {
+      throw new ForbiddenException("تأیید دستی حد نصاب فقط توسط مدیر امکان‌پذیر است.");
+    }
     if (isPublisher(actor)) {
       body.publisherId = actor.publisherId!;
     }
@@ -258,7 +261,7 @@ export class CampaignsService {
       action: "CREATE_CAMPAIGN",
       entityKind: "Campaign",
       entityId: campaign.id,
-      newValue: { titleFa: campaign.titleFa, slug: campaign.slug, status: campaign.status },
+      newValue: { titleFa: campaign.titleFa, slug: campaign.slug, status: campaign.status, quotaReachedManually: campaign.quotaReachedManually },
     });
     return campaign;
   }
@@ -288,6 +291,9 @@ export class CampaignsService {
       body as unknown as Record<string, unknown>,
       CAMPAIGN_UPDATE_FIELDS
     );
+    if (body.quotaReachedManually !== undefined && isPublisherOnly(actor)) {
+      throw new ForbiddenException("تأیید دستی حد نصاب فقط توسط مدیر امکان‌پذیر است.");
+    }
     // Same price parity as create: the campaign's base price is always the
     // linked product's price, so the pre-order page and the order agree — and
     // the cashback mirror always follows the product's own rate.
@@ -377,8 +383,8 @@ export class CampaignsService {
       action: "UPDATE_CAMPAIGN",
       entityKind: "Campaign",
       entityId: id,
-      previousValue: { titleFa: existing.titleFa, status: existing.status },
-      newValue: { titleFa: campaign.titleFa, status: campaign.status },
+      previousValue: { titleFa: existing.titleFa, status: existing.status, quotaReachedManually: existing.quotaReachedManually },
+      newValue: { titleFa: campaign.titleFa, status: campaign.status, quotaReachedManually: campaign.quotaReachedManually },
     });
     return campaign;
   }

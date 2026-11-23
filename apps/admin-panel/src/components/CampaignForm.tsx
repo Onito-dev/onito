@@ -59,6 +59,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
     minimumOrder: "1",
     maximumCapacity: "",
     targetQuotaCount: "",
+    quotaReachedManually: false,
     status: "draft",
     installmentSupported: false,
     startDate: "",
@@ -125,6 +126,7 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
           minimumOrder: numberInput(campaign.minimumOrder) || "1",
           maximumCapacity: numberInput(campaign.maximumCapacity),
           targetQuotaCount: numberInput(campaign.targetQuotaCount),
+          quotaReachedManually: campaign.quotaReachedManually ?? false,
           status: campaign.status ?? "draft",
           installmentSupported: Boolean(campaign.installmentSupported),
           startDate: dateInput(campaign.startDate),
@@ -204,6 +206,9 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
       titleFa: form.titleFa.trim(),
       slug: form.slug.trim() || `campaign-${Date.now()}`,
       status: form.status as CampaignStatus,
+      ...(!editing || form.quotaReachedManually !== (original?.quotaReachedManually ?? false)
+        ? { quotaReachedManually: form.quotaReachedManually }
+        : {}),
       goalToman: Number(form.goalToman) || 0,
       // `basePriceToman` is deliberately NOT sent: a campaign's base price is
       // the linked product's price, and the API pins it on every write. The
@@ -520,6 +525,21 @@ export default function CampaignForm({ campaignId }: { campaignId?: string }) {
                 onChange={(e) => setField("targetQuotaCount", e.target.value)}
                 className={inputCls}
               />
+            </div>
+            <div className="space-y-1 self-end pb-2">
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.quotaReachedManually}
+                  onChange={(e) => setField("quotaReachedManually", e.target.checked)}
+                  aria-describedby="campaign-quota-override-help"
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                تأیید دستی حد نصاب
+              </label>
+              <p id="campaign-quota-override-help" className="text-xs text-slate-600">
+                نشان «به حد نصاب رسیده» را حتی پیش از تکمیل تعداد روی کاور نمایش می‌دهد.
+              </p>
             </div>
             <div className="flex items-end pb-2">
               <label className="flex items-center gap-2 text-sm text-slate-700">

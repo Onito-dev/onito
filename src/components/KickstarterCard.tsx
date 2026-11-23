@@ -1,6 +1,7 @@
 'use client';
 
 import { CatalogImage } from './CatalogImage';
+import { CampaignQuotaCover } from './CampaignQuotaCover';
 import { StoreLink } from './StoreLink';
 import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
@@ -49,10 +50,10 @@ export const KickstarterCard: React.FC<KickstarterCardProps> = ({ campaign, onSe
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-        <span className="absolute top-2 right-2 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md">
+        {campaign.quotaReached ? <CampaignQuotaCover /> : <span className="absolute top-2 right-2 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md">
           <Flame className="w-3 h-3" />
           پیش‌خرید
-        </span>
+        </span>}
         {campaign.installmentSupported && (
           <span className="absolute bottom-2 right-2 bg-black/60 backdrop-blur-md text-purple-300 text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-purple-400/30">
             اقساطی

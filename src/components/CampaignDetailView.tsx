@@ -1,4 +1,5 @@
 import { CampaignCommunity } from './CampaignCommunity';
+import { CampaignQuotaCover } from './CampaignQuotaCover';
 import { CatalogImage } from './CatalogImage';
 import { StoreLink } from './StoreLink';
 import { catalogPath, navPath } from '../lib/storefront-paths';
@@ -226,7 +227,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
   const quotaPercent = hasQuotaTarget
     ? Math.min(100, Math.round((preorderedUnits / targetQuota) * 100))
     : 0;
-  const isQuotaReached = hasQuotaTarget && preorderedUnits >= targetQuota;
+  const isQuotaReached = campaign.quotaReached || (hasQuotaTarget && preorderedUnits >= targetQuota);
 
   // Pre-order page copy from the DB (admin/publisher panels, new fields).
   // The built-in text stays as the fallback so existing campaigns render fine.
@@ -350,6 +351,7 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
+              {campaign.quotaReached && <CampaignQuotaCover />}
 
               {/* Zoom Hover Badge — decorative, so it only appears where there
                   is room for it next to the status badge. */}
@@ -359,10 +361,10 @@ export const CampaignDetailView: React.FC<CampaignDetailViewProps> = ({
               </div>
 
               {/* Status Badge */}
-              <div className="absolute top-4 right-4 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-black px-3.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
+              {!campaign.quotaReached && <div className="absolute top-4 right-4 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-black px-3.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
                 <span>پروژه پیش‌ثبت‌نام و تولید</span>
-              </div>
+              </div>}
 
               {/* Title overlay on bottom of image. Capped at two lines and
                   without the English title on a phone: a long Persian title

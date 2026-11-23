@@ -274,6 +274,7 @@ export function normalizeCampaign(raw: RawRecord): RawRecord {
       raw.targetQuotaCount == null ? undefined : asNumber(raw.targetQuotaCount),
     preordersCount:
       raw.preordersCount == null ? undefined : asNumber(raw.preordersCount),
+    quotaReached: raw.quotaReached === true,
     tiers: Array.isArray(raw.tiers)
       ? raw.tiers.filter((tier) => tier && typeof tier === "object").map((tier) => ({
           ...tier,

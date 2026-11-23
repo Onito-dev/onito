@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { Campaign } from "@prisma/client";
 import type { CashbackPolicy } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
 import { CashbackService, effectiveCashbackPercent } from "../cashback/cashback.service";
@@ -473,38 +474,65 @@ export class CatalogService {
     } as Record<string, unknown>;
   }
 
-  /**
-   * LIVE pre-order tallies per campaign, straight from the order lines.
-   *
-   * `OrderItem.campaignId` is written by checkout whenever a line belongs to a
-   * campaign, so these order lines are the ONLY trustworthy source for "how
-   * many production units are already pre-ordered". The campaign row's
-   * `raisedToman` / `backersCount` and the legacy payload's
-   * `currentPreordersCount` are hand-written copies that no order flow updates
-   * — rendering those as progress is exactly what made the production-target
-   * card look fake (a seeded 118/150 that never moved). Cancelled and refunded
-   * orders are excluded, the same rule the orders module uses.
-   */
-  private async preorderStats(campaignIds: string[]) {
+  /** Count linked lines and match unlinked panel/imported sales by product and order date. */
+  private async preorderStats(campaigns: { id: string; productId: string }[]) {
     const stats = new Map<string, { units: number; backers: number; pledgedToman: number }>();
-    if (campaignIds.length === 0) return stats;
+    if (campaigns.length === 0) return stats;
+
+    const campaignIds = campaigns.map(({ id }) => id);
+    const requested = new Set(campaignIds);
+    const productIds = [...new Set(campaigns.map(({ productId }) => productId))];
 
     const rows = await this.prisma.orderItem.findMany({
       where: {
-        campaignId: { in: campaignIds },
-        order: { is: { orderStatus: { notIn: ["cancelled", "refunded"] } } },
+        lineKind: "product",
+        OR: [
+          { campaignId: { in: campaignIds } },
+          { campaignId: null, campaignTier: { is: { campaignId: { in: campaignIds } } } },
+          { campaignId: null, campaignTierId: null, productId: { in: productIds } },
+        ],
+        order: { is: { parentOrderId: null, orderStatus: { notIn: ["cancelled", "refunded"] } } },
       },
       select: {
         campaignId: true,
+        campaignTier: { select: { campaignId: true } },
+        productId: true,
         quantity: true,
         lineTotalToman: true,
-        order: { select: { customerId: true } },
+        order: { select: { customerId: true, createdAt: true } },
       },
     });
 
+    // Consider campaigns beyond the current response so list and detail
+    // attribute a line the same way even when a product has competing campaigns.
+    const unlinkedProducts = [...new Set(rows
+      .filter((row) => !row.campaignId && !row.campaignTier)
+      .map((row) => row.productId))];
+    const candidates = unlinkedProducts.length
+      ? await this.prisma.campaign.findMany({
+          where: { productId: { in: unlinkedProducts }, status: { notIn: ["draft", "scheduled"] } },
+          select: { id: true, productId: true, startDate: true, endDate: true },
+        })
+      : [];
+    const candidatesByProduct = new Map<string, typeof candidates>();
+    for (const candidate of candidates) {
+      const productCampaigns = candidatesByProduct.get(candidate.productId) ?? [];
+      productCampaigns.push(candidate);
+      candidatesByProduct.set(candidate.productId, productCampaigns);
+    }
+
     const customers = new Map<string, Set<string>>();
     for (const row of rows) {
-      const id = row.campaignId as string;
+      let id = row.campaignId ?? row.campaignTier?.campaignId;
+      if (!id) {
+        const orderDate = row.order.createdAt;
+        const matches = candidatesByProduct.get(row.productId)?.filter(({ startDate, endDate }) =>
+          (!startDate || startDate <= orderDate) && (!endDate || orderDate <= endDate)
+        );
+        if (matches?.length === 1) id = matches[0].id;
+      }
+      if (!id || !requested.has(id)) continue;
+
       const entry = stats.get(id) ?? { units: 0, backers: 0, pledgedToman: 0 };
       entry.units += row.quantity;
       entry.pledgedToman += Number(row.lineTotalToman);
@@ -532,12 +560,21 @@ export class CatalogService {
    */
   private withPreorderStats(
     record: Record<string, unknown>,
+    campaign: Pick<Campaign, "status" | "endDate" | "targetQuotaCount" | "quotaReachedManually">,
     stats: { units: number; backers: number; pledgedToman: number } | undefined
   ): Record<string, unknown> {
     const live = stats ?? { units: 0, backers: 0, pledgedToman: 0 };
-    const { currentPreordersCount: _staleCounter, ...rest } = record;
+    const { currentPreordersCount: _staleCounter, quotaReachedManually: _manualFlag, ...rest } = record;
+    const { status, endDate, targetQuotaCount, quotaReachedManually } = campaign;
+    const finished = ["ended", "successfully_funded", "fulfilled", "failed"].includes(status)
+      || (status === "active" && endDate != null && endDate.getTime() <= Date.now());
+    const launched = finished || status === "active";
+    const quotaReached = launched && (quotaReachedManually === true
+      || (finished && targetQuotaCount != null && targetQuotaCount > 0 && live.units >= targetQuotaCount));
     return {
       ...rest,
+      targetQuotaCount,
+      quotaReached,
       preordersCount: live.units,
       backersCount: live.backers,
       raisedToman: live.pledgedToman,
@@ -563,7 +600,7 @@ export class CatalogService {
     // One aggregate for every listed campaign, then the live tally is overlaid
     // on each presented record (see withPreorderStats).
     const [policy, gatewayPolicies, stats] = await Promise.all([
-      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats(rows.map((r) => r.id)),
+      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats(rows),
     ]);
     return rows.map((r) => {
       const safe = this.safe(r) as Record<string, unknown>;
@@ -573,6 +610,7 @@ export class CatalogService {
         ? this.paymentGateways(r.product, gatewayPolicies) : {};
       return this.withPreorderStats(
         this.presentCampaign(safe, product, publisher, policy, gateways),
+        r,
         stats.get(r.id)
       );
     });
@@ -641,12 +679,13 @@ export class CatalogService {
     const product = (safe.product ?? null) as Record<string, unknown> | null;
     const publisher = (safe.publisher ?? null) as Record<string, unknown> | null;
     const [policy, gatewayPolicies, stats] = await Promise.all([
-      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats([row.id]),
+      this.cashback.policy(), this.gatewayPolicies(), this.preorderStats([row]),
     ]);
     const gateways = row.status === "active" && row.product?.status === "active" && row.product.productType !== "out_of_stock"
       ? this.paymentGateways(row.product, gatewayPolicies) : {};
     return this.withPreorderStats(
       this.presentCampaign(safe, product, publisher, policy, gateways),
+      row,
       stats.get(row.id)
     );
   }

@@ -292,6 +292,7 @@ export interface KickstarterCampaign {
   cashbackPercent?: number;
   targetQuotaCount?: number;
   preordersCount?: number;
+  quotaReached?: boolean;
   minAdvanceDepositPercentage?: number;
   productionQuotaStatus?: 'collecting_preorders' | 'quota_reached_producing' | 'assembling' | 'shipping';
   availableAddons: GameAddon[];

@@ -536,6 +536,7 @@ model Campaign {
   minimumOrder              Int       @default(1) @map("minimum_order")
   maximumCapacity           Int?      @map("maximum_capacity")
   targetQuotaCount          Int?      @map("target_quota_count")
+  quotaReachedManually      Boolean   @default(false) @map("quota_reached_manually")
   startDate                 DateTime? @map("start_date") @db.Timestamptz()
   endDate                   DateTime? @map("end_date") @db.Timestamptz()
   estimatedDelivery         DateTime? @map("estimated_delivery") @db.Timestamptz()

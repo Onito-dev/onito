@@ -1,6 +1,7 @@
 'use client';
 
 import { CatalogImage } from './CatalogImage';
+import { CampaignQuotaCover } from './CampaignQuotaCover';
 import { StoreLink } from './StoreLink';
 import { catalogPath, navPath } from '../lib/storefront-paths';
 import React from 'react';
@@ -60,12 +61,12 @@ export const KickstarterHero: React.FC<KickstarterHeroProps> = ({
             <div className="absolute inset-0 bg-gradient-to-t from-[var(--cs-hero-from)] via-[var(--cs-hero-via)] to-transparent" />
 
             {/* Top Badges */}
-            <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex flex-wrap items-center gap-2 max-w-[calc(100%-1.5rem)]">
+            {campaign.quotaReached ? <CampaignQuotaCover /> : <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex flex-wrap items-center gap-2 max-w-[calc(100%-1.5rem)]">
               <span className="bg-gradient-to-r from-violet-600 to-purple-600 text-white text-[11px] sm:text-xs font-black px-3 py-1 rounded-full shadow-md flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5" />
                 پیش‌خرید ویژه
               </span>
-            </div>
+            </div>}
 
             {/* Bottom Caption on Media */}
             <div className="absolute bottom-3 right-3 left-3 sm:bottom-4 sm:right-4 sm:left-4">

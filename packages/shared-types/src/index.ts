@@ -742,6 +742,7 @@ export const campaignSchema = z.object({
   minimumOrder: z.number().int().positive(),
   maximumCapacity: z.number().int().optional(),
   targetQuotaCount: z.number().int().optional(),
+  quotaReachedManually: z.boolean().optional(),
   startDate: timestamptz().optional(),
   endDate: timestamptz().optional(),
   estimatedDelivery: timestamptz().optional(),

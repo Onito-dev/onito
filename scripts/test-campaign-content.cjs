@@ -14,6 +14,7 @@ const { test } = require('node:test');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const { CampaignCommunity } = require('../src/components/CampaignCommunity.tsx');
+const { CampaignQuotaCover } = require('../src/components/CampaignQuotaCover.tsx');
 const { normalizeCampaign } = require('../src/lib/store-shapes.ts');
 const { gatewayOptionsForRates } = require('../src/lib/product-gateways.ts');
 const { campaignUpdateBodySchema, updateCampaignBodySchema } = require('@onito/shared-types');
@@ -73,6 +74,106 @@ test('both catalog entry points load public published reports and FAQs from rela
     assert.ok(query.include.updates.where.publishedAt.lte instanceof Date);
     assert.deepEqual(query.include.updates.orderBy, { publishedAt: 'desc' });
     assert.deepEqual(query.include.faqs.orderBy, { sortOrder: 'asc' });
+  }
+});
+
+test('campaign tallies include manual order quantities and keep list and detail attribution consistent', async () => {
+  const product = { id: 'product', status: 'active', priceToman: 100n };
+  const row = { id: 'campaign', productId: product.id, status: 'active', product, publisher: { status: 'active' } };
+  const candidates = [
+    { id: row.id, productId: product.id, startDate: new Date('2026-08-01'), endDate: new Date('2026-08-31') },
+    { id: 'other-campaign', productId: product.id, startDate: new Date('2026-08-25'), endDate: new Date('2026-09-30') },
+  ];
+  const line = (quantity, customerId, date, linkage = {}) => ({
+    campaignId: null, campaignTier: null, productId: product.id, quantity, lineTotalToman: 100n * BigInt(quantity),
+    order: { customerId, createdAt: new Date(date) }, ...linkage,
+  });
+  const prisma = {
+    campaign: {
+      findMany: async ({ select }) => select ? candidates : [row],
+      findUnique: async () => row,
+    },
+    orderItem: {
+      findMany: async ({ where }) => {
+        assert.deepEqual(where.OR, [
+          { campaignId: { in: [row.id] } },
+          { campaignId: null, campaignTier: { is: { campaignId: { in: [row.id] } } } },
+          { campaignId: null, campaignTierId: null, productId: { in: [product.id] } },
+        ]);
+        assert.equal(where.lineKind, 'product');
+        assert.deepEqual(where.order.is, { parentOrderId: null, orderStatus: { notIn: ['cancelled', 'refunded'] } });
+        return [
+          line(1, 'first', '2026-08-26', { campaignId: row.id }),
+          line(3, 'first', '2026-08-05'),
+          line(2, 'second', '2026-08-26', { campaignTier: { campaignId: row.id } }),
+          line(4, 'ambiguous', '2026-08-27'),
+          line(5, 'outside', '2026-07-30'),
+          line(6, 'other', '2026-09-15'),
+        ];
+      },
+    },
+  };
+  const service = new CatalogService(prisma, { policy: async () => ({ enabled: false, percent: 0 }) });
+  for (const result of [(await service.listCampaigns())[0], await service.getCampaign('slug')]) {
+    assert.equal(result.preordersCount, 6);
+    assert.equal(result.backersCount, 2);
+    assert.equal(result.raisedToman, 600);
+  }
+});
+
+test('campaign covers show quota success after the campaign finishes or staff confirms it', async () => {
+  const row = {
+    id: 'campaign', productId: 'product',
+    product: { id: 'product', status: 'active', priceToman: 100n },
+    publisher: { status: 'active' },
+    payload: { quotaReached: true, targetQuotaCount: 1, preordersCount: 999 },
+  };
+  const quantity = 5;
+  const service = new CatalogService({
+    campaign: { findMany: async () => [row], findUnique: async () => row },
+    orderItem: { findMany: async () => [{ campaignId: row.id, quantity, lineTotalToman: 500n, order: { customerId: 'customer' } }] },
+  }, { policy: async () => ({ enabled: false, percent: 0 }) });
+  const past = new Date(Date.now() - 86400000);
+  const future = new Date(Date.now() + 86400000);
+
+  for (const [status, endDate, targetQuotaCount, quotaReachedManually, expected] of [
+    ['active', future, 5, false, false],
+    ['active', past, 5, false, true],
+    ['ended', null, 4, false, true],
+    ['ended', null, 6, false, false],
+    ['ended', null, 0, false, false],
+    ['active', future, 6, true, true],
+    ['draft', past, 5, true, false],
+  ]) {
+    Object.assign(row, { status, endDate, targetQuotaCount, quotaReachedManually });
+    for (const result of [(await service.listCampaigns())[0], await service.getCampaign('slug')]) {
+      const campaign = normalizeCampaign(result);
+      assert.equal(campaign.quotaReached, expected);
+      assert.equal(campaign.preordersCount, quantity);
+      assert.equal(campaign.targetQuotaCount, targetQuotaCount);
+    }
+  }
+
+  const markup = renderToStaticMarkup(React.createElement(CampaignQuotaCover));
+  assert.match(markup, /به حد نصاب رسیده/);
+  assert.match(markup, /<svg[^>]+aria-hidden="true"/);
+});
+
+test('campaign staff can set or clear manual quota confirmation without changing status', async () => {
+  const row = { id: 'campaign', publisherId: 'publisher', status: 'active', product: { priceToman: 100 }, quotaReachedManually: false };
+  const service = new CampaignsService({ campaign: {
+    findUnique: async () => row,
+    update: async ({ data }) => ({ ...row, ...data }),
+  } }, { write: async () => {} });
+  const admin = { id: 'admin', roles: ['admin'] };
+  const publisher = { id: 'user', roles: ['publisher'], publisherId: row.publisherId };
+  for (const value of [true, false]) {
+    const body = updateCampaignBodySchema.parse({ quotaReachedManually: value });
+    const updated = await service.update(row.id, body, admin);
+    assert.equal(updated.status, 'active');
+    assert.equal(updated.quotaReachedManually, value);
+    await assert.rejects(() => service.update(row.id, body, publisher), /تأیید دستی حد نصاب/);
+    row.quotaReachedManually = value;
   }
 });
 
