@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./seo": "./src/seo.ts",
     "./shipping": "./src/shipping.ts",
-    "./editions": "./src/editions.ts"
+    "./editions": "./src/editions.ts",
+    "./rewards": "./src/rewards.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

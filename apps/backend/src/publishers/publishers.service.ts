@@ -9,6 +9,8 @@ import { hashPassword } from "../auth/crypto.util";
 import { buildPaginated, contains, parsePagination } from "../common/utils/pagination";
 import { isForeignKeyViolation, withUniqueConflict } from "../common/utils/prisma-errors";
 
+import { provisionBambooFirstPurchase } from "../rewards/site-medals";
+
 const PUBLISHER_UPDATE_FIELDS = [
   "slug", "nameFa", "nameEn", "logoUrl", "bannerUrl", "descriptionFa", "website",
   "city", "foundedYear", "isVerified", "status", "sharePercent",
@@ -281,7 +283,11 @@ export class PublishersService {
 
     // `slug` is unique — a duplicate publisher slug is a 409, not a 500.
     const publisher = await withUniqueConflict("ناشر", () =>
-      this.prisma.publisher.create({ data })
+      this.prisma.$transaction(async tx => {
+        const created = await tx.publisher.create({ data });
+        await provisionBambooFirstPurchase(tx, created);
+        return created;
+      })
     );
     await this.audit.write({
       actor,
@@ -317,7 +323,11 @@ export class PublishersService {
     }
 
     const publisher = await withUniqueConflict("ناشر", () =>
-      this.prisma.publisher.update({ where: { id }, data })
+      this.prisma.$transaction(async tx => {
+        const updated = await tx.publisher.update({ where: { id }, data });
+        await provisionBambooFirstPurchase(tx, updated);
+        return updated;
+      })
     );
 
     const hasPanelPassword =

@@ -1,0 +1,35 @@
+.manager { display: grid; gap: 18px; font-size: .9rem; }
+.manager h1, .manager h2, .manager p { margin: 0; }
+.manager h1, .manager h2 { font-weight: 750; }
+.manager h1 { display: flex; align-items: center; gap: 8px; font-size: 1.45rem; }
+.manager h2 { font-size: 1rem; }
+.header, .row, .actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.manager button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid #cbd5e1; background: #fff; color: #43305f;
+  border-radius: 8px; padding: 7px 12px; cursor: pointer; white-space: nowrap;
+}
+.manager button:hover { background: #f3ecfa; }
+.manager button:disabled { opacity: .6; cursor: wait; }
+.form, .row { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; color: #202331; padding: 16px; }
+.form, .list { display: grid; gap: 12px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+.wide { grid-column: 1 / -1; }
+.manager label { display: grid; align-content: start; gap: 3px; }
+.manager input:not([type="checkbox"]), .manager select, .manager textarea {
+  width: 100%; min-width: 0; font: inherit; color: inherit; background: #fff;
+  border: 1px solid #cbd5e1; border-radius: 7px; padding: 6px 9px;
+}
+.manager input[type="number"], .manager input[type="datetime-local"] { direction: ltr; }
+.manager .check { display: flex; align-items: center; gap: 7px; }
+.manager .filter { display: flex; align-items: center; gap: 8px; }
+.manager .filter select { width: auto; max-width: 75%; }
+.fieldset { border: 1px solid #e2e8f0; border-radius: 9px; padding: 9px 12px; min-width: 0; }
+.fieldset legend { padding-inline: 5px; font-weight: 700; }
+.fieldset p, .manager small, .row p, .row li { color: #526076; font-size: .8rem; }
+.fieldset > p { margin-block: 4px 8px; }
+.row ul { display: flex; gap: 5px 16px; flex-wrap: wrap; list-style: none; padding: 0; margin-block: 5px; }
+.actions { justify-content: flex-start; }
+.actions button:first-child { color: #fff; background: #573582; border-color: #573582; }
+.error { color: #a42c43; }
+@media (max-width: 560px) { .header, .row { flex-wrap: wrap; } }

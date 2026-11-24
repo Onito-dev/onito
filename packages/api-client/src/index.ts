@@ -51,6 +51,8 @@ import type {
   ProductReview,
   ReviewComment,
   ReviewSummary,
+  RewardDefinition,
+  RewardInput,
   CreateReviewBody,
   UpdateReviewBody,
   ModerateReviewBody,
@@ -638,6 +640,16 @@ export function createClient(options: ClientOptions) {
         }),
     },
 
+    rewards: {
+      awardPublisherGold: (body: { phone: string; reason: string }) =>
+        request<{ awarded: boolean }>("/v1/rewards/manage/publisher-gold", { method: "POST", body: JSON.stringify(body) }),
+      list: () => request<RewardDefinition[]>("/v1/rewards/manage", { cache: "no-store" }),
+      publishers: () => request<Array<{ id: string; nameFa: string }>>("/v1/rewards/manage/publishers", { cache: "no-store" }),
+      create: (body: RewardInput) =>
+        request<RewardDefinition>("/v1/rewards/manage", { method: "POST", body: JSON.stringify(body) }),
+      update: (id: string, body: RewardInput) =>
+        request<RewardDefinition>(`/v1/rewards/manage/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    },
     coupons: {
       list: (params: PaginationParams = {}) =>
         request<Paginated<Coupon>>("/v1/coupons", {}, params),

@@ -1,0 +1,9 @@
+.choices { display: grid; gap: 7px; padding: 9px 0; font-size: .78rem; }
+.choices p { margin: 0; }
+.choices button {
+  display: flex; justify-content: space-between; gap: 8px;
+  border: 1px solid #ded8e2; border-radius: 7px; background: #fff; color: #50346b;
+  padding: 6px 9px; text-align: start; cursor: pointer;
+}
+.choices button:disabled { cursor: wait; opacity: .65; }
+.choices a { color: #50346b; text-decoration: underline; text-underline-offset: 3px; }

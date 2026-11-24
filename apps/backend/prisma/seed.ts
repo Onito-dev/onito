@@ -6,6 +6,7 @@ const prisma = new PrismaClient();
 const ALL_PERMISSIONS = [
   "community.bgg.manage",
   "community.games.read", "community.games.write", "community.games.publish", "community.articles.read", "community.articles.write", "community.articles.publish", "community.sessions.read", "community.sessions.support", "community.scoring.write", "community.shelf.read", "community.audit.read",
+  "rewards.read", "rewards.manage",
   "dashboard.read",
   "products.read", "products.create", "products.update", "products.delete",
   "orders.read", "orders.create", "orders.update", "orders.cancel", "orders.refund",
@@ -107,6 +108,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     // Stock of the publisher's OWN games (service-scoped by publisherId), so a
     // publisher can say how many copies they have instead of asking an admin.
     "inventory.read", "inventory.adjust",
+    "rewards.read", "rewards.manage",
     "approvals.read", // own requests only — the service scopes by publisherId
   ],
   customer: [],

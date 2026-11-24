@@ -12,6 +12,9 @@ datasource db {
 // ═════════════════════════════════════════════════════════════════════════
 
 model User {
+  rewardClaims RewardClaim[]
+  publisherGoldReceived PublisherGoldAward[] @relation("PublisherGoldRecipient")
+  publisherGoldGranted  PublisherGoldAward[] @relation("PublisherGoldIssuer")
   hostedGameRooms GameRoom[]
   gameMemberships GameMember[]
   id            String        @id @default(uuid()) @db.Uuid
@@ -266,6 +269,8 @@ model Publisher {
   settlements      Settlement[]
   approvalRequests ApprovalRequest[]
   coupons          Coupon[]
+  rewardMedals     RewardMedal[]
+  goldAwards       PublisherGoldAward[]
 
   @@map("publishers")
 }
@@ -1005,6 +1010,7 @@ model Coupon {
   publisher    Publisher?          @relation(fields: [publisherId], references: [id], onDelete: Restrict)
   restrictions CouponRestriction[]
   redemptions  CouponRedemption[]
+  rewardClaim RewardClaim?
 
   @@index([publisherId])
   @@map("coupons")
@@ -1346,6 +1352,7 @@ model ProductReview {
   votes       ReviewHelpfulVote[]
 
   @@unique([productId, userId])
+  @@index([userId, status])
   @@index([productId, status])
   @@index([status, createdAt])
   @@map("product_reviews")
@@ -1640,4 +1647,58 @@ model CommunityEditionRating {
   @@id([editionId, userId])
   @@index([userId])
   @@map("community_edition_ratings")
+}
+
+model RewardMedal {
+  siteManaged   Boolean   @default(false) @map("site_managed")
+  id            String    @id @default(uuid()) @db.Uuid
+  publisherId   String?   @map("publisher_id") @db.Uuid
+  title         String
+  description   String    @default("")
+  criteria      Json
+  discount      Json?
+  reportEnabled Boolean   @default(false) @map("report_enabled")
+  active        Boolean   @default(false)
+  startsAt      DateTime? @map("starts_at") @db.Timestamptz()
+  endsAt        DateTime? @map("ends_at") @db.Timestamptz()
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  publisher Publisher?    @relation(fields: [publisherId], references: [id], onDelete: Restrict)
+  claims    RewardClaim[]
+
+  @@index([publisherId, active])
+  @@map("reward_medals")
+}
+
+model PublisherGoldAward {
+  id          String   @id @default(uuid()) @db.Uuid
+  publisherId String   @map("publisher_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  awardedById String?  @map("awarded_by_id") @db.Uuid
+  reason      String
+  awardedAt   DateTime @default(now()) @map("awarded_at") @db.Timestamptz()
+
+  publisher Publisher @relation(fields: [publisherId], references: [id], onDelete: Cascade)
+  user      User      @relation("PublisherGoldRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  awardedBy User?     @relation("PublisherGoldIssuer", fields: [awardedById], references: [id], onDelete: SetNull)
+
+  @@unique([publisherId, userId])
+  @@index([userId])
+  @@map("publisher_gold_awards")
+}
+
+model RewardClaim {
+  medalId   String   @map("medal_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  couponId  String   @unique @map("coupon_id") @db.Uuid
+  claimedAt DateTime @default(now()) @map("claimed_at") @db.Timestamptz()
+
+  medal  RewardMedal @relation(fields: [medalId], references: [id], onDelete: Restrict)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coupon Coupon      @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@id([medalId, userId])
+  @@index([userId])
+  @@map("reward_claims")
 }

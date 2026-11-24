@@ -31,6 +31,7 @@ import { UploadsModule } from "./uploads/uploads.module";
 import { SessionsModule } from "./sessions/sessions.module";
 import { ToolsModule } from "./tools/tools.module";
 import { MusicModule } from "./music/music.module";
+import { RewardsModule } from './rewards/rewards.module';
 import { ReviewsModule } from "./reviews/reviews.module";
 
 /**
@@ -55,6 +56,7 @@ import { ReviewsModule } from "./reviews/reviews.module";
     ProductsModule,
     UploadsModule,
     ReviewsModule,
+    RewardsModule,
     MusicModule,
     ToolsModule,
     SessionsModule,

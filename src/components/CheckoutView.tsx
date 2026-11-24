@@ -37,7 +37,7 @@ import {
   type PublicPaymentPlan,
 } from '../lib/payment-plans';
 import { ReceiptImageUploader } from './ReceiptImageUploader';
-import { useAuth } from '../context/AuthContext';
+import { readStoredAccessToken, useAuth } from '../context/AuthContext';
 import { useWallet } from '../lib/wallet';
 import { groupShippingLines, shippingCarrierLabel } from '@onito/shared-types/shipping';
 
@@ -194,6 +194,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
     setAppliedCoupon(null);
     setCouponInput('');
     setCouponMessage(null);
+    setCouponLoading(false);
     setReceiptImage('');
     setPayWithWallet(false);
     setSubmitError(null);
@@ -369,11 +370,12 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
   // sends. The old drawer-level check could be lost on the route change to
   // /checkout (App remounts and its coupon state reset to zero), which is why a
   // valid code sometimes showed no discount on this page.
-  const handleApplyCoupon = async () => {
-    const code = couponInput.trim();
+  const handleApplyCoupon = async (rewardCode?: string) => {
+    const code = (rewardCode ?? couponInput).trim();
     if (!code) return;
 
-    if (!tokens?.accessToken) {
+    const accessToken = readStoredAccessToken() ?? tokens?.accessToken;
+    if (!accessToken) {
       setCouponMessage({ text: 'برای استفاده از کد تخفیف ابتدا وارد حساب شوید.', tone: 'error' });
       return;
     }
@@ -393,7 +395,7 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${tokens.accessToken}`,
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           code,
@@ -435,9 +437,9 @@ export function useCheckout({ items, user, onBack, paymentPlans = [], onOrderSuc
         });
       }
     } catch {
-      setCouponMessage({ text: 'خطا در بررسی کد تخفیف؛ دوباره تلاش کنید.', tone: 'error' });
+      if (validationContext === couponContextRef.current) setCouponMessage({ text: 'خطا در بررسی کد تخفیف؛ دوباره تلاش کنید.', tone: 'error' });
     } finally {
-      setCouponLoading(false);
+      if (validationContext === couponContextRef.current) setCouponLoading(false);
     }
   };
 

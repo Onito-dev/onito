@@ -3,18 +3,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { StorefrontLink as Link, useStorefrontRouter, useStorefrontBase } from '../live/storefront-navigation';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, ArrowUpLeft, Check, ChevronLeft, Clock3, CreditCard, Dices, LayoutDashboard, LogOut, MapPin, Package, Pencil, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpLeft, Award, Check, ChevronLeft, Clock3, CreditCard, Dices, LayoutDashboard, LogOut, MapPin, Package, Pencil, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, Wallet, X } from 'lucide-react';
 import { OnitoLogo } from '@/src/components/OnitoLogo';
 import s from './account.module.css';
 import { useAuth } from '@/src/context/AuthContext';
 import { usePreviewStore } from '../live/store-context';
 import { useWallet } from '@/src/lib/wallet';
 import { isCustomerOrderVisible } from '@/src/lib/customer-orders';
+import { RewardsPanel } from '@/src/components/rewards/rewards-panel';
+import { useRewardsRequest } from '@/src/lib/store-rewards';
 
 const money = (value: number) => value.toLocaleString('fa-IR');
 const digits = (value: string) => value.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 function phoneNumber(value: string) { let phone = digits(value).replace(/[\s()+.-]/g, ''); if (phone.startsWith('0098')) phone = `0${phone.slice(4)}`; else if (phone.startsWith('98')) phone = `0${phone.slice(2)}`; return phone; }
-const sections = [{ id: 'overview', title: 'پیشخوان', icon: LayoutDashboard }, { id: 'orders', title: 'سفارش‌های من', icon: Package }, { id: 'wallet', title: 'کیف پول', icon: Wallet }, { id: 'installments', title: 'اقساط', icon: CreditCard }, { id: 'addresses', title: 'آدرس‌ها', icon: MapPin }, { id: 'settings', title: 'اطلاعات حساب', icon: UserRound }] as const;
+const sections = [{ id: 'overview', title: 'پیشخوان', icon: LayoutDashboard }, { id: 'orders', title: 'سفارش‌های من', icon: Package }, { id: 'rewards', title: 'مدال‌ها و جوایز', icon: Award }, { id: 'wallet', title: 'کیف پول', icon: Wallet }, { id: 'installments', title: 'اقساط', icon: CreditCard }, { id: 'addresses', title: 'آدرس‌ها', icon: MapPin }, { id: 'settings', title: 'اطلاعات حساب', icon: UserRound }] as const;
 type Section = typeof sections[number]['id'];
 
 type Address = { id: number; name: string; city: string; street: string; postal: string; recipient: string; phone: string };
@@ -106,6 +108,13 @@ function Dashboard() {
   const user = auth.user || store.user;
   const orders = store.orders.filter(isCustomerOrderVisible);
   const [active, setActive] = useState<Section>('overview');
+  const rewardsRequest = useRewardsRequest();
+  useEffect(() => {
+    const showRewards = () => { if (window.location.hash === '#rewards') setActive('rewards'); };
+    showRewards();
+    window.addEventListener('hashchange', showRewards);
+    return () => window.removeEventListener('hashchange', showRewards);
+  }, []);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,6 +140,10 @@ function Dashboard() {
     <section className={s.accountContent} aria-label={sections.find(x => x.id === active)?.title}>
       {active === 'overview' && <><div className={s.stats}><button className={s.balanceCard} onClick={() => setActive('wallet')}><Wallet size={22}/><span>اعتبار کیف پول</span><strong>{money(wallet?.balanceToman || 0)} <small>تومان</small></strong><span>گردش اعتبار <ArrowLeft size={14}/></span></button><button onClick={() => setActive('orders')}><Package size={22}/><span>خریدهای در جریان</span><strong>{money(current.length)} <small>سفارش</small></strong><span>پیگیری سفارش <ArrowLeft size={14}/></span></button><button onClick={() => setActive('installments')}><CreditCard size={22}/><span>اقساط پرداخت‌نشده</span><strong>{money(installments.filter(i => i.stage.status !== 'paid').reduce((a, i) => a + i.stage.amountToman, 0))} <small>تومان</small></strong><span>مشاهدهٔ برنامه <ArrowLeft size={14}/></span></button></div><div className={s.sectionHeading}><h2>آخرین سفارش‌ها</h2><Link href="/design-preview/orders">همهٔ سفارش‌ها</Link></div>{orderList}<div className={s.cashbackBanner}><span><Sparkles size={23}/></span><div><h3>خرید قبلی، همراه بازی بعدی.</h3><p>{money(wallet?.cashbackEarnedToman || 0)} تومان کش‌بک به کیف پولت برگشته.</p></div><Link href="/design-preview/shop">کشف بازی‌ها <ArrowLeft size={16}/></Link></div></>}
       {active === 'orders' && <><div className={s.sectionHeading}><h2>سفارش‌های من</h2><button onClick={store.refreshOrders}>به‌روزرسانی</button></div>{orderList}</>}
+      {active === 'rewards' && <div id="rewards">
+        <div className={s.sectionHeading}><h2>مدال‌ها و جوایز</h2><a href="/tools/rewards">جوایز در ابزارهای اونیتو <ArrowUpLeft size={15}/></a></div>
+        {auth.isDemo ? <p>برای مشاهدهٔ مدال‌ها با حساب واقعی وارد شوید.</p> : <RewardsPanel key={user.id} request={rewardsRequest}/>}
+      </div>}
       {active === 'wallet' && <><div className={s.sectionHeading}><h2>کیف پول من</h2><button disabled={walletLoading} onClick={()=>void refreshWallet()}>{walletLoading?"دریافت…":"به‌روزرسانی"}</button></div><div className={s.walletHero}><div><span>اعتبار قابل استفاده</span><strong>{money(wallet?.balanceToman || 0)} <small>تومان</small></strong><p>اعتبار قابل استفاده هنگام پرداخت</p></div><Link href="/design-preview/shop">انتخاب بازی بعدی <ArrowLeft size={17}/></Link></div><div className={s.walletFacts}><div><Sparkles size={19}/><span>مجموع کش‌بک دریافتی</span><strong>{money(wallet?.cashbackEarnedToman || 0)} تومان</strong></div><div><ShieldCheck size={19}/><span>اعتبار مسدودشده</span><strong>{money(wallet?.blockedBalanceToman || 0)} تومان</strong></div></div><div className={s.sectionHeading}><h2>گردش اعتبار</h2></div><div className={s.transactions}>{wallet?.transactions.map(t => <div key={t.id}><span className={s.transactionIn}><Wallet size={18}/></span><div><strong>{t.titleFa}</strong><small>{t.dateFa} · {t.descriptionFa}</small></div><b>{money(t.amountToman)} <small>تومان</small></b></div>)}</div>{!wallet?.transactions.length && <p className={s.smallNote}>هنوز تراکنشی ثبت نشده است.</p>}</>}
       {active === 'installments' && <><div className={s.sectionHeading}><h2>برنامهٔ اقساط</h2></div>{installments.length ? installments.map(({order, stage}) => <div className={s.installmentCard} key={stage.id || order.id+'-'+stage.cartItemId+'-'+stage.installmentNumber}><div className={s.installmentTitle}><CreditCard size={23}/><div><h3>{stage.title}</h3><p>{order.orderNumber} · {stage.dueDateFa}</p></div></div><div className={s.installmentRow}><span className={stage.status === 'paid' ? s.paidStep : s.futureStep}>{stage.status === 'paid' ? <Check size={16}/> : money(stage.installmentNumber)}</span><div><strong>{stage.status === 'paid' ? 'پرداخت‌شده' : ['under_review','pending_review'].includes(stage.status) ? 'در انتظار بررسی رسید' : stage.status === 'rejected' ? 'رسید رد شده' : 'در انتظار پرداخت'}</strong></div><b>{money(stage.amountToman)} <small>تومان</small></b></div><Link href={'/design-preview/orders/'+order.id}>جزئیات و پرداخت قسط <ArrowLeft size={16}/></Link></div>) : <p>خرید اقساطی ثبت نشده است.</p>}</>}
       {active === 'addresses' && <><div className={s.sectionHeading}><h2>آدرس‌های من</h2><button onClick={() => { setError(''); addressDialog.current?.showModal(); }}><Plus size={16}/> آدرس جدید</button></div>{!user.addresses.length ? <div className={s.empty}><MapPin size={35}/><h3>بازی بعدی‌ات کجا بیاد؟</h3><p>هنوز آدرسی ثبت نکرده‌ای.</p><button className={s.primary} onClick={() => addressDialog.current?.showModal()}>افزودن آدرس <Plus size={17}/></button></div> : <div className={s.addressList}>{user.addresses.map(a => <article key={a.id}><div><h3><MapPin size={18}/>{a.title || a.recipientName}</h3>{a.isDefault && <span className={s.delivered}>پیش‌فرض</span>}</div><p>{a.province}، {a.city}، {a.fullAddress}</p><small>گیرنده: {a.recipientName} · {a.phone}</small><small>کد پستی: {a.postalCode}</small><footer><button disabled={busy || a.isDefault} onClick={() => void run(() => auth.setDefaultAddress(a.id), 'آدرس پیش‌فرض تغییر کرد.')}>انتخاب به‌عنوان پیش‌فرض</button><button disabled={busy} aria-label={`حذف آدرس ${a.title || a.recipientName}`} onClick={() => void run(() => auth.deleteAddress(a.id), 'آدرس حذف شد.')}><Trash2 size={16}/></button></footer></article>)}</div>}</>}

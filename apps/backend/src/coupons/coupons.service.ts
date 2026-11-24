@@ -1,3 +1,5 @@
+import { getRewardActivity, usedRewardCoupons } from '../rewards/reward-activity';
+import { earnedReward, progressFor, rewardAvailable } from '../rewards/reward-rules';
 import { resolveProductEdition } from '@onito/shared-types';
 import {
   BadRequestException,
@@ -116,7 +118,7 @@ export class CouponsService {
   async list(query: Record<string, unknown>, user: AuthUser) {
     const params = parsePagination(query);
 
-    const where: Prisma.CouponWhereInput = {};
+    const where: Prisma.CouponWhereInput = { rewardClaim: { is: null } };
     if (params.search) where.code = contains(params.search);
     if (typeof query.kind === "string" && query.kind) where.kind = query.kind;
     if (query.isActive === "true") where.isActive = true;
@@ -151,7 +153,7 @@ export class CouponsService {
 
   async get(id: string, user: AuthUser) {
     const coupon = await this.prisma.coupon.findUnique({
-      where: { id },
+      where: { id, rewardClaim: { is: null } },
       include: COUPON_INCLUDE,
     });
     if (!coupon) throw new NotFoundException("کد تخفیف یافت نشد.");
@@ -317,7 +319,7 @@ export class CouponsService {
   }
 
   async update(id: string, body: UpdateCouponBody, actor: AuthUser, ip?: string) {
-    const existing = await this.prisma.coupon.findUnique({ where: { id } });
+    const existing = await this.prisma.coupon.findUnique({ where: { id, rewardClaim: { is: null } } });
     if (!existing) throw new NotFoundException("کد تخفیف یافت نشد.");
 
     // Publisher isolation: publishers only edit their own codes.
@@ -382,7 +384,7 @@ export class CouponsService {
    * toggle when a code should only stop working but stay visible.
    */
   async remove(id: string, actor: AuthUser, ip?: string) {
-    const existing = await this.prisma.coupon.findUnique({ where: { id } });
+    const existing = await this.prisma.coupon.findUnique({ where: { id, rewardClaim: { is: null } } });
     if (!existing) throw new NotFoundException("کد تخفیف یافت نشد.");
 
     // Publisher isolation: publishers only delete their own codes.
@@ -426,8 +428,8 @@ export class CouponsService {
     const coupon = await db.coupon.findUnique({
       where: { code: code.trim().toUpperCase() },
       include: {
-        restrictions: true,
-        publisher: { select: { id: true, nameFa: true } },
+        ...COUPON_INCLUDE,
+        rewardClaim: { select: { userId: true, medal: true } },
       },
     });
     if (!coupon || !coupon.isActive) {
@@ -435,16 +437,31 @@ export class CouponsService {
     }
 
     const now = new Date();
+    if (coupon.rewardClaim) {
+      const { medal, userId } = coupon.rewardClaim;
+      const belongsToCustomer = coupon.restrictions.some(restriction =>
+        restriction.scope === "customer" && restriction.entityId === customerId);
+      if (!belongsToCustomer || !rewardAvailable(medal, now)) {
+        throw new BadRequestException("کد جایزه در دسترس نیست.");
+      }
+      const activity = await getRewardActivity(db, userId);
+      if (!earnedReward(progressFor(medal, activity.count))) {
+        throw new BadRequestException("شرایط استفاده از این جایزه برقرار نیست.");
+      }
+      if ((await usedRewardCoupons(db, [coupon.id])).has(coupon.id)) {
+        throw new BadRequestException("این کد جایزه قبلاً استفاده شده است.");
+      }
+    }
     if (coupon.startsAt && coupon.startsAt > now) {
       throw new BadRequestException("کد تخفیف هنوز فعال نشده است.");
     }
     if (coupon.expiresAt && coupon.expiresAt < now) {
       throw new BadRequestException("کد تخفیف منقضی شده است.");
     }
-    if (coupon.usageLimit !== null && coupon.usageCount >= coupon.usageLimit) {
+    if (!coupon.rewardClaim && coupon.usageLimit !== null && coupon.usageCount >= coupon.usageLimit) {
       throw new BadRequestException("ظرفیت استفاده از این کد تخفیف تکمیل شده است.");
     }
-    if (coupon.perCustomerLimit !== null) {
+    if (!coupon.rewardClaim && coupon.perCustomerLimit !== null) {
       const used = await db.couponRedemption.count({
         where: { couponId: coupon.id, customerId },
       });

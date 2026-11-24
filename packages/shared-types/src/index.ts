@@ -2445,3 +2445,5 @@ export const moderateMusicBodySchema = z.object({
 export type SuggestMusicBody = z.infer<typeof suggestMusicBodySchema>;
 export type VoteMusicBody = z.infer<typeof voteMusicBodySchema>;
 export type ModerateMusicBody = z.infer<typeof moderateMusicBodySchema>;
+
+export * from "./rewards";

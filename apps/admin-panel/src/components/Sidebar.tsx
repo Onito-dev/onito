@@ -21,6 +21,7 @@ import {
   Music2,
   CalendarClock,
   Ticket,
+  Award,
   Truck,
   Bell,
   BarChart3,
@@ -51,6 +52,7 @@ const NAV_ITEMS = [
   { href: "/reviews", label: "نظرهای محصولات", icon: MessageSquare },
   { href: "/installments", label: "اقساط", icon: CalendarClock },
   { href: "/payment-plans", label: "طرح‌های اقساطی", icon: Puzzle },
+  { href: "/rewards", label: "مدال‌ها و جوایز", icon: Award },
   { href: "/coupons", label: "کدهای تخفیف", icon: Ticket },
   { href: "/shipping", label: "ارسال", icon: Truck },
   { href: "/customers", label: "مشتریان", icon: Users },
@@ -279,4 +281,3 @@ export default function Sidebar() {
     </SidebarContext.Provider>
   );
 }
-
