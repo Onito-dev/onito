@@ -1,0 +1,99 @@
+.rail {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .track {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .items {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: max-content;
+    padding-block: 2px 4px;
+  }
+
+  .rail .items > :is(a, button),
+  .rail button.advance {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 650;
+  }
+
+  .rail .items > :is(a, button) {
+    --pill-tone: var(--purple);
+    gap: 7px;
+    max-width: 216px;
+    padding: 5px 7px 5px 13px;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+
+  .rail .items > :nth-child(4n + 2) { --pill-tone: #d29b4b; }
+  .rail .items > :nth-child(4n + 3) { --pill-tone: #4c9d8e; }
+  .rail .items > :nth-child(4n + 4) { --pill-tone: #cc788e; }
+
+  .rail .items > :is([aria-current='page'], [aria-pressed='true']) {
+    border-color: var(--purple);
+    background: var(--tint-bg);
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--pill-tone) 22%, var(--surface));
+  }
+
+  .items > :is([aria-current='page'], [aria-pressed='true']) .icon {
+    background: var(--purple);
+    color: var(--canvas);
+  }
+
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rail button.advance {
+    width: 44px;
+    color: var(--purple);
+  }
+
+  .rail .items > :is(a, button):focus-visible,
+  .rail button.advance:focus-visible {
+    outline: 2px solid var(--purple);
+    outline-offset: -3px;
+  }
+}

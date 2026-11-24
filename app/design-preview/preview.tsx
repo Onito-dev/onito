@@ -8,6 +8,7 @@ import { useSearch, useRecentSearches, searchGroups, searchHref, rememberSearch 
 import { LiveImage } from './live/live-image';
 import ProductPreview from './product/product-preview';
 import CatalogPreview from './catalog/catalog-preview';
+import { CategoryPillLabel, MobileCategoryRail } from './catalog/mobile-category-rail';
 import AccountPreview from './account/account-preview';
 import OrdersPreview from './orders/orders-preview';
 import VendorsPreview from './vendors/vendors-preview';
@@ -82,6 +83,7 @@ export default function DesignPreview({ productPage = false, catalogMode, catalo
   const [query, setQuery] = useState('');
   useEffect(() => { setQuery(new URLSearchParams(window.location.search).get('search') || ''); }, []);
   const [category, setCategory] = useState('همهٔ بازی‌ها');
+  const featuredCategories = ['همهٔ بازی‌ها', ...new Set(products.flatMap(p => p.game.categories.map(categoryLabelFa)))].slice(0, 6);
 
   const [menu, setMenu] = useState(false);
   const { cartOpen, setCartOpen } = store;
@@ -133,14 +135,23 @@ export default function DesignPreview({ productPage = false, catalogMode, catalo
 
       <section id="games" className={s.gamesSection} aria-labelledby="games-title">
         <div className={s.sectionHeading}><div><span className={s.kicker}>انتخاب بعدیِ میز بازی تو</span><h2 id="games-title">بازی خوب، اینجاست<span>.</span></h2></div><Link href="/design-preview/shop" className={s.viewAll}>همهٔ بازی‌ها <ArrowLeft size={17} /></Link></div>
-        <div className={s.toolbar}><div className={s.tabs} aria-label="دسته‌بندی بازی‌ها">{['همهٔ بازی‌ها', ...new Set(products.flatMap(p => p.game.categories.map(categoryLabelFa)))].slice(0, 6).map(c => <button key={c} onClick={() => setCategory(c)} aria-pressed={category === c} className={category === c ? s.activeTab : ''}>{c}</button>)}</div><label className={s.search}><Search size={18} /><input aria-label="جستجو در بازی‌ها" value={query} onChange={e => setQuery(e.target.value)} placeholder="دنبال چه بازی‌ای می‌گردی؟" />{query && <button aria-label="پاک کردن جستجو" onClick={() => setQuery('')}><X size={16} /></button>}</label></div>
+        <div className={s.toolbar}>
+          <div className={s.tabs} role="group" aria-label="دسته‌بندی بازی‌ها">
+            {featuredCategories.map(name => <button key={name} onClick={() => setCategory(name)} aria-pressed={category === name} className={category === name ? s.activeTab : ''}>{name}</button>)}
+          </div>
+          {featuredCategories.length > 1 && <MobileCategoryRail>
+            {featuredCategories.map(name => <button type="button" key={name} onClick={() => setCategory(name)} aria-pressed={category === name}><CategoryPillLabel name={name} /></button>)}
+            <Link href="/design-preview/categories"><CategoryPillLabel name="همهٔ دسته‌بندی‌ها" /></Link>
+          </MobileCategoryRail>}
+          <label className={s.search}><Search size={18} /><input aria-label="جستجو در بازی‌ها" value={query} onChange={e => setQuery(e.target.value)} placeholder="دنبال چه بازی‌ای می‌گردی؟" />{query && <button aria-label="پاک کردن جستجو" onClick={() => setQuery('')}><X size={16} /></button>}</label>
+        </div>
         <div className={s.productGrid}>
           {visible.slice(0, 4).map(product => <article className={s.product} key={product.id}>
             <Link className={s.productArt} style={{ background: product.tint }} href={"/design-preview/shop/" + encodeURIComponent(product.game.slug || product.id)} aria-label={`مشاهدهٔ ${product.title}`}><ProductArtwork product={product} />{product.game.inStock && !product.game.isComingSoon && product.old > 0 && <span className={s.discount}>{money(Math.round((1 - product.price / product.old) * 100))}٪</span>}<span className={s.productArtArrow}><ArrowUpLeft size={18} /></span></Link>
             <div className={s.productBody}><div className={s.productMeta}><span>{product.category}</span><span className={s.rating}><Star size={13} fill="currentColor" />{product.rating}</span></div><h3><Link href={"/design-preview/shop/" + encodeURIComponent(product.game.slug || product.id)}>{product.title}</Link></h3><p className={s.productSubtitle}>{product.subtitle}</p><div className={s.specs}><span><Users size={14} />{product.players}</span><span><Clock3 size={14} />{product.time}</span></div><div className={s.productBottom}><div className={s.price}>{product.game.isComingSoon ? <strong>به‌زودی</strong> : !product.game.inStock ? <strong>ناموجود</strong> : <>{product.old > 0 ? <del>{money(product.old)}</del> : <span className={s.inStock}><span /> موجود</span>}<strong>{money(product.price)} <small>تومان</small></strong></>}</div><button className={s.addButton} disabled={!product.game.inStock || product.game.isComingSoon} onClick={() => add(product)} aria-label={`انتخاب نسخه و پرداخت ${product.title}`}><Plus size={21} /></button></div></div>
           </article>)}
         </div>
-        {visible.length === 0 && <div className={s.empty}><Search size={28} /><p>بازی‌ای با این نام پیدا نشد.</p><button onClick={() => { setQuery(''); setCategory('همهٔ بازی‌ها'); }}>نمایش همهٔ بازی‌ها</button></div>}
+        {visible.length === 0 && <div className={s.empty}><Search size={28} /><p>بازی‌ای برای این انتخاب پیدا نشد.</p><button onClick={() => { setQuery(''); setCategory('همهٔ بازی‌ها'); }}>نمایش همهٔ بازی‌ها</button></div>}
       </section>
 
       <section className={s.campaign} id="preorder" aria-labelledby="preorder-title"><div className={s.campaignCopy}><span className={s.campaignBadge}><Flame size={15} /> دنیای پیش‌خرید اونیتو</span><h2 id="preorder-title">در ساختن بازی بعدی،<br /><span>تو هم سهیم باش.</span></h2><p>بازی‌های تازه را زودتر کشف کن، مستقیم از ناشر حمایت کن<br className={s.desktopBreak} /> و با پرداخت مرحله‌ای، به جمع اولین بازیکن‌ها بپیوند.</p><Link href="/design-preview/kickstarter" className={s.campaignLink}>کشف پروژه‌های پیش‌خرید <ArrowLeft size={18} /></Link><span className={s.campaignNote}><ShieldCheck size={14} /> شرایط و زمان تحویل، شفاف در صفحهٔ هر پروژه</span></div><div className={s.campaignVisual}><Artwork index={3} /><span className={s.campaignSticker}><Sparkles size={19} /><strong>قصهٔ بعدی<br />از اینجا شروع می‌شه</strong></span></div></section>

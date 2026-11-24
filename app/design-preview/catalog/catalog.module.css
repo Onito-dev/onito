@@ -13,3 +13,49 @@
 
 .productSubtitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.7;min-height:3.4em;max-height:3.4em}
 @media(max-width:760px){.productSubtitle{display:none}}
+
+.mobileCategories {
+  display: none;
+}
+
+.filterCategory {
+  position: relative;
+  clear: both;
+}
+
+.filterFields .filterCategory select {
+  appearance: none;
+  padding-inline: 12px 40px;
+  font-size: .875rem;
+}
+
+.filterCategory svg {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--purple);
+}
+
+@media (max-width: 760px) {
+  .quickLinks {
+    display: none;
+  }
+
+  .mobileCategories {
+    display: block;
+    margin-block: 15px;
+  }
+
+  .cardMeta > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .cardMeta > span:last-child {
+    flex-shrink: 0;
+  }
+}

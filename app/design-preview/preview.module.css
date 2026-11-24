@@ -168,3 +168,21 @@
   .heroBanner img { aspect-ratio: auto 3 / 1; }
 }
 @media(max-width:760px){.page:has([data-detail-nav-docked='true']) .headerSearch{visibility:hidden;pointer-events:none}}
+
+@media (max-width: 760px) {
+  .tabs {
+    display: none;
+  }
+
+  .productMeta > span:first-child {
+    min-width: 0;
+    margin-inline-end: 6px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .productMeta > .rating {
+    flex-shrink: 0;
+  }
+}
