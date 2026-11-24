@@ -67,7 +67,8 @@ docker/compile-workspace-runtime.cjs
 .dockerignore
 ```
 
-For either panel, watch its own `apps/<panel>/**`, `packages/**`, the root
+For either panel, watch its own `apps/<panel>/**`, `packages/**`,
+`src/components/rewards/rewards-manager*`, the root
 `package.json` and `package-lock.json`, its Dockerfile and `.dockerignore`.
 Test the filters with a documentation-only commit before relying on them.
 

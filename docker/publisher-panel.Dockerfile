@@ -24,6 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
 COPY packages ./packages
 COPY apps/publisher-panel ./apps/publisher-panel
+COPY src/components/rewards/rewards-manager.tsx src/components/rewards/rewards-manager.module.css ./src/components/rewards/
 WORKDIR /app/apps/publisher-panel
 # Optional: bake an absolute API base (e.g. https://api.onito.ir/api) into the
 # client bundle. Leave UNSET (default) so the panel uses the same-origin
