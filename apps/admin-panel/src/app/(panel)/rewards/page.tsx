@@ -1,9 +1,5 @@
-'use client';
-
-import { RewardsManager } from '../../../../../../src/components/rewards/rewards-manager';
-import { useAuth } from '@/context/AuthContext';
+import { redirect } from 'next/navigation';
 
 export default function RewardsPage() {
-  const { api } = useAuth();
-  return <RewardsManager api={api.rewards} admin canManage/>;
+  redirect('https://community.onito.ir/community/rewards');
 }
