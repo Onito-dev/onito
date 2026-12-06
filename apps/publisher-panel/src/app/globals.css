@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../../";
+@source "../../../../packages/panel-postal-labels";
 
 /* Publisher panel design language: light, business-focused, data-first.
    Intentionally simpler and more readable than the storefront. */

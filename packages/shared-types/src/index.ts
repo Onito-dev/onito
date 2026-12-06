@@ -975,12 +975,25 @@ export const createOrderBodySchema = z.object({
 });
 export type CreateOrderBody = z.infer<typeof createOrderBodySchema>;
 
+export const customInstallmentTermsSchema = z.object({
+  installmentCount: z.number().int().min(2).max(60),
+  advancePercent: z.number().int().min(1).max(99).optional(),
+  intervalMonths: z.number().int().min(1).max(12),
+});
+export type CustomInstallmentTerms = z.infer<typeof customInstallmentTermsSchema>;
+
 /**
  * Panel-created order (admin / publisher) on behalf of a specific customer.
  * Same server-side pricing contract as the storefront checkout, plus the
  * customer the order belongs to and the delivery details the operator typed.
  */
 export const createOrderOnBehalfBodySchema = createOrderBodySchema.extend({
+  items: z.array(createOrderBodySchema.shape.items.element.extend({
+    customInstallmentTerms: customInstallmentTermsSchema.optional(),
+  }).refine(
+    (item) => !(item.installmentPlanId && item.customInstallmentTerms),
+    { path: ["customInstallmentTerms"], message: "برای هر قلم تنها یک طرح اقساطی انتخاب کنید." }
+  )).min(1),
   customerId: uuid(),
   /**
    * Settle the order immediately (a counter/phone sale): a succeeded `manual`

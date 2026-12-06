@@ -769,7 +769,7 @@ export class CouponsService {
     ];
     if (planIds.length) {
       const plans = await this.prisma.paymentPlan.findMany({
-        where: { id: { in: planIds }, isActive: true },
+        where: { id: { in: planIds }, isActive: true, isOrderSpecific: false },
         select: { id: true },
       });
       if (plans.length !== planIds.length) {

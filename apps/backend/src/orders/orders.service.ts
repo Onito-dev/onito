@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { resolveProductEdition } from '@onito/shared-types';
 import { readAttribution } from '../torob/torob-security';
 import {
@@ -11,6 +12,7 @@ import type {
   CreateOrderBody,
   CreateOrderCustomerBody,
   CreateOrderOnBehalfBody,
+  CustomInstallmentTerms,
   UpdateOrderBody,
   VerifyReceiptBody,
 } from "@onito/shared-types";
@@ -70,15 +72,8 @@ const EDITABLE_PAYMENT_STATUSES = ["pending", "partially_paid"];
  * The storefront checkout contract plus the extra fields the panels' on-behalf
  * flow adds (the customer to order for and typo-free delivery details).
  */
-type PanelOrderBody = CreateOrderBody & {
-  customerId?: string;
-  markAsPaid?: boolean;
-  /** See CreateOrderOnBehalfBody.allowUnavailable — ignored for a storefront order. */
-  allowUnavailable?: boolean;
-  province?: string;
-  city?: string;
-  fullAddress?: string;
-  postalCode?: string;
+type PanelOrderBody = Omit<CreateOrderBody, "items"> & Partial<CreateOrderOnBehalfBody> & {
+  items: CreateOrderOnBehalfBody["items"];
 };
 
 /** How `createOrder` resolves the customer and treats the sale. */
@@ -1110,7 +1105,7 @@ export class OrdersService {
     const cashbackDisabledPlanIds = new Set<string>();
     if (planIds.length) {
       const plans = await this.prisma.paymentPlan.findMany({
-        where: { id: { in: planIds }, isActive: true },
+        where: { id: { in: planIds }, isActive: true, isOrderSpecific: false },
         select: { id: true, cashbackEnabled: true },
       });
       for (const plan of plans) {
@@ -1131,6 +1126,7 @@ export class OrdersService {
       editionId?: string;
       editionName?: string;
       installmentPlanId?: string;
+      customInstallmentTerms?: CustomInstallmentTerms;
       /**
        * Method chosen for this line. Every line has one (an item-level choice,
        * or the legacy order-level fallback) so the order detail can always say
@@ -1242,6 +1238,7 @@ export class OrdersService {
         campaignId: i.campaignId,
         campaignTierId: i.campaignTierId,
         installmentPlanId: i.installmentPlanId,
+        customInstallmentTerms: ctx.onBehalf ? i.customInstallmentTerms : undefined,
         shippingMethodId,
         separateShipping: product.useCustomShipping,
         titleFa: product.titleFa,
@@ -1291,6 +1288,21 @@ export class OrdersService {
     const orderNumber = `ON-${Date.now().toString(36).toUpperCase()}`;
 
     const order = await this.prisma.$transaction(async (tx) => {
+      // Private plans are saved atomically with the order and its schedule.
+      for (const item of resolvedItems) {
+        if (!item.customInstallmentTerms) continue;
+        const plan = await tx.paymentPlan.create({
+          data: {
+            slug: `order-${randomUUID()}`,
+            nameFa: "اقساط سفارشی",
+            isOrderSpecific: true,
+            ...item.customInstallmentTerms,
+          },
+          select: { id: true },
+        });
+        item.installmentPlanId = plan.id;
+      }
+
       // Server-side coupon application: without a coupon code the discount is
       // ALWAYS zero — a client-sent discount is never honored. Each line carries
       // its own server-computed total, the publisher that owns it, and whether
@@ -1369,7 +1381,7 @@ export class OrdersService {
           "ثبت سفارش اقساطی به‌عنوان پرداخت‌شده امکان‌پذیر نیست؛ ابتدا پیش‌پرداخت را دریافت کنید."
         );
       }
-      if (ctx.onBehalf && paymentMethod === "wallet") {
+      if (ctx.onBehalf && (paymentMethod === "wallet" || body.walletFirstInstallment)) {
         throw new BadRequestException(
           "برای سفارش ثبت‌شده توسط پنل، پرداخت با کیف پول امکان‌پذیر نیست."
         );
@@ -1729,7 +1741,13 @@ export class OrdersService {
         // Per-game shipping can produce several shipments for one order.
         shipmentIds: order.shipments.map((entry) => entry.id),
         ...(ctx.onBehalf
-          ? { markAsPaid: Boolean(body.markAsPaid), allowUnavailable }
+          ? {
+              markAsPaid: Boolean(body.markAsPaid),
+              allowUnavailable,
+              customInstallments: resolvedItems.flatMap((item) => item.customInstallmentTerms
+                ? [{ productId: item.productId, installmentPlanId: item.installmentPlanId, ...item.customInstallmentTerms }]
+                : []),
+            }
           : {}),
       },
     });
@@ -2108,7 +2126,7 @@ export class OrdersService {
     let planCashbackEnabled = true;
     if (body.installmentPlanId) {
       const plan = await this.prisma.paymentPlan.findUnique({
-        where: { id: body.installmentPlanId },
+        where: { id: body.installmentPlanId, isOrderSpecific: false },
         select: { id: true, isActive: true, cashbackEnabled: true },
       });
       if (!plan || !plan.isActive) {
@@ -2744,7 +2762,10 @@ export class OrdersService {
     let planCashbackEnabled = true;
     if (body.installmentPlanId) {
       const plan = await this.prisma.paymentPlan.findUnique({
-        where: { id: body.installmentPlanId },
+        where: {
+          id: body.installmentPlanId,
+          ...(body.installmentPlanId !== item.installmentPlanId ? { isOrderSpecific: false } : {}),
+        },
         select: { id: true, isActive: true, cashbackEnabled: true },
       });
       if (!plan || !plan.isActive) {

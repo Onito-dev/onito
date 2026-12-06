@@ -120,6 +120,11 @@ async function main() {
   assert.deepEqual(own.rows.map(row => row.productId), ['live'], 'mixed orders cannot leak other publishers');
   assert.equal(own.totals.salesToman, 100);
   assert.equal(own.rows[0].customerOrders.length, 1);
+  assert.deepEqual((await reports.productSales(publisher, { productId: 'other' })).rows, []);
+  await assert.rejects(
+    reports.productSales({ ...publisher, publisherId: undefined }, { publisherId: 'other-publisher' }),
+    /حساب کاربری به ناشر متصل نیست/
+  );
   assert.deepEqual((await reports.productSales(admin, { productId: 'live' })).rows.map(row => row.productId), ['live']);
 
   // A linked campaign must not provide another public route to an archived product.

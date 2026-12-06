@@ -42,7 +42,7 @@ export class PaymentPlansController {
     // whole order. The panels omit the flag and still manage the full catalog.
     const activeOnly = query.activeOnly === "true";
     const data = await this.prisma.paymentPlan.findMany({
-      where: activeOnly ? { isActive: true } : undefined,
+      where: { isOrderSpecific: false, ...(activeOnly ? { isActive: true } : {}) },
       orderBy: [{ isActive: "desc" }, { installmentCount: "asc" }],
     });
     return { success: true, data };
@@ -94,7 +94,7 @@ export class PaymentPlansController {
     @CurrentUser() user: AuthUser,
     @Req() req: FastifyRequest
   ) {
-    const existing = await this.prisma.paymentPlan.findUnique({ where: { id } });
+    const existing = await this.prisma.paymentPlan.findUnique({ where: { id, isOrderSpecific: false } });
     if (!existing) {
       return {
         success: false,
@@ -133,6 +133,8 @@ export class PaymentPlansController {
     @CurrentUser() user: AuthUser,
     @Req() req: FastifyRequest
   ) {
+    const existing = await this.prisma.paymentPlan.findUnique({ where: { id, isOrderSpecific: false } });
+    if (!existing) return { success: true, data: { id } };
     const inUse = await this.prisma.orderItem.count({
       where: { installmentPlanId: id },
     });
@@ -152,18 +154,15 @@ export class PaymentPlansController {
       });
       return { success: true, data: plan };
     }
-    const existing = await this.prisma.paymentPlan.findUnique({ where: { id } });
-    if (existing) {
-      await this.prisma.paymentPlan.delete({ where: { id } });
-      await this.audit.write({
-        actor: user,
-        ip: req.ip,
-        action: "DELETE_PAYMENT_PLAN",
-        entityKind: "PaymentPlan",
-        entityId: id,
-        previousValue: { slug: existing.slug },
-      });
-    }
+    await this.prisma.paymentPlan.delete({ where: { id } });
+    await this.audit.write({
+      actor: user,
+      ip: req.ip,
+      action: "DELETE_PAYMENT_PLAN",
+      entityKind: "PaymentPlan",
+      entityId: id,
+      previousValue: { slug: existing.slug },
+    });
     return { success: true, data: { id } };
   }
 }

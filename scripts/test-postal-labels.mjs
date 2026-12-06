@@ -1,5 +1,6 @@
 /** Browser regression coverage for postal filtering, packing slips and bulk status updates.
  * PLAYWRIGHT_MODULE can point to an external Playwright installation.
+ * Pass publisher-panel to exercise the publisher route's workspace.
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -10,7 +11,10 @@ import { build } from 'esbuild';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = process.cwd();
-const stylesheet = path.join(root, 'apps/admin-panel/src/app/globals.css');
+const publisherView = process.argv[2] === 'publisher-panel';
+const panel = publisherView ? 'publisher-panel' : 'admin-panel';
+const panelSource = `apps/${panel}/src`;
+const stylesheet = path.join(root, panelSource, 'app/globals.css');
 const { css } = await require('postcss')([require('@tailwindcss/postcss')()]).process(readFileSync(stylesheet, 'utf8'), { from: stylesheet });
 const fixture = `
   export const calls = window.calls = [];
@@ -22,24 +26,30 @@ const fixture = `
     {...base,orderId:'dead',orderNumber:'POST-DEAD',orderStatus:'cancelled'},
   ];
   let fail = true;
-  const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',customerOrders:initialOrders}]};}},orders:{update:async(id,body)=>{window.recipientCalls=(window.recipientCalls||[]).concat({id,body});if(window.failRecipient){window.failRecipient=false;throw new Error('خطای ذخیره گیرنده');}Object.assign(initialOrders.find(order=>order.orderId===id),body);return {};},updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
-  export const useAuth = ()=>({api,me:{user:{id:'fixture-admin'},roles:['admin'],permissions:[]}});
+  const api = {reports:{productSales:async ({productId})=>{window.reportProductId=productId; if(window.failReport){window.failReport=false;throw new Error('خطای دریافت سفارش‌ها');} return {rows:window.emptyReport?[]:[{productId,titleFa:'بازی اول',publisherName:'ناشر آزمایشی',customerOrders:initialOrders}]};}},orders:{update:async(id,body)=>{window.recipientCalls=(window.recipientCalls||[]).concat({id,body});if(window.failRecipient){window.failRecipient=false;throw new Error('خطای ذخیره گیرنده');}Object.assign(initialOrders.find(order=>order.orderId===id),body);return {};},updateStatus:async(id,body)=>{calls.push({id,body});if(id==='two' && fail){fail=false;throw new Error('خطای آزمایشی');}return {orderStatus:body.orderStatus};}}};
+  const publisherView = ${publisherView};
+  export const useAuth = ()=>({api,me:{
+    user:{id: publisherView ? 'fixture-publisher' : 'fixture-admin'},
+    roles:[publisherView ? 'publisher' : 'admin'],
+    publisherId:publisherView ? 'test-publisher' : null,
+    permissions:publisherView && !window.noReportPermission ? ['reports.read', ...(window.readOnly ? [] : ['orders.update'])] : [],
+  }});
 `;
 const output = await build({
-  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './apps/admin-panel/src/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./apps/admin-panel/src/lib/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;const root=createRoot(document.getElementById('root'));let revision=0;window.reloadWorkspace=(productId="fixture-product")=>root.render(<PostalLabelsWorkspace key={++revision} productId={productId}/>);window.reloadWorkspace();`, resolveDir: root, loader: 'tsx' },
+  stdin: { contents: `import React from 'react';import{createRoot}from'react-dom/client';import PostalLabelsWorkspace from './${panelSource}/components/PostalLabelsWorkspace';import{labelDocument,defaultLabelSettings,sortPostalOrders}from'./packages/panel-postal-labels/postal-labels';import{initialOrders}from'test:fixture';window.sortPostalOrders=sortPostalOrders;window.labelDocument=labelDocument;window.labelSettings=defaultLabelSettings;window.initialOrders=initialOrders;const root=createRoot(document.getElementById('root'));let revision=0;window.reloadWorkspace=(productId="fixture-product")=>root.render(<PostalLabelsWorkspace key={++revision} productId={productId}/>);window.reloadWorkspace();`, resolveDir: root, loader: 'tsx' },
   bundle:true,write:false,platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"development"'},
   plugins:[{name:'fixture',setup(b){
     b.onResolve({filter:/^(test:fixture|.*context\/AuthContext)$/},()=>({path:'fixture',namespace:'test'}));
     b.onLoad({filter:/^fixture$/,namespace:'test'},()=>({contents:fixture,loader:'js'}));
     b.onResolve({filter:/^next\/link$/},()=>({path:'link',namespace:'test'}));
     b.onLoad({filter:/^link$/,namespace:'test'},()=>({contents:'import React from "react";export default function Link(props){return <a {...props}/>}',loader:'jsx',resolveDir:root}));
-    b.onResolve({filter:/^@\//},args=>{const base=path.join(root,'apps/admin-panel/src',args.path.slice(2));return{path:[base+'.ts',base+'.tsx'].find(existsSync)};});
+    b.onResolve({filter:/^@\//},args=>{const base=path.join(root,panelSource,args.path.slice(2));return{path:[base+'.ts',base+'.tsx'].find(existsSync)};});
   }}],
 });
 const server=createServer((req,res)=>{
   if(req.url==='/app.css'){res.setHeader('Content-Type','text/css');res.end(css);return;}
   if(req.url==='/app.js'){res.setHeader('Content-Type','text/javascript');res.end(output.outputFiles[0].text);return;}
-  if(req.url.startsWith('/brand/')){res.end(readFileSync(path.join(root,'apps/admin-panel/public',req.url)));return;}
+  if(req.url.startsWith('/brand/')){res.end(readFileSync(path.join(root,'apps',panel,'public',req.url)));return;}
   res.setHeader('Content-Type','text/html; charset=utf-8');res.end('<!doctype html><html lang="fa" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script src="/app.js"></script></body></html>');
 });
 await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -51,6 +61,7 @@ try{
   await page.getByText('POST-ONE',{exact:false}).first().waitFor();
   assert.equal(await page.evaluate(()=>window.reportProductId),'fixture-product');
   assert.equal(await page.getByRole('heading',{level:1}).textContent(),'ساخت برچسب پستی · بازی اول');
+  if(publisherView) assert.equal(await page.getByLabel('نام فرستنده',{exact:true}).inputValue(),'ناشر آزمایشی');
   assert.equal(await page.getByText('POST-DEAD',{exact:false}).count(),0);
   assert.equal(await page.getByText('شماره موبایل:',{exact:false}).count(),3);
   const listedOrders=()=>page.locator('a[href^="/orders/"]').evaluateAll(links=>links.map(link=>link.getAttribute('href').split('/').pop()));
@@ -252,6 +263,20 @@ try{
   await retryPage.getByRole('button',{name:'تلاش دوباره'}).click();
   await retryPage.getByText('POST-ONE',{exact:false}).first().waitFor();
   await retryPage.close();
+  if(publisherView){
+    const readOnlyPage=await browser.newPage();
+    await readOnlyPage.addInitScript(()=>{window.readOnly=true;});
+    await readOnlyPage.goto(`http://127.0.0.1:${server.address().port}`);
+    await readOnlyPage.getByText('POST-ONE',{exact:false}).first().waitFor();
+    await readOnlyPage.getByLabel('انتخاب همه نتایج',{exact:false}).check();
+    assert.equal(await readOnlyPage.getByRole('button',{name:/چاپ یا ذخیره PDF/}).isEnabled(),true);
+    assert.equal(await readOnlyPage.getByRole('button',{name:/ویرایش گیرنده/}).count(),0);
+    assert.equal(await readOnlyPage.getByRole('button',{name:/ثبت وضعیت برای/}).count(),0);
+    await readOnlyPage.evaluate(()=>{window.noReportPermission=true;window.reloadWorkspace('foreign-product');});
+    await readOnlyPage.getByText(/باید به گزارش فروش ناشر دسترسی داشته باشید/).waitFor();
+    assert.equal(await readOnlyPage.evaluate(()=>window.reportProductId),'fixture-product');
+    await readOnlyPage.close();
+  }
   assert.deepEqual(errors,[]);
-  console.log('Postal labels: filters, scoped selection, partial failure/retry, preview, escaping and A4 layout passed.');
+  console.log(`Postal labels for ${panel}: filters, scoped selection, partial failure/retry, preview, escaping and A4 layout passed.`);
 }finally{await browser?.close();server.close();}

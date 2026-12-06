@@ -40,7 +40,8 @@ RUN --mount=type=cache,target=/app/apps/publisher-panel/.next/cache npm run buil
 # server.js stays at apps/publisher-panel/server.js, node_modules at /app).
 RUN mkdir -p /out/apps/publisher-panel/.next \
  && cp -a .next/standalone/. /out/ \
- && cp -a .next/static /out/apps/publisher-panel/.next/static
+ && cp -a .next/static /out/apps/publisher-panel/.next/static \
+ && cp -a public /out/apps/publisher-panel/public
 
 FROM node:22-alpine AS runtime
 WORKDIR /app

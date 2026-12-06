@@ -143,12 +143,23 @@ export class InstallmentsService {
       const totalWithFees =
         item.lineTotalToman + totalInterest + fixedFee * BigInt(count);
 
-      const amounts = this.splitAmount(totalWithFees, count);
+      const advance = numberOffset === 0 && plan.advancePercent != null
+        ? totalWithFees * BigInt(plan.advancePercent) / 100n
+        : null;
+      const amounts = advance === null
+        ? this.splitAmount(totalWithFees, count)
+        : [advance, ...this.splitAmount(totalWithFees - advance, count - 1)];
+      if (plan.isOrderSpecific && amounts.some((amount) => amount <= 0n)) {
+        throw new BadRequestException("مبلغ سفارش برای تعداد اقساط یا درصد پیش‌پرداخت انتخاب‌شده کافی نیست.");
+      }
       const now = new Date();
       // The advance (installment 1) is always today; every later installment
       // follows the product's schedule when one is configured (see
       // buildDueDates), otherwise the historical 30-day step.
-      const dueDates = await this.buildDueDates(db, item, count, now);
+      const interval = plan.intervalMonths;
+      const dueDates = interval == null
+        ? await this.buildDueDates(db, item, count, now)
+        : amounts.map((_, i) => i === 0 ? now : addJalaliMonths(startOfTehranDay(now), i * interval));
 
       await db.paymentInstallment.createMany({
         data: amounts.map((amount, i) => ({

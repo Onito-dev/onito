@@ -28,7 +28,7 @@ const icons = new Map<string, LucideIcon>([
 export function CategoryPillLabel({ name }: { name: string }) {
   const Icon = icons.get(name) ?? Tags;
   return <>
-    <span className={s.icon}><Icon size={15} aria-hidden="true" /></span>
+    <Icon className={s.icon} size={15} aria-hidden="true" />
     <span className={s.label}>{name}</span>
   </>;
 }

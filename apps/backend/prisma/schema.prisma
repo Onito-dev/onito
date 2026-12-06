@@ -787,6 +787,9 @@ model PaymentPlan {
   fixedFeeToman     BigInt? @map("fixed_fee_toman")
   descriptionFa     String? @map("description_fa")
   isActive          Boolean @default(true) @map("is_active")
+  isOrderSpecific   Boolean @default(false) @map("is_order_specific")
+  advancePercent    Int?    @map("advance_percent")
+  intervalMonths    Int?    @map("interval_months")
 
   orderItems    OrderItem[]
   installments  PaymentInstallment[]

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { ProductSalesRow } from "@onito/shared-types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -50,6 +50,10 @@ export class ReportsService {
    * real sales and are broken out as pending. Publisher-scoped.
    */
   async productSales(user: AuthUser, query: Record<string, unknown>) {
+    if (user.roles.includes("publisher") && !user.publisherId &&
+      !user.roles.some(role => role === "admin" || role === "super_admin")) {
+      throw new ForbiddenException("حساب کاربری به ناشر متصل نیست.");
+    }
     const publisherId =
       user.publisherId && user.roles.includes("publisher")
         ? user.publisherId

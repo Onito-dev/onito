@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
-import type { PostalOrder } from "@/lib/postal-labels";
+import type { ApiClient } from "@onito/api-client";
+import type { PostalOrder } from "./postal-labels";
 
 const fields = [
   ["recipientName", "نام گیرنده"],
@@ -15,12 +15,12 @@ const fields = [
 
 export type PostalRecipient = Record<(typeof fields)[number][0], string>;
 
-export default function PostalRecipientEditor({ order, onSaved, onCancel }: {
+export default function PostalRecipientEditor({ updateOrder, order, onSaved, onCancel }: {
+  updateOrder: ApiClient["orders"]["update"];
   order: PostalOrder;
   onSaved: (recipient: PostalRecipient) => void;
   onCancel: () => void;
 }) {
-  const { api } = useAuth();
   const [values, setValues] = useState<PostalRecipient>(() => ({
     recipientName: order.recipientName || order.customerName || "",
     recipientPhone: order.recipientPhone || order.customerPhone || "",
@@ -54,7 +54,7 @@ export default function PostalRecipientEditor({ order, onSaved, onCancel }: {
     setBusy(true);
     setError("");
     try {
-      await api.orders.update(order.orderId, recipient);
+      await updateOrder(order.orderId, recipient);
       onSaved(recipient);
     } catch (err) {
       setError(err instanceof Error ? err.message : "ذخیره اطلاعات گیرنده انجام نشد. دوباره تلاش کنید.");

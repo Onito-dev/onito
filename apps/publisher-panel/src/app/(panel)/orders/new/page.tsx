@@ -21,6 +21,7 @@ import type {
   Product,
   ShippingMethod,
 } from "@onito/shared-types";
+import { customInstallmentTermsSchema } from "@onito/shared-types";
 import type { Paginated } from "@onito/api-client";
 import { useAuth } from "@/context/AuthContext";
 import { formatToman, formatNumberFa, PRODUCT_TYPE } from "@/lib/format";
@@ -45,7 +46,15 @@ interface Line {
   installmentSupported: boolean;
   allowedPlanIds: string[];
   installmentPlanId: string;
+  customInstallments?: {
+    count: string;
+    advancePercent: string;
+    intervalMonths: string;
+  };
 }
+
+const CUSTOM_INSTALLMENTS = "custom";
+const DEFAULT_CUSTOM_INSTALLMENTS = { count: "3", advancePercent: "", intervalMonths: "1" };
 
 /** True when a product cannot be sold through the normal storefront checkout. */
 function isUnavailable(productType: string): boolean {
@@ -115,7 +124,8 @@ export default function NewOrderPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const hasInstallmentLine = lines.some((l) => Boolean(l.installmentPlanId));
+  const hasInstallmentLine = lines.some((line) => line.installmentPlanId || line.customInstallments);
+  const selectedPayMode = hasInstallmentLine ? "receipt" : payMode;
   const hasUnavailableLine = lines.some((l) => isUnavailable(l.productType));
 
   // Load the publisher's active catalog once.
@@ -260,7 +270,7 @@ export default function NewOrderPage() {
     if (!product) return;
     const qty = Math.max(1, Number(addQty) || 1);
     setLines((prev) => {
-      const existing = prev.find((l) => l.productId === product.id && !l.installmentPlanId);
+      const existing = prev.find((l) => l.productId === product.id && !l.installmentPlanId && !l.customInstallments);
       if (existing) {
         return prev.map((l) =>
           l === existing ? { ...l, quantity: Math.min(99, l.quantity + qty) } : l
@@ -289,6 +299,23 @@ export default function NewOrderPage() {
     line.allowedPlanIds.length > 0
       ? plans.filter((p) => line.allowedPlanIds.includes(p.id))
       : plans;
+
+  function chooseInstallmentPlan(lineKey: string, value: string) {
+    const isCustom = value === CUSTOM_INSTALLMENTS;
+    if (value) setPayMode("receipt");
+    setLines((previous) => previous.map((line) => line.key === lineKey ? {
+      ...line,
+      installmentPlanId: isCustom ? "" : value,
+      customInstallments: isCustom ? DEFAULT_CUSTOM_INSTALLMENTS : undefined,
+    } : line));
+  }
+
+  function updateCustomInstallments(lineKey: string, field: keyof typeof DEFAULT_CUSTOM_INSTALLMENTS, value: string) {
+    setLines((previous) => previous.map((line) => line.key === lineKey && line.customInstallments ? {
+      ...line,
+      customInstallments: { ...line.customInstallments, [field]: value },
+    } : line));
+  }
 
   const estimatedTotal = useMemo(() => {
     const items = lines.reduce((sum, l) => sum + l.unitPriceToman * l.quantity, 0);
@@ -327,18 +354,37 @@ export default function NewOrderPage() {
       }
     }
 
+    const items: CreateOrderOnBehalfBody["items"] = [];
+    for (const line of lines) {
+      const item: CreateOrderOnBehalfBody["items"][number] = {
+        productId: line.productId,
+        quantity: line.quantity,
+        shippingMethodId: shippingMethodByGroup[shippingKey(line)],
+      };
+      if (line.installmentPlanId) item.installmentPlanId = line.installmentPlanId;
+      if (line.customInstallments) {
+        const { count, advancePercent, intervalMonths } = line.customInstallments;
+        const terms = customInstallmentTermsSchema.safeParse({
+          installmentCount: Number(count),
+          advancePercent: advancePercent === "" ? undefined : Number(advancePercent),
+          intervalMonths: Number(intervalMonths),
+        });
+        if (!terms.success) {
+          setSubmitError(`شرایط اقساط «${line.titleFa}» را بررسی کنید. تعداد پرداخت‌ها ۲ تا ۶۰، درصد پیش‌پرداخت ۱ تا ۹۹ و فاصلهٔ سررسیدها ۱ تا ۱۲ ماه است.`);
+          return;
+        }
+        item.customInstallmentTerms = terms.data;
+      }
+      items.push(item);
+    }
+
     const body: CreateOrderOnBehalfBody = {
       customerId: selectedCustomer.customerId,
-      items: lines.map((l) => ({
-        productId: l.productId,
-        quantity: l.quantity,
-        shippingMethodId: shippingMethodByGroup[shippingKey(l)],
-        ...(l.installmentPlanId ? { installmentPlanId: l.installmentPlanId } : {}),
-      })),
+      items,
       // Manual override: let the backend accept lines the storefront cannot sell.
       ...(hasUnavailableLine ? { allowUnavailable: true } : {}),
       paymentMethod: "card_to_card",
-      ...(payMode === "paid" && !hasInstallmentLine ? { markAsPaid: true } : {}),
+      ...(selectedPayMode === "paid" ? { markAsPaid: true } : {}),
       ...(addressChoice !== "new"
         ? { addressId: addressChoice }
         : {
@@ -626,27 +672,42 @@ export default function NewOrderPage() {
                       />
                     </td>
                     <td className="px-3 py-2.5">
-                      {line.installmentSupported && plansForLine(line).length > 0 ? (
-                        <select
-                          value={line.installmentPlanId}
-                          onChange={(e) =>
-                            setLines((prev) =>
-                              prev.map((l) =>
-                                l.key === line.key ? { ...l, installmentPlanId: e.target.value } : l
-                              )
-                            )
-                          }
-                          className="w-full max-w-44 rounded-lg border border-slate-300 px-2 py-1.5 text-xs outline-none focus:border-sky-500"
-                        >
-                          <option value="">پرداخت یکجا</option>
-                          {plansForLine(line).map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.nameFa} ({formatNumberFa(p.installmentCount)} قسط)
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                      <select
+                        aria-label={`طرح اقساطی ${line.titleFa}`}
+                        value={line.customInstallments ? CUSTOM_INSTALLMENTS : line.installmentPlanId}
+                        onChange={(event) => chooseInstallmentPlan(line.key, event.target.value)}
+                        className={`${inputCls} min-w-36`}
+                      >
+                        <option value="">پرداخت یکجا</option>
+                        {line.installmentSupported && plansForLine(line).map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {plan.nameFa} ({formatNumberFa(plan.installmentCount)} قسط)
+                          </option>
+                        ))}
+                        <option value={CUSTOM_INSTALLMENTS}>اقساط سفارشی</option>
+                      </select>
+                      {line.customInstallments && (
+                        <div className="mt-2 space-y-2">
+                          <Field label="تعداد پرداخت‌ها (با پیش‌پرداخت)">
+                            <input type="number" min={2} max={60} step={1} className={inputCls}
+                              aria-label={`تعداد پرداخت‌های ${line.titleFa}`}
+                              value={line.customInstallments.count}
+                              onChange={(event) => updateCustomInstallments(line.key, "count", event.target.value)} />
+                          </Field>
+                          <Field label="پیش‌پرداخت (درصد)">
+                            <input type="number" min={1} max={99} step={1} className={inputCls}
+                              aria-label={`درصد پیش‌پرداخت ${line.titleFa}`}
+                              placeholder="سهم برابر"
+                              value={line.customInstallments.advancePercent}
+                              onChange={(event) => updateCustomInstallments(line.key, "advancePercent", event.target.value)} />
+                          </Field>
+                          <Field label="فاصلهٔ سررسیدها (ماه شمسی)">
+                            <input type="number" min={1} max={12} step={1} className={inputCls}
+                              aria-label={`فاصلهٔ سررسیدهای ${line.titleFa}`}
+                              value={line.customInstallments.intervalMonths}
+                              onChange={(event) => updateCustomInstallments(line.key, "intervalMonths", event.target.value)} />
+                          </Field>
+                        </div>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums font-medium text-slate-900">
@@ -808,7 +869,7 @@ export default function NewOrderPage() {
             type="button"
             onClick={() => setPayMode("receipt")}
             className={`rounded-xl border px-3 py-2.5 text-start transition-colors ${
-              payMode === "receipt"
+              selectedPayMode === "receipt"
                 ? "border-violet-500 bg-violet-50 ring-1 ring-violet-200"
                 : "border-slate-200 bg-white hover:bg-slate-50"
             }`}
@@ -825,7 +886,7 @@ export default function NewOrderPage() {
             disabled={hasInstallmentLine}
             onClick={() => setPayMode("paid")}
             className={`rounded-xl border px-3 py-2.5 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              payMode === "paid"
+              selectedPayMode === "paid"
                 ? "border-violet-500 bg-violet-50 ring-1 ring-violet-200"
                 : "border-slate-200 bg-white hover:bg-slate-50"
             }`}

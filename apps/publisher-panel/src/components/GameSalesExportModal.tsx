@@ -77,7 +77,9 @@ export default function GameSalesExportModal({
   onClose,
   panelTitle = "پنل اختصاصی ناشران اونیتو",
 }: GameSalesExportModalProps) {
-  const { api } = useAuth();
+  const { api, me } = useAuth();
+  const canCreatePostalLabels = Boolean(me?.publisherId && me.roles.includes("publisher") &&
+    me.permissions.includes("reports.read"));
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -728,6 +730,11 @@ export default function GameSalesExportModal({
             <div className="p-8 text-center text-xs text-slate-500">اطلاعاتی یافت نشد.</div>
           ) : (
             <>
+              {canCreatePostalLabels && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+                <div><h3 className="font-bold text-slate-900">ساخت برچسب پستی</h3><p className="mt-1 text-xs leading-6 text-slate-600">انتخاب سفارش‌ها، تنظیم کارت و چاپ در صفحه‌ای مستقل</p></div>
+                <a href={`/products/${encodeURIComponent(product.id)}/postal-labels`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800"><Printer size={18} aria-hidden="true" />ساخت برچسب در صفحه جدید</a>
+              </div>}
+
               {/* ── Official Notice Banner (بالای صفحه در دید) ── */}
               <div className="rounded-2xl border border-purple-200 bg-purple-50/90 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
                 <div className="space-y-1">
