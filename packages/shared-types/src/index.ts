@@ -1064,9 +1064,13 @@ export const addOrderItemBodySchema = z.object({
   campaignTierId: uuid().optional(),
   quantity: z.number().int().positive().max(99),
   installmentPlanId: uuid().optional(),
+  customInstallmentTerms: customInstallmentTermsSchema.optional(),
   addons: z.array(orderItemAddonInputSchema).optional(),
   unitPriceToman: z.number().int().nonnegative().optional(),
-});
+}).refine(
+  (item) => !(item.installmentPlanId && item.customInstallmentTerms),
+  { path: ["customInstallmentTerms"], message: "برای هر قلم تنها یک طرح اقساطی انتخاب کنید." }
+);
 export type AddOrderItemBody = z.infer<typeof addOrderItemBodySchema>;
 
 /**

@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, XCircle, ReceiptText, Plus, Trash2, Puzzle, Pencil, Save, RefreshCcw, RotateCcw, MapPin, MessageSquare } from "lucide-react";
-import type { OrderStatus } from "@onito/shared-types";
+import type { AddOrderItemBody, OrderStatus } from "@onito/shared-types";
+import CustomInstallmentFields, { parseCustomInstallmentDraft, type CustomInstallmentDraft } from "../../../../../../../packages/panel-order-forms/CustomInstallmentFields";
 import { useAuth } from "@/context/AuthContext";
 import { OrderShipmentsEditor } from "@/components/OrderShipmentsEditor";
 import {
@@ -149,6 +150,7 @@ export default function OrderDetailPage() {
   // ── Order editing (only while payment is pending) ──
   const [productOptions, setProductOptions] = useState<{ id: string; titleFa: string }[]>([]);
   const [addProductId, setAddProductId] = useState("");
+  const [addInstallments, setAddInstallments] = useState<CustomInstallmentDraft | null>(null);
   const [addQty, setAddQty] = useState("1");
   const [addCustomPrice, setAddCustomPrice] = useState("");
   const [itemBusy, setItemBusy] = useState(false);
@@ -280,13 +282,19 @@ export default function OrderDetailPage() {
   const addItem = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!addProductId) return;
+      if (!addProductId || itemBusy) return;
+      const terms = addInstallments ? parseCustomInstallmentDraft(addInstallments) : null;
+      if (terms && !terms.success) {
+        setItemError("تعداد پرداخت‌ها، درصد پیش‌پرداخت و فاصلهٔ سررسیدها را بررسی کنید.");
+        return;
+      }
       setItemBusy(true);
       setItemError(null);
       try {
-        const body: { productId: string; quantity: number; unitPriceToman?: number } = {
+        const body: AddOrderItemBody = {
           productId: addProductId,
           quantity: Math.max(1, Number(addQty) || 1),
+          ...(terms ? { customInstallmentTerms: terms.data } : {}),
         };
         if (addCustomPrice.trim()) {
           body.unitPriceToman = Number(addCustomPrice);
@@ -295,6 +303,7 @@ export default function OrderDetailPage() {
         setAddProductId("");
         setAddQty("1");
         setAddCustomPrice("");
+        setAddInstallments(null);
         fetchOrder();
       } catch (err) {
         setItemError(err instanceof Error ? err.message : "خطا در افزودن آیتم");
@@ -302,7 +311,7 @@ export default function OrderDetailPage() {
         setItemBusy(false);
       }
     },
-    [api, id, addProductId, addQty, addCustomPrice, fetchOrder]
+    [api, id, addProductId, addQty, addCustomPrice, addInstallments, itemBusy, fetchOrder]
   );
 
   const removeItem = useCallback(
@@ -760,6 +769,7 @@ export default function OrderDetailPage() {
                 <div className="min-w-48 flex-1">
                   <label className="mb-1 block text-[11px] font-semibold text-slate-500">افزودن آیتم جدید</label>
                   <select
+                    aria-label="انتخاب محصول"
                     value={addProductId}
                     onChange={(e) => setAddProductId(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-sky-400"
@@ -793,6 +803,7 @@ export default function OrderDetailPage() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs tabular-nums outline-none focus:border-sky-400"
                   />
                 </div>
+                <CustomInstallmentFields draft={addInstallments} onChange={setAddInstallments} disabled={itemBusy} />
                 <button
                   type="submit"
                   disabled={itemBusy || !addProductId}

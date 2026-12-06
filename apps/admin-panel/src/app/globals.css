@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "../../";
 @source "../../../../packages/panel-postal-labels";
+@source "../../../../packages/panel-order-forms";
 
 /* Admin panel design language: light, data-focused, desktop-first.
    Intentionally distinct from the storefront's dark immersive theme. */

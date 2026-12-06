@@ -3,12 +3,14 @@ import { resolveProductEdition } from '@onito/shared-types';
 import { readAttribution } from '../torob/torob-security';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type {
+  AddOrderItemBody,
   CreateOrderBody,
   CreateOrderCustomerBody,
   CreateOrderOnBehalfBody,
@@ -97,6 +99,18 @@ export class OrdersService {
     private readonly digipay: DigipayService,
     private readonly payments: PaymentsService,
   ) {}
+
+  private createOrderSpecificPlan(tx: Prisma.TransactionClient, terms: CustomInstallmentTerms) {
+    return tx.paymentPlan.create({
+      data: {
+        slug: `order-${randomUUID()}`,
+        nameFa: "اقساط سفارشی",
+        isOrderSpecific: true,
+        ...terms,
+      },
+      select: { id: true },
+    });
+  }
 
   // ── Addon resolution (server-side pricing) ─────────────────────────
 
@@ -1291,15 +1305,7 @@ export class OrdersService {
       // Private plans are saved atomically with the order and its schedule.
       for (const item of resolvedItems) {
         if (!item.customInstallmentTerms) continue;
-        const plan = await tx.paymentPlan.create({
-          data: {
-            slug: `order-${randomUUID()}`,
-            nameFa: "اقساط سفارشی",
-            isOrderSpecific: true,
-            ...item.customInstallmentTerms,
-          },
-          select: { id: true },
-        });
+        const plan = await this.createOrderSpecificPlan(tx, item.customInstallmentTerms);
         item.installmentPlanId = plan.id;
       }
 
@@ -2021,15 +2027,7 @@ export class OrdersService {
    */
   async addItem(
     id: string,
-    body: {
-      productId: string;
-      quantity: number;
-      campaignId?: string;
-      campaignTierId?: string;
-      installmentPlanId?: string;
-      addons?: { addonId: string; quantity: number }[];
-      unitPriceToman?: number;
-    },
+    body: AddOrderItemBody,
     user: AuthUser,
     ip?: string
   ) {
@@ -2051,6 +2049,7 @@ export class OrdersService {
         throw new ForbiddenException("دسترسی غیرمجاز — این سفارش شامل محصولات شما نیست.");
       }
     }
+    if (body.customInstallmentTerms) assertOrderAcceptsPayment(order);
     if (['torob_pay', 'digipay'].includes(order.paymentMethod)) throw new BadRequestException('ویرایش مبلغ سفارش درگاه ممکن نیست؛ از استرداد پرداخت استفاده کنید.');
     if (!EDITABLE_PAYMENT_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException(
@@ -2141,6 +2140,10 @@ export class OrdersService {
       unitPriceToman * BigInt(body.quantity) + addonsTotalToman;
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const { customInstallmentTerms } = body;
+      const installmentPlanId = customInstallmentTerms
+        ? (await this.createOrderSpecificPlan(tx, customInstallmentTerms)).id
+        : body.installmentPlanId;
       const item = await tx.orderItem.create({
         data: {
           orderId: id,
@@ -2159,7 +2162,7 @@ export class OrdersService {
           hasAddons: addonLines.length > 0,
           campaignId: body.campaignId,
           campaignTierId: body.campaignTierId,
-          installmentPlanId: body.installmentPlanId,
+          installmentPlanId,
           addonLines: {
             create: addonLines.map((a) => ({
               addonId: a.addonId,
@@ -2180,25 +2183,36 @@ export class OrdersService {
       const finalPayableToman = totalItemsToman + order.shippingFeeToman - discount;
 
       const o = await tx.order.update({
-        where: { id },
+        where: {
+          id,
+          totalItemsToman: order.totalItemsToman,
+          discountToman: order.discountToman,
+          shippingFeeToman: order.shippingFeeToman,
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+        },
         data: { totalItemsToman, discountToman: discount, finalPayableToman },
+      }).catch((error: unknown) => {
+        if ((error as { code?: string })?.code === "P2025") {
+          throw new ConflictException("سفارش هم‌زمان تغییر کرده است. جزئیات را دوباره بارگذاری کنید.");
+        }
+        throw error;
       });
 
-      // Installment handling: when the order has pending installments,
-      // distribute the added line's amount across the remaining installments.
-      const merged = await this.installments.mergeIntoPending(
+      // Custom terms schedule this line independently of existing installments.
+      const merged = !customInstallmentTerms && await this.installments.mergeIntoPending(
         id,
-        { installmentPlanId: body.installmentPlanId, lineTotalToman },
+        { installmentPlanId, lineTotalToman },
         tx
       );
-      if (!merged && body.installmentPlanId) {
+      if (!merged && installmentPlanId) {
         await this.installments.generateForOrderItems(
           id,
           [
             {
               id: item.id,
               lineTotalToman,
-              installmentPlanId: body.installmentPlanId,
+              installmentPlanId,
               productId: product.id,
             },
           ],
@@ -2243,6 +2257,7 @@ export class OrdersService {
       newValue: {
         productId: product.id,
         quantity: body.quantity,
+        ...(body.customInstallmentTerms ? { customInstallmentTerms: body.customInstallmentTerms } : {}),
         lineTotalToman: Number(lineTotalToman),
         finalPayableToman: Number(updated.finalPayableToman),
       },
