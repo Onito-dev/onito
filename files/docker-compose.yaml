@@ -1,0 +1,177 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    image: onito/backend
+    # Tini reaps zombie processes and forwards SIGTERM, so `docker compose stop`
+    # shuts the Node process down gracefully instead of waiting for the timeout.
+    init: true
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: '${DATABASE_URL:?set in .env}'
+      JWT_SECRET: '${JWT_SECRET:?set in .env}'
+      JWT_EXPIRES_IN: '${JWT_EXPIRES_IN:-15m}'
+      REFRESH_SECRET: '${REFRESH_SECRET:?set in .env}'
+      REFRESH_EXPIRES_IN: '${REFRESH_EXPIRES_IN:-7d}'
+      COOKIE_SECRET: '${COOKIE_SECRET:?set in .env}'
+      # Reverse proxies in front of the API: 1 = Traefik, 2 = ArvanCloud + Traefik.
+      TRUST_PROXY_HOPS: '${TRUST_PROXY_HOPS:-1}'
+      CORS_ORIGINS: '${CORS_ORIGINS:-https://new.onito.ir,https://panel.onito.ir,https://admin.onito.ir,https://publisher.onito.ir}'
+      # Customer OTP login is gateway-only (no local fallback): NODE_ENV is
+      # production here, so the backend refuses to boot without all three.
+      OTP_GATEWAY_URL: '${OTP_GATEWAY_URL:-}'
+      OTP_GATEWAY_API_KEY: '${OTP_GATEWAY_API_KEY:-}'
+      OTP_GATEWAY_API_SECRET: '${OTP_GATEWAY_API_SECRET:-}'
+      DIGIPAY_CLIENT_ID: '${DIGIPAY_CLIENT_ID:-}'
+      DIGIPAY_CLIENT_SECRET: '${DIGIPAY_CLIENT_SECRET:-}'
+      DIGIPAY_USERNAME: '${DIGIPAY_USERNAME:-}'
+      DIGIPAY_PASSWORD: '${DIGIPAY_PASSWORD:-}'
+      DIGIPAY_RETURN_URL: '${DIGIPAY_RETURN_URL:-https://onito.ir/api/payments/digipay/callback}'
+      TOROB_PAY_CLIENT_ID: '${TOROB_PAY_CLIENT_ID:-}'
+      TOROB_PAY_CLIENT_SECRET: '${TOROB_PAY_CLIENT_SECRET:-}'
+      TOROB_PAY_USERNAME: '${TOROB_PAY_USERNAME:-}'
+      TOROB_PAY_PASSWORD: '${TOROB_PAY_PASSWORD:-}'
+      TOROB_PAY_RETURN_URL: '${TOROB_PAY_RETURN_URL:-https://onito.ir/api/payments/torob-pay/callback}'
+      # The backend runs `prisma migrate deploy` on startup so an image never
+      # boots against a stale schema. Set RUN_MIGRATIONS=false when a separate
+      # release job owns migrations (see docs/deploy-docker.md).
+      RUN_MIGRATIONS: '${RUN_MIGRATIONS:-true}'
+      # P3009 repairs: the entrypoint baselines or rolls back a failed migration
+      # whose state it can prove from the database, instead of dying on it. See
+      # "A migration is recorded as failed" in docs/deploy-docker.md; off stops
+      # the deploy and prints the resolve commands for a human instead.
+      MIGRATE_RECOVERY: '${MIGRATE_RECOVERY:-auto}'
+      MIGRATE_MAX_ATTEMPTS: '${MIGRATE_MAX_ATTEMPTS:-6}'
+      MIGRATE_MAX_RECOVERY_ROUNDS: '${MIGRATE_MAX_RECOVERY_ROUNDS:-6}'
+      # Uploaded product images. MUST match the volume below — the directory
+      # lives in the container's writable layer, so without the mount every
+      # redeploy deletes every picture the panels uploaded.
+      UPLOAD_DIR: '${UPLOAD_DIR:-/app/apps/backend/uploads}'
+      # Origin used in the URLs the upload endpoint returns. Leave empty to use
+      # the host the caller reached us on (works behind Traefik); set it when
+      # the panels and the API are reached on different hosts.
+      UPLOAD_PUBLIC_BASE_URL: '${UPLOAD_PUBLIC_BASE_URL:-}'
+    ports:
+      # Loopback only: Traefik reaches the container over the network, and a
+      # public port would let anyone skip the proxy (and forge X-Forwarded-For).
+      - '127.0.0.1:4000:4000'
+    networks:
+      - coolify
+    volumes:
+      - backend-uploads:/app/apps/backend/uploads
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:4000/api/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  storefront:
+    build:
+      context: .
+      dockerfile: docker/store.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: '${STOREFRONT_NEXT_PUBLIC_API_URL:-https://api.onito.ir/api}'
+        SITE_URL: '${STOREFRONT_SITE_URL:-https://onito.ir}'
+        SITE_INDEXABLE: '${STOREFRONT_SITE_INDEXABLE:-true}'
+    image: onito/storefront
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      BACKEND_URL: 'http://backend:4000'
+      SITE_URL: '${STOREFRONT_SITE_URL:-https://onito.ir}'
+      SITE_INDEXABLE: '${STOREFRONT_SITE_INDEXABLE:-true}'
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - '127.0.0.1:3000:3000'
+    networks:
+      - coolify
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:3000/api/health'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  admin:
+    build:
+      context: .
+      dockerfile: docker/admin-panel.Dockerfile
+      args:
+        # Empty by default → the panel calls the API same-origin via the
+        # /backend-api proxy (no CORS, no public API domain needed).
+        # Set PANELS_NEXT_PUBLIC_API_URL (e.g. https://api.onito.ir/api) to
+        # bake an absolute base into the client bundle instead.
+        NEXT_PUBLIC_API_URL: '${PANELS_NEXT_PUBLIC_API_URL:-}'
+    image: onito/admin-panel
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      # Runtime address of the backend for the /backend-api proxy
+      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
+      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
+    ports:
+      - '127.0.0.1:3001:3001'
+    networks:
+      - coolify
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:3001/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  publisher:
+    build:
+      context: .
+      dockerfile: docker/publisher-panel.Dockerfile
+    image: onito/publisher-panel
+    init: true
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      # Runtime address of the backend for the /backend-api proxy
+      BACKEND_INTERNAL_URL: '${BACKEND_INTERNAL_URL:-http://backend:4000}'
+      BACKEND_URL: '${BACKEND_URL:-https://api.onito.ir}'
+    ports:
+      - '127.0.0.1:3002:3002'
+    networks:
+      - coolify
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'node -e "fetch(''http://127.0.0.1:3002/'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  coolify:
+    external: true
+
+volumes:
+  # Product images uploaded from the admin/publisher panels: a named volume so
+  # `docker compose up --build` keeps them instead of wiping the whole catalog's
+  # media on every deploy.
+  backend-uploads:
+

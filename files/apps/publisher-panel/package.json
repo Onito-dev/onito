@@ -1,0 +1,31 @@
+{
+  "name": "@onito/publisher-panel",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 0.0.0.0 -p 3002",
+    "build": "next build",
+    "start": "next start --hostname 0.0.0.0 -p 3002",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@onito/api-client": "*",
+    "@onito/logger": "*",
+    "@onito/shared-types": "*",
+    "@tailwindcss/postcss": "^4.3.3",
+    "lucide-react": "^0.546.0",
+    "next": "^16.4.5",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-multi-date-picker": "^4.5.2",
+    "tailwindcss": "^4.3.3",
+    "@onito/rich-text": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "typescript": "~5.8.2"
+  }
+}
