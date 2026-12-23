@@ -67,7 +67,7 @@ async function proxy(
     method: req.method,
     headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(path[1]==="community" ? 160_000 : 30_000),
     body: bodyBuffer,
   };
 
@@ -81,7 +81,7 @@ async function proxy(
       // Automatic Fallback: If primary was an internal address (like http://backend:4000) that failed,
       // and public domain is different, try public domain fallback https://api.onito.ir
       const publicFallback = "https://api.onito.ir";
-      if (!baseWithoutApi.includes("api.onito.ir")) {
+      if (path[1]!=="community" && !baseWithoutApi.includes("api.onito.ir")) {
         const fallbackUrl = `${publicFallback}/api/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
         // eslint-disable-next-line no-console
         console.warn(`[Admin Proxy] Primary ${primaryUrl} failed (${(primaryErr as Error).message}), attempting fallback to ${fallbackUrl}...`);

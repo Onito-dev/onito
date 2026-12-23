@@ -1,0 +1,7 @@
+import { BookOpen,Boxes,Headphones,LayoutDashboard,ScrollText,Table2,LibraryBig,Settings2,Dices,Database,Award } from 'lucide-react';
+import {can,type Me} from '@/community/lib/client';
+export const nav=[{id:'studio',label:'استودیوی سازنده',icon:BookOpen,permission:''},{id:'',label:'نمای کلی',icon:LayoutDashboard,permission:''},{id:'games',label:'بانک بازی‌ها',icon:Boxes,permission:'community.games.read'},{id:'music',label:'موسیقی بردگیم',icon:Headphones,permission:'music.moderate'},{id:'rewards',label:'مدال‌ها و جوایز',icon:Award,permission:'rewards.read'},{id:'sessions',label:'میزها و سشن‌ها',icon:Table2,permission:'community.sessions.read'},{id:'scoring',label:'بسته‌های امتیازشمار',icon:Dices,permission:'community.games.read'},{id:'bgg',label:'بانک جهانی و هوش مصنوعی',icon:Database,permission:'community.bgg.manage'},{id:'creators',label:'سازنده‌ها و محتوا',icon:BookOpen,permission:'community.games.publish'},{id:'articles',label:'تحریریه و محتوا',icon:BookOpen,permission:'community.articles.read'},{id:'shelf',label:'کلکسیون و همگام‌سازی',icon:LibraryBig,permission:'community.shelf.read'},{id:'audit',label:'فعالیت مدیران',icon:ScrollText,permission:'community.audit.read'},{id:'inventory',label:'قابلیت‌ها و سرویس‌ها',icon:Settings2,permission:''}];
+export function availableSections(me:Me){
+ const isAdmin=me.roles.some(role=>role==='admin'||role==='super_admin');
+ return nav.filter(item=>(item.id!=='rewards'||isAdmin)&&(!item.permission||can(me,item.permission)||item.id==='scoring'&&can(me,'community.scoring.write')));
+}

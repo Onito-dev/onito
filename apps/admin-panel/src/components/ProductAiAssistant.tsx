@@ -26,7 +26,7 @@ export default function ProductAiAssistant() {
   const [cover, setCover] = useState("");
   const [imageErrors, setImageErrors] = useState<Record<string, string>>({});
   const [imageUrl, setImageUrl] = useState("");
-  const [busy, setBusy] = useState<"research" | "parse" | "images" | null>(null);
+  const [busy, setBusy] = useState<"generate" | "research" | "parse" | "images" | null>(null);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -69,6 +69,22 @@ export default function ProductAiAssistant() {
       else setError("هیچ‌کدام از منابع قابل خواندن نبود. خطای هر سایت را بررسی و لینک‌ها را اصلاح کنید.");
     } catch (err) { setError(message(err)); }
     finally { operationRef.current = false; setBusy(null); }
+  }
+
+  async function generateProduct() {
+    if (!research?.prompt || operationRef.current) return;
+    operationRef.current = true;
+    setBusy("generate");
+    setError("");
+    try {
+      const result = await api.request<ProductAiResult>("/v1/community/admin/ai/product", {
+        method:"POST",body:JSON.stringify({prompt:research.prompt})
+      });
+      setResponse(JSON.stringify(result,null,2));
+      setParsed(null);
+      goTo(2);
+    } catch (error) { setError(message(error)); }
+    finally { operationRef.current=false;setBusy(null); }
   }
 
   async function copyPrompt() {
@@ -154,7 +170,7 @@ export default function ProductAiAssistant() {
         <Link href="/products" aria-label="بازگشت به محصولات" className={`${ghostBtn} ${actionCls} min-w-11`}><ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
         <div>
           <h1 ref={headingRef} tabIndex={-1} className="flex items-center gap-2 text-xl font-bold text-slate-900 outline-none"><Sparkles aria-hidden="true" className="h-5 w-5 text-violet-600" />ساخت محصول با هوش مصنوعی</h1>
-          <p className="mt-2 text-sm leading-7 text-slate-600">منابع را بدهید، پرامپت را در هوش مصنوعی دلخواه اجرا کنید و پاسخ را برای ساخت محصول برگردانید.</p>
+          <p className="mt-2 text-sm leading-7 text-slate-600">منابع را وارد کنید. پیش‌نویس را با سرویس مرکزی بسازید یا پاسخ مدل دلخواهتان را دستی وارد کنید.</p>
         </div>
       </header>
 
@@ -179,9 +195,14 @@ export default function ProductAiAssistant() {
       {step === 1 && research && <section className={`${panelCls} space-y-5`}>
         <div><h2 className="font-bold text-slate-900">پرامپت آماده برای {research.gameName}</h2><p className="mt-2 text-sm leading-7 text-slate-600">این پرامپت شامل متن واقعی منابع، مشخصات محصول و دستور نگارش فارسی و سئو است. آن را در هوش مصنوعی دلخواه اجرا کنید و خروجی JSON را کامل برگردانید.</p></div>
         <SourceResults research={research} />
-        <div className="flex flex-wrap gap-2"><button type="button" onClick={copyPrompt} className={`${primaryBtn} ${actionCls}`}>{copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}{copied ? "کپی شد" : "کپی پرامپت"}</button><button type="button" onClick={savePrompt} className={`${ghostBtn} ${actionCls}`}><Download aria-hidden="true" className="h-4 w-4" />دریافت فایل پرامپت</button></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={!!busy} onClick={generateProduct} className={`${primaryBtn} ${actionCls}`}>
+            {busy==="generate"?<Spinner/>:<Sparkles size={16}/>} تولید با سرویس مرکزی
+          </button>
+          <Link className={ghostBtn} href="/community/ai" target="_blank">تنظیمات هوش مصنوعی</Link>
+          <button type="button" onClick={copyPrompt} className={`${primaryBtn} ${actionCls}`}>{copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}{copied ? "کپی شد" : "کپی پرامپت"}</button><button type="button" onClick={savePrompt} className={`${ghostBtn} ${actionCls}`}><Download aria-hidden="true" className="h-4 w-4" />دریافت فایل پرامپت</button></div>
         <Field label="متن کامل پرامپت"><textarea readOnly rows={12} value={research.prompt} className={`${inputCls} resize-y bg-slate-50 leading-7`} onFocus={event => event.target.select()} /></Field>
-        <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => goTo(0)} className={`${ghostBtn} ${actionCls}`}>اصلاح منابع</button><button type="button" onClick={() => goTo(2)} className={`${primaryBtn} ${actionCls}`}><FileJson aria-hidden="true" className="h-4 w-4" />پاسخ هوش مصنوعی را دارم</button></div>
+        <div className="flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4"><button type="button" disabled={!!busy} onClick={() => goTo(0)} className={`${ghostBtn} ${actionCls}`}>اصلاح منابع</button><button type="button" disabled={!!busy} onClick={() => goTo(2)} className={`${primaryBtn} ${actionCls}`}><FileJson aria-hidden="true" className="h-4 w-4" />پاسخ هوش مصنوعی را دارم</button></div>
       </section>}
 
       {step === 2 && <>
