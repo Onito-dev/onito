@@ -12,6 +12,13 @@ datasource db {
 // ═════════════════════════════════════════════════════════════════════════
 
 model User {
+  creatorApproval CommunityCreatorApproval?
+  creatorGameComments CommunityGameComment[]
+  creatorProfile CommunityCreator? @relation("CreatorOwner")
+  creatorMemberships CommunityCreatorMember[]
+  creatorFollows CommunityCreatorFollow[]
+  creatorPosts CommunityCreatorPost[] @relation("CreatorPostAuthor")
+  creatorModeration CommunityCreatorModeration[] @relation("CreatorModerator")
   rewardClaims RewardClaim[]
   publisherGoldReceived PublisherGoldAward[] @relation("PublisherGoldRecipient")
   publisherGoldGranted  PublisherGoldAward[] @relation("PublisherGoldIssuer")
@@ -1546,6 +1553,8 @@ model MusicFile {
 
 /// Canonical community Game or Article. Commercial Product is never reused as Game.
 model CommunityDocument {
+  creatorGameComments CommunityGameComment[]
+  creatorPosts CommunityCreatorPost[]
   id String @id @db.Uuid
   kind String
   slug String
@@ -1561,6 +1570,7 @@ model CommunityDocument {
   @@map("community_documents")
 }
 model CommunityEdition {
+  creatorPosts CommunityCreatorPost[]
   id String @id @db.Uuid
   gameId String @map("game_id") @db.Uuid
   name String
@@ -1569,6 +1579,9 @@ model CommunityEdition {
   year Int?
   producerName String? @map("producer_name")
   removedAt DateTime? @map("removed_at") @db.Timestamptz()
+  strengths String[] @default([])
+  weaknesses String[] @default([])
+  fixedBugs String[] @default([]) @map("fixed_bugs")
   @@index([gameId])
   @@map("community_editions")
 }
@@ -1704,4 +1717,138 @@ model RewardClaim {
   @@id([medalId, userId])
   @@index([userId])
   @@map("reward_claims")
+}
+
+model CommunityEditionReview {
+  editionId String   @map("edition_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  body      String
+  images    String[] @default([])
+  status    String   @default("pending")
+  revision  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@id([editionId, userId])
+  @@index([editionId, status, updatedAt])
+  @@index([userId])
+  @@map("community_edition_reviews")
+}
+
+// Community creator content models
+model CommunityCreator {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerId String? @unique @map("owner_id") @db.Uuid
+  owner User? @relation("CreatorOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  name String
+  bio String @default("")
+  avatar String?
+  banner String?
+  team Boolean @default(false)
+  publicProfile Boolean @default(true) @map("public_profile")
+  trusted Boolean @default(false)
+  members CommunityCreatorMember[]
+  followers CommunityCreatorFollow[]
+  posts CommunityCreatorPost[]
+  playlists CommunityCreatorPlaylist[]
+  @@map("community_creators")
+}
+
+model CommunityCreatorMember {
+  creatorId String @map("creator_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  creator CommunityCreator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([creatorId, userId])
+  @@index([userId, creatorId], map: "community_creator_members_user")
+  @@map("community_creator_members")
+}
+
+model CommunityCreatorFollow {
+  userId String @map("user_id") @db.Uuid
+  creatorId String @map("creator_id") @db.Uuid
+  creator CommunityCreator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, creatorId])
+  @@index([creatorId], map: "community_creator_follows_creator")
+  @@map("community_creator_follows")
+}
+
+model CommunityCreatorPost {
+  id String @id @db.Uuid
+  creatorId String @map("creator_id") @db.Uuid
+  authorId String? @map("author_id") @db.Uuid
+  gameId String @map("game_id") @db.Uuid
+  editionId String? @map("edition_id") @db.Uuid
+  creator CommunityCreator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  author User? @relation("CreatorPostAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  game CommunityDocument @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  edition CommunityEdition? @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  kind String
+  title String
+  body String @default("")
+  language String
+  url String?
+  image String?
+  thumbnail String?
+  durationMinutes Int? @map("duration_minutes")
+  status String @default("pending")
+  featured Boolean @default(false)
+  reason String?
+  revision Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  publishedAt DateTime? @map("published_at") @db.Timestamptz()
+  history CommunityCreatorModeration[]
+  @@index([gameId, status, publishedAt(sort: Desc)], map: "community_creator_posts_game")
+  @@index([creatorId, status, publishedAt(sort: Desc)], map: "community_creator_posts_creator")
+  @@index([status, createdAt(sort: Desc)], map: "community_creator_posts_queue")
+  @@map("community_creator_posts")
+}
+
+model CommunityCreatorModeration {
+  postId String @map("post_id") @db.Uuid
+  revision Int
+  actorId String? @map("actor_id") @db.Uuid
+  post CommunityCreatorPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  actor User? @relation("CreatorModerator", fields: [actorId], references: [id], onDelete: SetNull)
+  status String
+  featured Boolean
+  reason String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  @@id([postId, revision])
+  @@map("community_creator_moderation")
+}
+
+// Community creator channel extensions
+model CommunityCreatorApproval {
+  userId String @id @map("user_id") @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("community_creator_approvals")
+}
+
+model CommunityCreatorPlaylist {
+  id String @id @db.Uuid
+  creatorId String @map("creator_id") @db.Uuid
+  creator CommunityCreator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title String
+  description String @default("")
+  postIds String[] @default([]) @map("post_ids") @db.Uuid
+  publicPlaylist Boolean @default(false) @map("public_playlist")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz()
+  @@index([creatorId], map: "community_creator_playlists_creator")
+  @@map("community_creator_playlists")
+}
+
+model CommunityGameComment {
+  id String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gameId String @map("game_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  game CommunityDocument @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body String
+  hidden Boolean @default(false)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz()
+  @@id([gameId, userId])
+  @@index([gameId, hidden, updatedAt(sort: Desc)], map: "community_game_comments_listing")
+  @@map("community_game_comments")
 }

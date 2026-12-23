@@ -122,10 +122,11 @@ async function bootstrap() {
   assertProductionConfig();
 
   const port = configuration().port;
-  await app.listen(port, "0.0.0.0");
+  const host = process.env.ONITO_LOOPBACK_ONLY === "true" ? "127.0.0.1" : "0.0.0.0";
+  await app.listen(port, host);
   backendLogger.info(`NestJS backend listening on port ${port}`, { port });
   // eslint-disable-next-line no-console
-  console.log(`NestJS backend (Fastify adapter) listening on http://0.0.0.0:${port}`);
+  console.log(`NestJS backend (Fastify adapter) listening on http://${host}:${port}`);
 }
 
 bootstrap();

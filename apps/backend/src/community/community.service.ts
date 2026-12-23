@@ -1,13 +1,16 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type CommunityDocument } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { SCORING_PACKS } from '../sessions/scoring-engine';
 import { gameSchema, articleSchema, gameDraftSchema, articleDraftSchema, gameImportSchema, querySchema, saveSchema, gameRemovalSchema, gamesRemovalSchema, linksSchema, musicEditSchema, supportSchema, bindingSchema } from './community.schema';
 import { CommunityBggService } from './community-bgg.service';
 type Tx = Prisma.TransactionClient;
-type EditionRating = { id: string; name: string; producerName: string | null; language: string; year: number | null; averageRating: number | null; ratingCount: number; myRating: number | null };
+type EditionRating = { id: string; name: string; producerName: string | null; language: string; year: number | null; averageRating: number | null; ratingCount: number; myRating: number | null; strengths: string[]; weaknesses: string[]; fixedBugs: string[] };
+const reviewPageSize = 5;
+const reviewContent = { body: true, images: true, createdAt: true } as const;
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 export const permits = (u: AuthUser, p: string) => u.roles.some(r => ['admin','super_admin'].includes(r)) || u.permissions.includes(p);
 const permission = (kind: string, operation: string) => `community.${kind === 'game' ? 'games' : 'articles'}.${operation}`;
@@ -73,7 +76,7 @@ export class CommunityService {
    this.db.communityEdition.findMany({
     where: { gameId: id, removedAt: null },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    select: { id: true, name: true, producerName: true, language: true, publisherId: true, year: true },
+    select: { id: true, name: true, producerName: true, language: true, publisherId: true, year: true, strengths: true, weaknesses: true, fixedBugs: true },
    }),
    this.db.communityGameProduct.findMany({ where: { gameId: id }, select: { productId: true, editionId: true } }),
   ]);
@@ -344,6 +347,7 @@ export class CommunityService {
  private editionRatings(db: Pick<Tx, '$queryRaw'>, slug: string, userId?: string, editionId?: string) {
   return db.$queryRaw<EditionRating[]>`
    SELECT e.id, e.name, coalesce(e.producer_name, p.name_fa) AS "producerName", e.language, e.year,
+    e.strengths, e.weaknesses, e.fixed_bugs AS "fixedBugs",
     round(avg(r.rating), 1)::double precision AS "averageRating",
     count(r.rating)::int AS "ratingCount",
     max(r.rating) FILTER (WHERE r.user_id = ${userId ?? null}::uuid)::int AS "myRating"
@@ -361,9 +365,13 @@ export class CommunityService {
   await this.releaseDue();
   return this.editionRatings(this.db, slug, userId);
  }
- async rateEdition(slug: string, editionId: string, userId: string, rating: number) {
+ async publicEdition(slug: string, editionId: string, userId?: string) {
   await this.releaseDue();
-  return this.db.$transaction(async tx => {
+  const [edition] = await this.editionRatings(this.db, slug, userId, editionId);
+  if (!edition) throw new NotFoundException('نسخهٔ بازی پیدا نشد.');
+  return edition;
+ }
+ private async lockPublicEdition(tx: Tx, slug: string, editionId: string) {
    // Take the game lock first, matching the order used by the edition editor.
    const [game] = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM community_documents
@@ -377,15 +385,109 @@ export class CommunityService {
     FOR UPDATE
    `;
    if (!edition) throw new NotFoundException('نسخهٔ بازی پیدا نشد.');
+   return edition.id;
+ }
+ async rateEdition(slug: string, editionId: string, userId: string, rating: number) {
+  await this.releaseDue();
+  return this.db.$transaction(async tx => {
+   const id = await this.lockPublicEdition(tx, slug, editionId);
    await tx.$executeRaw`
     INSERT INTO community_edition_ratings (edition_id, user_id, rating)
-    VALUES (${edition.id}::uuid, ${userId}::uuid, ${rating}::smallint)
+    VALUES (${id}::uuid, ${userId}::uuid, ${rating}::smallint)
     ON CONFLICT (edition_id, user_id) DO UPDATE
     SET rating = EXCLUDED.rating, updated_at = now()
     WHERE community_edition_ratings.rating <> EXCLUDED.rating
    `;
    const [updated] = await this.editionRatings(tx, slug, userId, editionId);
    return updated;
+  });
+ }
+ private async reviewAuthors(rows: { userId: string }[]) {
+  const users = await this.db.user.findMany({
+   where: { id: { in: rows.map(row => row.userId) } },
+   select: { id: true, displayName: true },
+  });
+  return new Map(users.map(user => [user.id, user.displayName]));
+ }
+ async publicEditionReviews(slug: string, editionId: string, page: number, userId?: string) {
+  const { id } = await this.publicEdition(slug, editionId);
+  const where = { editionId: id, status: 'approved' };
+  const [rows, total, mine] = await Promise.all([
+   this.db.communityEditionReview.findMany({
+    where, select: { ...reviewContent, userId: true }, orderBy: [{ updatedAt: 'desc' }, { userId: 'asc' }],
+    skip: (page - 1) * reviewPageSize, take: reviewPageSize,
+   }),
+   this.db.communityEditionReview.count({ where }),
+   userId ? this.db.communityEditionReview.findUnique({
+    where: { editionId_userId: { editionId: id, userId } }, select: { body: true, images: true, status: true },
+   }) : null,
+  ]);
+  const authors = await this.reviewAuthors(rows);
+  return {
+   reviews: rows.map(({ userId, ...row }) => ({ ...row, author: authors.get(userId) || 'بازیکن اونیتو' })),
+   totalPages: Math.ceil(total / reviewPageSize), mine,
+  };
+ }
+ async saveEditionReview(slug: string, editionId: string, userId: string, body: { body: string; images: string[] }) {
+  await this.publicEdition(slug, editionId);
+  const images = await Promise.all(body.images.map(async image => {
+   try {
+    const input = Buffer.from(image.slice('data:image/webp;base64,'.length), 'base64');
+    const bitmap = sharp(input, { limitInputPixels: 1440000 });
+    const metadata = await bitmap.metadata();
+    if (metadata.format !== 'webp' || (metadata.pages ?? 1) > 1) throw Error('Invalid WebP');
+    // Decode before storing the browser-compressed image to reject corrupt or mislabeled files.
+    await bitmap.raw().toBuffer();
+    return image;
+   } catch {
+    throw new BadRequestException('یکی از تصاویر نقد معتبر نیست.');
+   }
+  }));
+  return this.db.$transaction(async tx => {
+   const id = await this.lockPublicEdition(tx, slug, editionId);
+   const key = { editionId: id, userId };
+   const where = { editionId_userId: key };
+   const select = { body: true, images: true, status: true } as const;
+   const existing = await tx.communityEditionReview.findUnique({ where, select });
+   if (existing?.body === body.body && JSON.stringify(existing.images) === JSON.stringify(images)) return existing;
+   return tx.communityEditionReview.upsert({
+    where, select, create: { ...key, body: body.body, images },
+    update: { body: body.body, images, status: 'pending', revision: { increment: 1 } },
+   });
+  });
+ }
+ async editionReviewsForModeration(gameId: string, page: number, status: string) {
+  const editions = await this.db.communityEdition.findMany({
+   where: { gameId, removedAt: null }, select: { id: true, name: true },
+  });
+  const names = new Map(editions.map(edition => [edition.id, edition.name]));
+  const where = { editionId: { in: [...names.keys()] }, status };
+  const [rows, total] = await this.db.$transaction([
+   this.db.communityEditionReview.findMany({
+    where, orderBy: [{ updatedAt: 'desc' }, { editionId: 'asc' }, { userId: 'asc' }],
+    skip: (page - 1) * reviewPageSize, take: reviewPageSize,
+   }),
+   this.db.communityEditionReview.count({ where }),
+  ]);
+  const authors = await this.reviewAuthors(rows);
+  return { data: rows.map(row => ({ ...row, editionName: names.get(row.editionId), author: authors.get(row.userId) || 'بازیکن اونیتو' })),
+   total, page, totalPages: Math.ceil(total / reviewPageSize) };
+ }
+ async moderateEditionReview(gameId: string, editionId: string, userId: string, decision: { status: string; revision: number }, admin: AuthUser) {
+  return this.db.$transaction(async tx => {
+   const [edition] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM community_editions
+    WHERE id = ${editionId}::uuid AND game_id = ${gameId}::uuid AND removed_at IS NULL
+    FOR UPDATE
+   `;
+   if (!edition) throw new NotFoundException('نسخهٔ بازی پیدا نشد.');
+   const result = await tx.communityEditionReview.updateMany({
+    where: { editionId: edition.id, userId, revision: decision.revision },
+    data: { status: decision.status, revision: { increment: 1 } },
+   });
+   if (!result.count) throw new ConflictException('نقد تغییر کرده است. فهرست را دوباره دریافت کنید.');
+   await this.audit(tx, admin, 'edition.review.moderate', 'community_edition', edition.id, { userId, status: decision.status });
+   return { status: decision.status };
   });
  }
  async redirect(slug:string){

@@ -31,3 +31,5 @@ metadata.json
 .vscode
 .idea
 # NOTE: `docker/` must stay in the context — the Dockerfiles live there.
+
+.ai/

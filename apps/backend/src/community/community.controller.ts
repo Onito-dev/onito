@@ -1,3 +1,4 @@
+import { WorldGamesService, generateBody, publishBody, scheduleBody, settingsBody, worldQuery } from './world-games.service';
 import { BadRequestException, Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards, Headers } from '@nestjs/common';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { moderateMusicBodySchema, type ModerateMusicBody } from '@onito/shared-types';
@@ -14,7 +15,7 @@ import { musicRange } from '../music/music-audio';
 import { CommunityService } from './community.service';
 import { CommunityGuard } from './community.guard';
 import { CommunityBggService } from './community-bgg.service';
-import { editionRatingSchema, slug as gameSlugSchema } from './community.schema';
+import { editionRatingSchema, editionReviewAdminQuery, editionReviewDecision, editionReviewQuery, editionReviewSchema, slug as gameSlugSchema } from './community.schema';
 const moderation = z.object({ requestId:z.string().uuid(),updatedAt:z.string().datetime(),decision:moderateMusicBodySchema }).strict();
 const catalogSearch = z.object({
  q: z.string().trim().max(120).default(''),
@@ -23,7 +24,7 @@ const catalogSearch = z.object({
 const imageImport = z.object({ url: z.string().url().max(2048).startsWith('https://') }).strict();
 @Controller('v1/community/admin') @UseGuards(AuthGuard,CommunityGuard,PermissionsGuard)
 export class CommunityController {
- constructor(private readonly community:CommunityService,private readonly music:MusicService,private readonly bgg:CommunityBggService,private readonly media:ProductAiService){}
+ constructor(private readonly world:WorldGamesService,private readonly community:CommunityService,private readonly music:MusicService,private readonly bgg:CommunityBggService,private readonly media:ProductAiService){}
  @Get('dashboard') @Permissions('music.moderate','community.games.read','community.articles.read','community.sessions.read','community.shelf.read','community.audit.read','community.scoring.write')
  dashboard(@CurrentUser() u:AuthUser){return this.community.dashboard(u).then(data=>({success:true,data}));}
  @Get('documents/:kind') list(@Param('kind') kind:string,@Query() q:unknown,@CurrentUser() u:AuthUser){return this.community.list(kind,q,u).then(data=>({success:true,data}));}
@@ -51,6 +52,32 @@ export class CommunityController {
  async searchBgg(@Query(new ZodValidationPipe(catalogSearch)) query: z.infer<typeof catalogSearch>) {
   return { success: true, data: await this.bgg.search(query.q, query.page) };
  }
+ @Get('bgg/world') @Permissions('community.bgg.manage')
+ async inspectWorld(@Query(new ZodValidationPipe(generateBody)) query:z.infer<typeof generateBody>){
+  return {success:true,data:await this.world.inspect(query.id)};
+ }
+ @Get('bgg/metrics') @Permissions('community.bgg.manage')
+ async metrics(){return {success:true,data:await this.world.metrics()};}
+ @Post('bgg/schedule') @Permissions('community.bgg.manage')
+ async schedule(@Body(new ZodValidationPipe(scheduleBody)) body:z.infer<typeof scheduleBody>){
+  return {success:true,data:await this.world.schedule(body)};
+ }
+ @Post('bgg/config') @Permissions('community.bgg.manage')
+ async configure(@Body(new ZodValidationPipe(settingsBody)) body:z.infer<typeof settingsBody>){
+  return {success:true,data:await this.world.configure(body)};
+ }
+ @Post('bgg/batch') @Permissions('community.bgg.manage')
+ async batch(@Body(new ZodValidationPipe(generateBody.partial())) body:Partial<z.infer<typeof generateBody>>){
+  return {success:true,data:await this.world.batch(true,body.id)};
+ }
+ @Post('bgg/generate') @Permissions('community.bgg.manage')
+ async generate(@Body(new ZodValidationPipe(generateBody)) body:z.infer<typeof generateBody>){
+  return {success:true,data:await this.world.generate(body.id)};
+ }
+ @Post('bgg/publish') @Permissions('community.games.publish')
+ async publishWorld(@Body(new ZodValidationPipe(publishBody)) body:z.infer<typeof publishBody>){
+  return {success:true,data:await this.world.publish(body)};
+ }
  @Get('bgg') @Permissions('community.bgg.manage')
  async bggStatus() { return { success: true, data: await this.bgg.status() }; }
  @Post('bgg/download') @Permissions('community.bgg.manage')
@@ -63,6 +90,16 @@ export class CommunityController {
   return { success: true, data: await this.bgg.sync('upload', user, file) };
  }
  @Post('games/:id/links') @Permissions('community.games.write') links(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.links(id,b,u).then(data=>({success:true,data}));}
+ @Get('games/:id/edition-reviews') @Permissions('community.games.publish')
+ async editionReviews(@Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(editionReviewAdminQuery)) query: z.infer<typeof editionReviewAdminQuery>) {
+  return { success: true, data: await this.community.editionReviewsForModeration(id, query.page, query.status) };
+ }
+ @Patch('games/:id/edition-reviews/:editionId/:userId') @Permissions('community.games.publish')
+ async moderateEditionReview(@Param('id', ParseUUIDPipe) id: string, @Param('editionId', ParseUUIDPipe) editionId: string,
+  @Param('userId', ParseUUIDPipe) userId: string, @Body(new ZodValidationPipe(editionReviewDecision)) decision: z.infer<typeof editionReviewDecision>,
+  @CurrentUser() admin: AuthUser) {
+  return { success: true, data: await this.community.moderateEditionReview(id, editionId, userId, decision, admin) };
+ }
  @Get('music') @Permissions('music.moderate') tracks(@Query() q:unknown){return this.community.music(q).then(data=>({success:true,data}));}
  @Patch('music/:id') @Permissions('music.moderate') editMusic(@Param('id',ParseUUIDPipe) id:string,@Body() b:unknown,@CurrentUser() u:AuthUser){return this.community.editMusic(id,b,u).then(data=>({success:true,data}));}
  @Post('music/:id/moderate') @Permissions('music.moderate') moderate(@Param('id',ParseUUIDPipe) id:string,@Body(new ZodValidationPipe(moderation)) b:{requestId:string;updatedAt:string;decision:ModerateMusicBody},@CurrentUser() u:AuthUser,@Req() req:FastifyRequest){return this.music.moderate(id,b.decision,u,req.ip,b).then(data=>({success:true,data}));}
@@ -81,12 +118,32 @@ export class CommunityController {
 }
 @Controller('v1/community/public')
 export class CommunityPublicController {
- constructor(private readonly community:CommunityService){}
+ constructor(private readonly community:CommunityService,private readonly world:WorldGamesService){}
+ @Get('world/published')
+ async worldPublished(){return {success:true,data:await this.world.published()};}
+ @Get('world')
+ async worldGames(@Query(new ZodValidationPipe(worldQuery)) query:z.infer<typeof worldQuery>){
+  return {success:true,data:await this.world.list(query)};
+ }
  @Get('redirects/article/:slug') redirect(@Param('slug') slug:string){return this.community.redirect(slug).then(data=>({success:true,data}));}
  @Get('games/:slug/products') products(@Param('slug') slug:string){return this.community.publicProducts(slug).then(data=>({success:true,data}));}
  @Get('games/:slug/editions') @UseGuards(OptionalAuthGuard) @Header('Cache-Control','private, no-store')
  async editions(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @CurrentUser() user?: AuthUser) {
   return { success: true, data: await this.community.publicEditions(slug,user?.id) };
+ }
+ @Get('games/:slug/editions/:id') @UseGuards(OptionalAuthGuard) @Header('Cache-Control','private, no-store')
+ async edition(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @Param('id',ParseUUIDPipe) id: string, @CurrentUser() user?: AuthUser) {
+  return { success: true, data: await this.community.publicEdition(slug,id,user?.id) };
+ }
+ @Get('games/:slug/editions/:id/reviews') @UseGuards(OptionalAuthGuard) @Header('Cache-Control','private, no-store')
+ async editionReviews(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @Param('id',ParseUUIDPipe) id: string,
+  @Query(new ZodValidationPipe(editionReviewQuery)) query: z.infer<typeof editionReviewQuery>, @CurrentUser() user?: AuthUser) {
+  return { success: true, data: await this.community.publicEditionReviews(slug,id,query.page,user?.id) };
+ }
+ @Put('games/:slug/editions/:id/reviews') @UseGuards(AuthGuard,CommunityGuard) @Header('Cache-Control','private, no-store')
+ async saveEditionReview(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @Param('id',ParseUUIDPipe) id: string,
+  @Body(new ZodValidationPipe(editionReviewSchema)) body: z.infer<typeof editionReviewSchema>, @CurrentUser() user: AuthUser) {
+  return { success: true, data: await this.community.saveEditionReview(slug,id,user.id,body) };
  }
  @Put('games/:slug/editions/:id/rating') @UseGuards(AuthGuard,CommunityGuard) @Header('Cache-Control','private, no-store')
  async rateEdition(@Param('slug',new ZodValidationPipe(gameSlugSchema)) slug: string, @Param('id',ParseUUIDPipe) id: string,

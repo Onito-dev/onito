@@ -24,43 +24,18 @@ export type CommunityBggRating = {
   importedAt: Date;
 };
 
-const day = 24 * 60 * 60 * 1000;
-const hour = day / 24;
-const officialOrigin = 'https://boardgamegeek.com';
-const archiveOrigins = new Set([officialOrigin, 'https://geek-export-stats.s3.amazonaws.com']);
+const hour = 3600000;
+const dateKey = (date: Date) => date.toISOString().slice(0,10);
 
-function downloadUrl() {
-  try {
-    const url = new URL(process.env.BGG_RANKS_URL || `${officialOrigin}/data_dumps/bg_ranks`);
-    if (url.origin === officialOrigin && !url.username && !url.password && !url.hash) return url;
-  } catch {
-    // An invalid address is surfaced as an unconfigured connection.
-  }
-  return null;
-}
-
-async function downloadRanks(): Promise<Buffer> {
-  let url = downloadUrl();
-  const token = process.env.BGG_API_TOKEN?.trim();
-  if (!url || !token) throw Error('نشانی رسمی یا توکن BGG تنظیم نشده است.');
-  const signal = AbortSignal.timeout(30_000);
-  for (let redirect = 0; redirect < 4; redirect++) {
-    const response: Response = await fetch(url, {
-      redirect: 'manual', signal,
-      headers: url.origin === officialOrigin ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => { throw Error('ارتباط با BGG برقرار نشد.'); });
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get('location');
-      await response.body?.cancel();
-      if (!location) throw Error('نشانی دانلود BGG پیدا نشد.');
-      url = new URL(location, url);
-      if (!archiveOrigins.has(url.origin) || url.username || url.password) throw Error('مقصد دانلود BGG معتبر نیست.');
-      continue;
-    }
-    if (!response.ok || !response.body || response.headers.get('content-type')?.includes('text/html')) {
-      await response.body?.cancel();
-      throw Error(`BGG فایل رتبه‌بندی را تحویل نداد (HTTP ${response.status}). دسترسی یا نشانی دانلود را بررسی کنید.`);
-    }
+async function downloadRanks(previous?: Date) {
+  const signal=AbortSignal.timeout(120000);
+  for (const offset of [0,1]) {
+    const snapshot = dateKey(new Date(Date.now() - offset * 24 * hour));
+    if (previous && snapshot <= dateKey(previous)) break;
+    const url = 'https://raw.githubusercontent.com/beefsack/bgg-ranking-historicals/master/' + snapshot + '.csv';
+    const response = await fetch(url, {redirect:'error', signal});
+    if (response.status === 404) { await response.body?.cancel(); continue; }
+    if (!response.ok || !response.body) throw Error('خطای دریافت GitHub ' + response.status);
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
@@ -74,9 +49,9 @@ async function downloadRanks(): Promise<Buffer> {
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks, size);
+    return { file: Buffer.concat(chunks, size), snapshot };
   }
-  throw Error('زنجیرهٔ انتقال دانلود BGG بیش از حد طولانی است.');
+  throw Error('فایل تازه هنوز در گیت‌هاب منتشر نشده است.');
 }
 
 @Injectable()
@@ -87,13 +62,12 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly db: PrismaService) {}
 
-  private get configured() { return Boolean(process.env.BGG_API_TOKEN?.trim() && downloadUrl()); }
-  private get automatic() { return this.configured && process.env.BGG_RANKS_AUTO_SYNC === 'true'; }
+
 
   onModuleInit() {
-    if (!this.automatic) return;
+
     const tick = () => void this.sync('download').catch(() => this.logger.warn('Scheduled BGG rank sync failed.'));
-    this.timer = setInterval(tick, 15 * 60_000).unref();
+    this.timer = setInterval(tick, 60_000).unref();
     tick();
   }
 
@@ -121,7 +95,8 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
         WHERE d.kind = 'game' AND d.status <> 'archived'
       `,
     ]);
-    return { ...state, ...coverage, configured: this.configured, automatic: this.automatic };
+    const [settings] = await this.db.$queryRaw<{auto_sync:boolean|null}[]>`SELECT auto_sync FROM community_world_settings`;
+    return { ...state, ...coverage, configured: true, automatic: settings.auto_sync === true };
   }
 
   ratings(ids: number[]) {
@@ -161,7 +136,7 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sync(source: 'upload' | 'download', actor?: AuthUser, file?: Buffer) {
-    if (source === 'download' && !this.configured) throw new BadRequestException('اتصال BGG تنظیم نشده است.');
+
     const scheduled = !actor;
     const result = await this.db.$transaction(async tx => {
       const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(7291028) AS locked`;
@@ -169,12 +144,23 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
         if (scheduled) return null;
         throw new ConflictException('همگام‌سازی دیگری در حال اجراست.');
       }
-      const state = await this.state(tx);
-      const now = Date.now();
-      // A manual download can satisfy the daily fetch. An upload can be used
-      // independently and does not change when the next automated fetch is due.
-      if (scheduled && (now - (state.lastAutomaticSuccess?.getTime() ?? 0) < day ||
-        now - (state.lastAutomaticAttempt?.getTime() ?? 0) < hour)) return null;
+      const [settings] = await tx.$queryRaw<{snapshot:Date|null;due:boolean}[]>`
+        SELECT snapshot, (auto_sync AND github_due <= clock_timestamp()) AS due
+        FROM community_world_settings WHERE id=1`;
+      if (scheduled && !settings.due) return null;
+      // The advisory lock serializes downloads. Keep settings editable while GitHub is responding.
+      const advance = async (retry=false) => {
+        if (!scheduled) return;
+        await tx.$executeRaw`UPDATE community_world_settings SET github_due=
+          least(community_next_daily(github_time,clock_timestamp()),
+            CASE WHEN ${retry} THEN clock_timestamp()+interval '1 hour' END)
+          WHERE id=1 AND auto_sync AND github_due<=clock_timestamp()`;
+      };
+      const current = settings.snapshot && dateKey(settings.snapshot) === dateKey(new Date());
+      if (scheduled && current) { await advance(); return null; }
+      const [stats] = await tx.$queryRaw<{previous:number}[]>`SELECT count(*)::int AS previous
+        FROM community_world_games WHERE snapshot=${settings.snapshot}::date`;
+      if (!file && current) return {error:null,total:stats.previous,matched:0,current:true};
       const [ids] = await tx.$queryRaw<{ ids: number[] }[]>`
         SELECT ARRAY(SELECT DISTINCT (bgg_id)::int FROM (
           SELECT data->>'bggId' AS bgg_id FROM community_documents WHERE kind = 'game' AND status <> 'archived'
@@ -186,18 +172,50 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
       let parsed: ReturnType<typeof readBggRanks>;
       let catalogFile: Buffer;
       try {
-        catalogFile = file ?? await downloadRanks();
-        parsed = readBggRanks(catalogFile, new Set(ids.ids), true);
+        if (file) {
+          catalogFile = file;
+          parsed = readBggRanks(file, new Set(ids.ids), true);
+        } else {
+          const download = await downloadRanks(settings.snapshot ?? undefined);
+          catalogFile = download.file;
+          const games = readBggCatalog(catalogFile);
+          if (games.length < Math.max(10000, stats.previous * 0.95) || games.some(g => !g.rank)) {
+            throw Error('فهرست روزانه ناقص است.');
+          }
+          const all = readBggRanks(catalogFile,new Set(games.map(g => g.id)),true);
+          const linked = new Set(ids.ids);
+          const byId = new Map(all.ratings.map(r => [r.id,r]));
+          parsed = { total: games.length, ratings: all.ratings.filter(r=>linked.has(r.id)) };
+          const payload = games.map(g => ({ ...g,...byId.get(g.id) }));
+          await tx.$executeRaw`
+            INSERT INTO community_world_games(id,name,year,thumbnail,rank,average,weighted,votes,snapshot)
+            SELECT id,name,year,thumbnail,rank,average,weighted,votes,${download.snapshot}::date
+            FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb)
+              AS r(id int,name text,year int,thumbnail text,rank int,average float8,weighted float8,votes int)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,year=excluded.year,thumbnail=excluded.thumbnail,
+              rank=excluded.rank,average=excluded.average,weighted=excluded.weighted,votes=excluded.votes,snapshot=excluded.snapshot`;
+          await advance();
+          await tx.$executeRaw`UPDATE community_world_settings SET snapshot=${download.snapshot}::date,downloaded_at=clock_timestamp() WHERE id=1`;
+          await tx.$executeRaw`INSERT INTO community_world_events(kind,success,amount,bytes,note)
+            VALUES('github',true,${games.length},${catalogFile.length},${download.snapshot+' · تکراری '+(all.total-games.length)})`;
+        }
       } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError) throw error;
+        await advance(true);
         // Do not persist transport URLs, request headers or signed download links.
-        const message = error instanceof Error && /[آ-ی]/.test(error.message) ? error.message : 'خواندن فایل آمار BGG انجام نشد.';
+        const message = error instanceof Error && ['AbortError','TimeoutError'].includes(error.name) ? 'مهلت دریافت فایل گیت‌هاب تمام شد.' :
+          error instanceof TypeError && !file ? 'دریافت فایل گیت‌هاب قطع شد.' :
+          error instanceof Error && /[آ-ی]/.test(error.message) ? error.message : 'خواندن فایل آمار BGG انجام نشد.';
         await tx.$executeRaw`
           UPDATE community_bgg_sync SET last_attempt = ${attempted}, error = ${message},
             last_automatic_attempt = CASE WHEN ${source === 'download'} THEN ${attempted} ELSE last_automatic_attempt END
           WHERE id = 1
         `;
+        await tx.$executeRaw`INSERT INTO community_world_events(kind,success,note)
+          VALUES(${file?'upload':'github'},false,${message})`;
         return { error: message };
       }
+      if (file) await tx.$executeRaw`INSERT INTO community_world_events(kind,success,amount,bytes) VALUES('upload',true,${parsed.total},${file.length})`;
       const importedAt = new Date();
       await tx.$executeRaw`
         INSERT INTO community_bgg_ratings (bgg_id, rank, average, weighted, votes, imported_at)
@@ -219,7 +237,7 @@ export class CommunityBggService implements OnModuleInit, OnModuleDestroy {
         newValue: { source, total: parsed.total, matched: parsed.ratings.length },
       } });
       return { error: null, total: parsed.total, matched: parsed.ratings.length };
-    }, { timeout: 55_000 });
+    }, { timeout: 145_000 });
     if (result?.error && !scheduled) throw new BadRequestException(result.error);
     return result;
   }

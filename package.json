@@ -7,6 +7,15 @@
     "packages/*"
   ],
   "scripts": {
+    "ai:map": "node .ai/index.cjs map",
+    "ai:find": "node .ai/index.cjs find",
+    "ai:watch": "node .ai/index.cjs watch",
+    "ai:file": "node .ai/index.cjs file",
+    "ai:api": "node .ai/index.cjs api",
+    "ai:db": "node .ai/index.cjs db",
+    "ai:tests": "node .ai/index.cjs tests",
+    "ai:setup": "node .ai/index.cjs install",
+    "ai:sync": "node .ai/index.cjs sync",
     "dev": "next dev --hostname 0.0.0.0",
     "dev:backend": "npm run dev -w apps/backend",
     "dev:admin": "npm run dev -w apps/admin-panel",

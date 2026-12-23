@@ -78,17 +78,21 @@ function openCsv(bytes: Buffer) {
   if (!bytes.length || bytes.length > maxBggUpload) throw Error('اندازهٔ فایل آمار معتبر نیست.');
   const csv = bytes.length >= 4 && bytes.readUInt32LE(0) === 0x04034b50 ? csvFromZip(bytes) : bytes;
   const rows = csvRows(new TextDecoder('utf-8', { fatal: true }).decode(csv));
-  const header = rows.next().value;
+  const header = (rows.next().value as string[] | undefined)?.map(value => {
+    const key = value.trim().toLowerCase().replaceAll(' ', '');
+    return key === 'year' ? 'yearpublished' : key;
+  });
   if (!header || new Set(header).size !== header.length) throw Error('ستون‌های فایل BGG پیدا نشدند.');
-  return { rows, header };
+  return { rows, header, historical: header.includes('thumbnail') && header.includes('url') };
 }
 
-export type BggCatalogEntry = { id: number; name: string; year: number | null; rank: number | null };
+export type BggCatalogEntry = { id: number; name: string; year: number | null; thumbnail?: string; rank: number | null };
 
 export function readBggCatalog(bytes: Buffer): BggCatalogEntry[] {
-  const { header, rows } = openCsv(bytes);
+  const { header, rows, historical } = openCsv(bytes);
   const [idColumn, nameColumn, yearColumn, rankColumn] = ['id', 'name', 'yearpublished', 'rank'].map(column => header.indexOf(column));
   if (idColumn < 0 || nameColumn < 0 || rankColumn < 0) throw Error('ستون شناسه، نام یا رتبه در فایل BGG موجود نیست.');
+  const imageColumn = header.indexOf("thumbnail");
   const entries = new Map<number, BggCatalogEntry>();
   for (const row of rows) {
     const id = integer(row[idColumn] ?? '');
@@ -97,13 +101,16 @@ export function readBggCatalog(bytes: Buffer): BggCatalogEntry[] {
     const year = integer(row[yearColumn] ?? '');
     const rank = integer(row[rankColumn] ?? '');
     if (entries.size >= 500_000) throw Error('تعداد ردیف‌های فهرست BGG از حد مجاز بیشتر است.');
-    entries.set(id, { id, name, year: year >= 1000 && year <= 2200 ? year : null, rank: rank > 0 ? rank : null });
+    if (historical && entries.has(id)) continue;
+    const image = row[imageColumn];
+    const thumbnail = image?.startsWith("https://cf.geekdo-images.com/") && image.length < 1024 ? image : undefined;
+    entries.set(id, { id, name, ...(thumbnail ? {thumbnail} : {}), year: year >= 1000 && year <= 2200 ? year : null, rank: rank > 0 ? rank : null });
   }
   return [...entries.values()].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.name.localeCompare(b.name));
 }
 
 export function readBggRanks(bytes: Buffer, wanted: ReadonlySet<number>, allowUnmatched = false) {
-  const { header, rows } = openCsv(bytes);
+  const { header, rows, historical } = openCsv(bytes);
   const columns = ['id', 'rank', 'average', 'bayesaverage', 'usersrated'].map(name => header?.indexOf(name) ?? -1);
   if (columns.includes(-1) || (allowUnmatched && !header.includes('name'))) throw Error('ستون‌های فایل BGG پیدا نشدند.');
   const [idColumn, rankColumn, averageColumn, weightedColumn, votesColumn] = columns;
@@ -113,7 +120,7 @@ export function readBggRanks(bytes: Buffer, wanted: ReadonlySet<number>, allowUn
     const id = integer(row[idColumn] ?? '');
     if (row.length !== header.length || !(id > 0)) throw Error('ردیف CSV معتبر نیست.');
     total++;
-    if (!wanted.has(id)) continue;
+    if (!wanted.has(id) || (historical && matched.has(id))) continue;
     const rankValue = row[rankColumn];
     const rank = rankValue === '' ? 0 : integer(rankValue);
     const votes = integer(row[votesColumn]);
